@@ -41,7 +41,7 @@ export default function SelecteurVuesPrix({ value, onChange, disabled, compteurs
       title={disabled ? 'Terminez la saisie de la ligne en cours pour changer les prix affichés' : undefined}
       className={`flex items-center gap-1 rounded-lg bg-white p-1 shadow-sm ring-1 ring-slate-200 ${disabled ? 'opacity-50' : ''}`}
     >
-      <span className="flex items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+      <span className="flex items-center gap-1 px-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">
         <Eye size={12} aria-hidden="true" /> Prix
       </span>
 
@@ -62,7 +62,7 @@ export default function SelecteurVuesPrix({ value, onChange, disabled, compteurs
             {actif && <Check size={12} aria-hidden="true" />}
             {label}
             {id !== 'PROSPECTION' && total != null && (
-              <span className={`text-[10px] font-medium ${actif ? 'text-white/80' : 'text-slate-400'}`}>
+              <span className={`text-2xs font-medium ${actif ? 'text-white/80' : 'text-slate-400'}`}>
                 {loading ? '…' : `${n ?? 0}/${total}`}
               </span>
             )}

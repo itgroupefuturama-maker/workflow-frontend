@@ -32,7 +32,27 @@ export interface Fournisseur {
   createdAt: string;
   updatedAt: string;
   transactions: Transaction[] | null;
+  /** Programme de fidélité de la compagnie (ex. « Skywards »), 100 caractères au plus */
+  programmeFidelite?: string | null;
+  /** Modèle d'export « état de vente » envoyé à la compagnie ; null = modèle générique */
+  modeleExportEtatVente?: ModeleExportEtatVente | null;
 }
+
+export type ModeleExportEtatVente =
+  | 'AIR_AUSTRAL' | 'KENYA_AIRWAYS' | 'AIR_MADAGASCAR' | 'AIR_FRANCE' | 'EMIRATES'
+  | 'ETHIOPIAN' | 'AIR_MAURITIUS' | 'TURKISH' | 'GENERIQUE';
+
+/** Choix proposés au back office (mêmes modèles que module.etat.vente/exportsCompagnies.ts) */
+export const CHOIX_MODELE_EXPORT: { value: ModeleExportEtatVente; label: string }[] = [
+  { value: 'AIR_AUSTRAL', label: 'Air Austral' },
+  { value: 'KENYA_AIRWAYS', label: 'Kenya Airways' },
+  { value: 'AIR_MADAGASCAR', label: 'Air Madagascar' },
+  { value: 'AIR_FRANCE', label: 'Air France' },
+  { value: 'EMIRATES', label: 'Emirates' },
+  { value: 'ETHIOPIAN', label: 'Ethiopian Airlines' },
+  { value: 'AIR_MAURITIUS', label: 'Air Mauritius' },
+  { value: 'TURKISH', label: 'Turkish Airlines' },
+];
 
 export interface FournisseursState {
   data: Fournisseur[];
@@ -104,10 +124,10 @@ export const updateFournisseurTransactions = createAsyncThunk<
   }
 });
 
-// Update libellé uniquement (on garde l'ancien pour compatibilité, mais on peut l'utiliser pour libellé uniquement)
+// Mise à jour partielle (PUT) : libellé, programme de fidélité, modèle d'export (null ou "" efface)
 export const updateFournisseur = createAsyncThunk<
   { success: boolean; data: Fournisseur },
-  { id: string; libelle: string }
+  { id: string; libelle?: string; programmeFidelite?: string | null; modeleExportEtatVente?: ModeleExportEtatVente | null }
 >('fournisseurs/updateFournisseur', async (payload, { dispatch, rejectWithValue }) => {
   try {
     const { id, ...data } = payload;
@@ -116,7 +136,7 @@ export const updateFournisseur = createAsyncThunk<
       dispatch(fetchFournisseurs());
       return { success: true, data: response.data.data };
     }
-    return rejectWithValue('Échec mise à jour du libellé');
+    return rejectWithValue(response.data?.message || 'Échec de la mise à jour du fournisseur');
   } catch (error: any) {
     return rejectWithValue(error.response?.data?.message || 'Erreur réseau');
   }

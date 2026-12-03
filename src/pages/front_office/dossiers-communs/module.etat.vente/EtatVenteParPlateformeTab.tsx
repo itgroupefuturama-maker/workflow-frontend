@@ -58,8 +58,8 @@ const DonutChart: React.FC<{ data: { label: string; value: number; color: string
         style={{ background: total > 0 ? gradient : '#E5E7EB' }}
       >
         <div className="w-20 h-20 bg-white rounded-full flex flex-col items-center justify-center shadow-inner">
-          <span className="text-lg font-black text-gray-800">{total}</span>
-          <span className="text-[9px] text-gray-400 uppercase tracking-wide">{centerLabel}</span>
+          <span className="text-lg font-bold text-gray-800">{total}</span>
+          <span className="text-2xs text-gray-400 uppercase tracking-wide">{centerLabel}</span>
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -86,14 +86,14 @@ const ComparisonBars: React.FC<{
 
   const Row = ({ value, color, label }: { value: number; color: string; label: string }) => (
     <div className="flex items-center gap-2">
-      <span className="w-24 text-[10px] text-gray-400 shrink-0">{label}</span>
+      <span className="w-24 text-2xs text-gray-400 shrink-0">{label}</span>
       <div className="flex-1 h-3 bg-gray-100 rounded-full overflow-hidden">
         <div
           className="h-full rounded-full transition-all"
           style={{ width: `${(value / max) * 100}%`, background: color }}
         />
       </div>
-      <span className="w-28 text-[10px] text-right font-mono text-gray-500 shrink-0">{formatMoney(value)}</span>
+      <span className="w-28 text-2xs text-right font-mono text-gray-500 shrink-0">{formatMoney(value)}</span>
     </div>
   );
 
@@ -134,7 +134,7 @@ const StatutStackedBar: React.FC<{ plateforme: PlateformeStat }> = ({ plateforme
       </div>
       <div className="flex flex-wrap gap-3">
         {entries.map(([statut, count]) => (
-          <span key={statut} className="flex items-center gap-1 text-[10px] text-gray-500">
+          <span key={statut} className="flex items-center gap-1 text-2xs text-gray-500">
             <span className="w-2 h-2 rounded-full" style={{ background: statutColor(statut) }} />
             {statut} ({count})
           </span>
@@ -148,7 +148,7 @@ const StatutStackedBar: React.FC<{ plateforme: PlateformeStat }> = ({ plateforme
 
 const StatutBadge: React.FC<{ statut: string }> = ({ statut }) => (
   <span
-    className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white whitespace-nowrap"
+    className="px-2 py-0.5 rounded-full text-2xs font-bold text-white whitespace-nowrap"
     style={{ background: statutColor(statut) }}
   >
     {formatStatut(statut)}
@@ -164,11 +164,11 @@ const StatCard: React.FC<{ label: string; value: string; sub?: string; accent?: 
   accent = '#2563EB',
 }) => (
   <div className="bg-white rounded-xl border border-gray-100 shadow-sm px-4 py-3 flex-1 min-w-[150px]">
-    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{label}</p>
-    <p className="text-lg font-black mt-1" style={{ color: accent }}>
+    <p className="text-2xs font-semibold text-gray-400 uppercase tracking-wide">{label}</p>
+    <p className="text-lg font-bold mt-1" style={{ color: accent }}>
       {value}
     </p>
-    {sub && <p className="text-[10px] text-gray-400 mt-0.5">{sub}</p>}
+    {sub && <p className="text-2xs text-gray-400 mt-0.5">{sub}</p>}
   </div>
 );
 
@@ -212,7 +212,7 @@ const ReservationRow: React.FC<{ r: PlateformeReservation; idx: number }> = ({ r
       </tr>
       {open && (
         <tr className="bg-indigo-50/40">
-          <td colSpan={13} className="px-6 py-3 text-[11px] text-gray-600">
+          <td colSpan={13} className="px-6 py-3 text-2xs text-gray-600">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-2">
               <div><span className="text-gray-400">Réf. ligne :</span> {r.referenceLine}</div>
               <div><span className="text-gray-400">Statut ligne :</span> {r.statusLigne}</div>
@@ -254,11 +254,11 @@ const PlateformeBlock: React.FC<{
       >
         <div className="flex items-center gap-3">
           <span className="w-3 h-3 rounded-full" style={{ background: color }} />
-          <h3 className="text-sm font-black text-gray-800">{pf.plateforme.nom}</h3>
-          <span className="text-[10px] px-2 py-0.5 bg-gray-100 rounded-full text-gray-500 font-mono">
+          <h3 className="text-sm font-bold text-gray-800">{pf.plateforme.nom}</h3>
+          <span className="text-2xs px-2 py-0.5 bg-gray-100 rounded-full text-gray-500 font-mono">
             {pf.plateforme.code}
           </span>
-          <span className="text-[10px] text-gray-400">{pf.nombreReservations} réservation(s)</span>
+          <span className="text-2xs text-gray-400">{pf.nombreReservations} réservation(s)</span>
         </div>
         {expanded ? <FiChevronUp className="text-gray-400" /> : <FiChevronDown className="text-gray-400" />}
       </button>
@@ -280,7 +280,7 @@ const PlateformeBlock: React.FC<{
 
           {/* Répartition statuts */}
           <div>
-            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-2">
+            <p className="text-2xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
               Répartition par statut
             </p>
             <StatutStackedBar plateforme={pf} />
@@ -290,7 +290,7 @@ const PlateformeBlock: React.FC<{
           <div className="overflow-x-auto border border-gray-100 rounded-xl">
             <table className="min-w-full text-left">
               <thead>
-                <tr className="bg-gray-50 text-[10px] uppercase tracking-wide text-gray-400">
+                <tr className="bg-gray-50 text-2xs uppercase tracking-wide text-gray-400">
                   <th className="px-3 py-2 w-6"></th>
                   <th className="px-3 py-2">Hôtel</th>
                   <th className="px-3 py-2">N° Résa</th>
@@ -319,7 +319,7 @@ const PlateformeBlock: React.FC<{
                 )}
               </tbody>
               <tfoot>
-                <tr className="bg-gray-100 font-black text-xs">
+                <tr className="bg-gray-100 font-bold text-xs">
                   <td colSpan={10} className="px-3 py-2 text-right text-gray-600">
                     Total {pf.plateforme.nom}
                   </td>
@@ -443,7 +443,7 @@ const EtatVenteParPlateformeTab: React.FC = () => {
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm px-4 py-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-0.5 min-w-[150px]">
-            <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Date début</label>
+            <label className="text-2xs font-semibold text-gray-400 uppercase tracking-wide">Date début</label>
             <input
               type="date"
               value={dateDebut}
@@ -452,7 +452,7 @@ const EtatVenteParPlateformeTab: React.FC = () => {
             />
           </div>
           <div className="flex flex-col gap-0.5 min-w-[150px]">
-            <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Date fin</label>
+            <label className="text-2xs font-semibold text-gray-400 uppercase tracking-wide">Date fin</label>
             <input
               type="date"
               value={dateFin}
@@ -461,7 +461,7 @@ const EtatVenteParPlateformeTab: React.FC = () => {
             />
           </div>
           <div className="flex flex-col gap-0.5 min-w-[160px]">
-            <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Statut</label>
+            <label className="text-2xs font-semibold text-gray-400 uppercase tracking-wide">Statut</label>
             <select
               value={statut}
               onChange={(e) => setStatut(e.target.value)}
@@ -511,11 +511,11 @@ const EtatVenteParPlateformeTab: React.FC = () => {
           {/* ── Graphiques ── */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-              <p className="text-xs font-black text-gray-700 mb-4">Répartition des réservations par plateforme</p>
+              <p className="text-xs font-bold text-gray-700 mb-4">Répartition des réservations par plateforme</p>
               <DonutChart data={donutData} centerLabel="résa" />
             </div>
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-              <p className="text-xs font-black text-gray-700 mb-4">Montants par plateforme (résa / confirmation / commission)</p>
+              <p className="text-xs font-bold text-gray-700 mb-4">Montants par plateforme (résa / confirmation / commission)</p>
               <ComparisonBars data={comparisonData} />
             </div>
           </div>

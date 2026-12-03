@@ -22,7 +22,9 @@ const Article = lazy(() => import("../pages/parametres/Article"));
 const ClientBeneficiaireForm = lazy(() => import("../pages/parametres/client.beneficaire/ClientBeneficiaireForm"));
 const ClientBeneficiaireInfosForm = lazy(() => import("../pages/parametres/client.beneficaire/ClientBeneficiaireInfosForm"));
 const Fournisseur = lazy(() => import("../pages/parametres/Fournisseur"));
+const ChampsProfil = lazy(() => import("../pages/parametres/ChampsProfil"));
 const ProfilFormPage = lazy(() => import("../pages/parametres/profil.user/ProfilForm"));
+const ParametresTicketing = lazy(() => import("../pages/parametres/modules/ParametresTicketing"));
 
 export function parametresRoutes() {
   return [
@@ -54,6 +56,8 @@ export function parametresRoutes() {
     <Route key="categorie" path="categorie" element={<Categorie />} />,
     <Route key="article" path="article" element={<Article />} />,
     <Route key="fournisseur" path="fournisseur" element={<Fournisseur />} />,
+    <Route key="champs-profil" path="champs-profil" element={<ChampsProfil />} />,
+    <Route key="module-ticketing" path="module-ticketing" element={<ParametresTicketing />} />,
     <Route key="profil-form" path="profil/:id" element={<ProfilFormPage />} />,
   ];
 }

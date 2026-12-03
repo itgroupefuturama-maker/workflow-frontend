@@ -93,10 +93,10 @@ const ModalResetMiles = ({ mode, client, onClose, onSuccess }: Props) => {
           <div className="rounded-lg bg-gray-50 border border-gray-100 px-4 py-3 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-gray-900">{nom}</p>
-              <p className="text-[11px] text-gray-400">{client.clientBeneficiaire.code}</p>
+              <p className="text-2xs text-gray-400">{client.clientBeneficiaire.code}</p>
             </div>
             <div className="text-right">
-              <p className="text-[11px] text-gray-400">Solde actuel</p>
+              <p className="text-2xs text-gray-400">Solde actuel</p>
               <p className="text-sm font-medium text-gray-900">
                 {client.soldeMiles.toLocaleString('fr-FR')}
               </p>

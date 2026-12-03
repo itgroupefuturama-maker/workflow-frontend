@@ -107,7 +107,8 @@ describe('Libellés', () => {
   it('ligne : statut × etatOdoo', () => {
     expect(libelleLigne(ligne('A_10', 'FAIT', 'REJETE'))).toEqual({ texte: 'Vente rejetée', ton: 'erreur' });
     expect(libelleLigne(ligne('A_10', 'CLOTURER', 'VALIDE')).texte).toBe('Émise');
-    expect(libelleLigne(ligne('A_10', 'MODIFIER')).texte).toBe('Annulée');
+    // Ligne remplacée par une modification (statut MODIFIER) : « Remplacée », plus « Annulée »
+    expect(libelleLigne(ligne('A_10', 'MODIFIER')).texte).toBe('Remplacée');
   });
 
   it('dossier : statut × etatOdoo', () => {

@@ -23,7 +23,7 @@
 // );
 
 // const SectionTitle = ({ label }: { label: string }) => (
-//   <p className="text-xs font-semibold text-indigo-500 uppercase tracking-widest pt-2 pb-1 border-b border-indigo-100">
+//   <p className="text-xs font-semibold text-indigo-500 uppercase tracking-wider pt-2 pb-1 border-b border-indigo-100">
 //     {label}
 //   </p>
 // );

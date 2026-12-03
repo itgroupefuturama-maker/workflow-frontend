@@ -179,7 +179,7 @@ const ModalBenchmarkingLigneForm: React.FC<Props> = ({
         <div className="bg-gradient-to-r from-orange-500 to-orange-400 px-6 py-5 shrink-0">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-orange-100 text-xs font-semibold uppercase tracking-widest">Benchmarking Hôtel</p>
+              <p className="text-orange-100 text-xs font-semibold uppercase tracking-wider">Benchmarking Hôtel</p>
               <h3 className="text-white font-bold text-lg mt-0.5">Nouvelle ligne</h3>
             </div>
             <button

@@ -84,7 +84,7 @@ const ModalSendMessage = ({ client, onClose, onSuccess }: Props) => {
 
               <div className="relative overflow-hidden rounded-xl bg-gray-50 border border-gray-100 p-4">
                 <div className="flex flex-col">
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-gray-400 mb-1">Destinataire</span>
+                  <span className="text-2xs uppercase tracking-wider font-bold text-gray-400 mb-1">Destinataire</span>
                   <span className="text-sm font-semibold text-gray-800">{nom}</span>
                   <span className="text-xs text-gray-500 font-mono mt-0.5">{client.clientBeneficiaire.code}</span>
                 </div>

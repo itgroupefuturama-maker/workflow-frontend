@@ -140,7 +140,7 @@ const PageResultatStats: React.FC = () => {
                   ].map((h) => (
                     <th
                       key={h}
-                      className="px-4 py-3 text-center text-[11px] font-bold text-white uppercase tracking-wide whitespace-nowrap border border-blue-400"
+                      className="px-4 py-3 text-center text-2xs font-bold text-white uppercase tracking-wide whitespace-nowrap border border-blue-400"
                     >
                       {h}
                     </th>
@@ -179,7 +179,7 @@ const PageResultatStats: React.FC = () => {
                               {/* Catégorie — affichée uniquement sur la 1ère ligne du groupe */}
                               <td className="px-4 py-3 text-xs text-center border border-blue-100">
                                 {idx === 0 ? (
-                                  <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold border ${style.bg} ${style.text} ${style.border}`}>
+                                  <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-2xs font-bold border ${style.bg} ${style.text} ${style.border}`}>
                                     {moduleNom}
                                   </span>
                                 ) : null}
@@ -212,18 +212,18 @@ const PageResultatStats: React.FC = () => {
                           <tr className="bg-[#9CA3AF]/30">
                             <td
                               colSpan={4}
-                              className="px-4 py-2.5 text-xs font-black text-gray-700 text-center border border-gray-300"
+                              className="px-4 py-2.5 text-xs font-bold text-gray-700 text-center border border-gray-300"
                             >
                               Total {moduleNom}
                             </td>
-                            <td className="px-4 py-2.5 text-xs text-right font-black font-mono text-gray-800 border border-gray-300 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-xs text-right font-bold font-mono text-gray-800 border border-gray-300 whitespace-nowrap">
                               {formatMoney(totalGroupe.cmMAriary)}
                             </td>
-                            <td className="px-4 py-2.5 text-xs text-right font-black font-mono text-gray-800 border border-gray-300 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-xs text-right font-bold font-mono text-gray-800 border border-gray-300 whitespace-nowrap">
                               {formatMoney(totalGroupe.commission)}
                             </td>
                             <td className="px-4 py-2.5 border border-gray-300" />
-                            <td className="px-4 py-2.5 text-xs text-right font-black font-mono text-gray-800 border border-gray-300 whitespace-nowrap">
+                            <td className="px-4 py-2.5 text-xs text-right font-bold font-mono text-gray-800 border border-gray-300 whitespace-nowrap">
                               {formatMoney(totalGroupe.cmClient)}
                             </td>
                           </tr>
@@ -235,18 +235,18 @@ const PageResultatStats: React.FC = () => {
                     <tr className="bg-[#2563EB]">
                       <td
                         colSpan={4}
-                        className="px-4 py-3 text-xs font-black text-white border border-blue-400"
+                        className="px-4 py-3 text-xs font-bold text-white border border-blue-400"
                       >
                         Total Général
                       </td>
-                      <td className="px-4 py-3 text-xs text-right font-black font-mono text-white border border-blue-400 whitespace-nowrap">
+                      <td className="px-4 py-3 text-xs text-right font-bold font-mono text-white border border-blue-400 whitespace-nowrap">
                         {formatMoney(totalGeneral.cmMAriary)}
                       </td>
-                      <td className="px-4 py-3 text-xs text-right font-black font-mono text-white border border-blue-400 whitespace-nowrap">
+                      <td className="px-4 py-3 text-xs text-right font-bold font-mono text-white border border-blue-400 whitespace-nowrap">
                         {formatMoney(totalGeneral.commission)}
                       </td>
                       <td className="px-4 py-3 border border-blue-400" />
-                      <td className="px-4 py-3 text-xs text-right font-black font-mono text-white border border-blue-400 whitespace-nowrap">
+                      <td className="px-4 py-3 text-xs text-right font-bold font-mono text-white border border-blue-400 whitespace-nowrap">
                         {formatMoney(totalGeneral.cmMAriary)}
                       </td>
                     </tr>

@@ -1,14 +1,16 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  estAnnule, numerosBillet, prixAchatHT, taxeAchat, telechargerClasseur, trierParDate, type LigneAchat,
+} from './etatVenteCompagnie';
+
+// Modèle Emirates (onglets Ventes + Remboursements). Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface EmiratesExportOptions {
-  lignes: EtatVenteLigne[];
+  lignes: LigneAchat[];
   fournisseurNom: string;   // filtre exact sur fournisseur.libelle, ex: "Emirates"
   periodeLabel: string;     // ex: "16.01.2026 AU 31.01.2026"
   agenceNom: string;        // ex: "AL BOURAQ TRAVEL"
   currency?: string;        // défaut "MGA"
-  statutAnnule?: string;    // défaut "annuler"
   minEmptyRows?: number;    // défaut 5, lignes vides de remplissage sur remboursements
 }
 
@@ -27,7 +29,7 @@ const setCell = (
   sheet: ExcelJS.Worksheet,
   row: number,
   col: number,
-  value: any,
+  value: ExcelJS.CellValue,
   opts?: { bold?: boolean; italic?: boolean; color?: string; fill?: ExcelJS.Fill; align?: Partial<ExcelJS.Alignment>; numFmt?: string; border?: Partial<ExcelJS.Borders> }
 ) => {
   const cell = sheet.getCell(row, col);
@@ -40,14 +42,6 @@ const setCell = (
   return cell;
 };
 
-function getTicketNumbers(l: EtatVenteLigne): string {
-  return (
-    l.clientBeneficiaire
-      ?.flatMap((cb) => cb.clientbeneficiaireInfo?.flatMap((i) => i.billet.map((b) => b.numeroBillet)) ?? [])
-      .filter(Boolean)
-      .join(', ') || ''
-  );
-}
 
 // ─── En-tête commun ──
 function buildHeader(sheet: ExcelJS.Worksheet, fournisseurNom: string, periodeLabel: string, agenceNom: string): number {
@@ -74,7 +68,7 @@ function buildHeader(sheet: ExcelJS.Worksheet, fournisseurNom: string, periodeLa
 // ─── Onglet VENTES (une ligne par billet, pas annulé) ──
 function buildVentesSheet(
   workbook: ExcelJS.Workbook,
-  data: EtatVenteLigne[],
+  data: LigneAchat[],
   fournisseurNom: string,
   periodeLabel: string,
   agenceNom: string
@@ -93,7 +87,7 @@ function buildVentesSheet(
   row++;
 
   setCell(sheet, row, 4, 'TTC MGA', { bold: true, color: 'FFFF0000', fill: CYAN_FILL, align: { horizontal: 'center' }, border: THICK });
-  for (const c of [1, 2, 3, 5]) sheet.getCell(row, c).fill = CYAN_FILL, sheet.getCell(row, c).border = THICK;
+  for (const c of [1, 2, 3, 5]) { sheet.getCell(row, c).fill = CYAN_FILL; sheet.getCell(row, c).border = THICK; }
   row++;
 
   const firstDataRow = row;
@@ -101,13 +95,11 @@ function buildVentesSheet(
   const taxCells: string[] = [];
   const totalCells: string[] = [];
 
-  data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime())
+  trierParDate(data)
     .forEach((l) => {
-      setCell(sheet, row, 1, getTicketNumbers(l), { bold: true });
-      setCell(sheet, row, 2, l.fcCAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 3, l.montantTaxeAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 1, numerosBillet(l), { bold: true });
+      setCell(sheet, row, 2, prixAchatHT(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 3, taxeAchat(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
       setCell(sheet, row, 4, { formula: `B${row}+C${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
       setCell(sheet, row, 5, '');
 
@@ -126,10 +118,10 @@ function buildVentesSheet(
   sheet.getCell(row, 5).border = THICK;
 }
 
-// ─── Onglet REMBOURSEMENTS (statutTransaction annulé, montants négatifs) ──
+// ─── Onglet REMBOURSEMENTS (billets annulés, montants négatifs) ──
 function buildRemboursementsSheet(
   workbook: ExcelJS.Workbook,
-  data: EtatVenteLigne[],
+  data: LigneAchat[],
   fournisseurNom: string,
   periodeLabel: string,
   agenceNom: string,
@@ -149,18 +141,17 @@ function buildRemboursementsSheet(
   row++;
 
   setCell(sheet, row, 5, 'TTC MGA', { bold: true, color: 'FFFF0000', fill: CYAN_FILL, align: { horizontal: 'center' }, border: THICK });
-  for (const c of [1, 2, 3, 4, 6]) sheet.getCell(row, c).fill = CYAN_FILL, sheet.getCell(row, c).border = THICK;
+  for (const c of [1, 2, 3, 4, 6]) { sheet.getCell(row, c).fill = CYAN_FILL; sheet.getCell(row, c).border = THICK; }
   row++;
 
   const firstDataRow = row;
-  const sorted = data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime());
+  const sorted = trierParDate(data);
 
+  // Remboursement : fare ET taxe en négatif, pour que TOTAL = FARE + TAX − PENALITES soit cohérent.
   sorted.forEach((l) => {
-    setCell(sheet, row, 1, getTicketNumbers(l));
-    setCell(sheet, row, 2, -l.fcCAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-    setCell(sheet, row, 3, l.montantTaxeAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+    setCell(sheet, row, 1, numerosBillet(l));
+    setCell(sheet, row, 2, -prixAchatHT(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+    setCell(sheet, row, 3, -taxeAchat(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
     setCell(sheet, row, 4, 0, { numFmt: '#,##0.00', align: { horizontal: 'right' } }); // pas de donnée PENALITES
     setCell(sheet, row, 5, { formula: `B${row}+C${row}-D${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
     setCell(sheet, row, 6, ''); // pas de donnée Observations
@@ -190,26 +181,16 @@ export async function exportEmiratesExcel(opts: EmiratesExportOptions) {
     fournisseurNom,
     periodeLabel,
     agenceNom,
-    statutAnnule = 'annuler',
     minEmptyRows = 5,
   } = opts;
 
-  const dataFournisseur = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-  );
-
-  const ventesData = dataFournisseur.filter((l) => l.statutTransaction !== statutAnnule);
-  const remboursementsData = dataFournisseur.filter((l) => l.statutTransaction === statutAnnule);
+  const ventesData = lignes.filter((l) => !estAnnule(l));
+  const remboursementsData = lignes.filter(estAnnule);
 
   const workbook = new ExcelJS.Workbook();
 
   buildVentesSheet(workbook, ventesData, fournisseurNom, periodeLabel, agenceNom);
   buildRemboursementsSheet(workbook, remboursementsData, fournisseurNom, periodeLabel, agenceNom, minEmptyRows);
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Rapport_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Rapport', fournisseurNom, periodeLabel);
 }

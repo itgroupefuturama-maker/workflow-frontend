@@ -66,7 +66,7 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
       {/* ── Header ── */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200 bg-slate-700 shrink-0">
         <div>
-          <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest mb-0.5">
+          <p className="text-2xs font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
             {prestationId.slice(-6).toUpperCase()}
           </p>
           <h2 className="text-xs font-bold text-white">Préférences client</h2>
@@ -82,7 +82,7 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
           <button
             key={groupe.numero}
             onClick={() => setActiveTab(groupe.numero)}
-            className={`shrink-0 px-3 py-1.5 text-[11px] font-semibold rounded-t-md transition-all border-t border-l border-r ${
+            className={`shrink-0 px-3 py-1.5 text-2xs font-semibold rounded-t-md transition-all border-t border-l border-r ${
               activeTab === groupe.numero
                 ? 'bg-white text-neutral-900 border-neutral-200 -mb-px'
                 : 'bg-transparent text-neutral-500 border-transparent hover:text-neutral-700'
@@ -95,7 +95,7 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
         {/* L'onglet N+1 pour la création */}
         <button
           onClick={() => setActiveTab(nextTabNumber)}
-          className={`shrink-0 px-3 py-1.5 text-[11px] font-semibold rounded-t-md transition-all border-t border-l border-r ${
+          className={`shrink-0 px-3 py-1.5 text-2xs font-semibold rounded-t-md transition-all border-t border-l border-r ${
             isCreationTab
               ? 'bg-white text-blue-600 border-neutral-200 -mb-px'
               : 'bg-transparent text-blue-500 border-transparent hover:bg-blue-50'
@@ -116,7 +116,7 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
 
         {!loading && error && (
           <div className="px-3 py-2 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-[11px] text-red-700">{error}</p>
+            <p className="text-2xs text-red-700">{error}</p>
           </div>
         )}
 
@@ -156,10 +156,10 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
                     </svg>
                   </div>
                   <div>
-                    <p className="text-[11px] font-semibold text-neutral-700 leading-tight mb-0.5">
+                    <p className="text-2xs font-semibold text-neutral-700 leading-tight mb-0.5">
                       Lien à envoyer au client
                     </p>
-                    <p className="text-[10px] text-neutral-400 leading-relaxed">
+                    <p className="text-2xs text-neutral-400 leading-relaxed">
                       Partagez ce lien avec le client afin qu'il puisse ouvrir le formulaire et saisir ses données lui-même.
                     </p>
                   </div>
@@ -191,10 +191,10 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
         {!loading && !isCreationTab && activeGroupe && (
           <div className="space-y-2">
             <div className="flex items-center justify-between mb-2 border-b border-neutral-200 pb-2">
-              <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
+              <p className="text-2xs font-bold text-neutral-400 uppercase tracking-wider">
                 Demande #{activeGroupe.numero}
               </p>
-              <span className="text-[10px] bg-neutral-100 text-neutral-500 px-2 py-0.5 rounded-full font-mono">
+              <span className="text-2xs bg-neutral-100 text-neutral-500 px-2 py-0.5 rounded-full font-mono">
                 {activeGroupe.items.length} élément(s)
               </span>
             </div>
@@ -211,14 +211,14 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
               }, {} as Record<string, string[]>)
             ).map(([nom, valeurs]) => (
               <div key={nom} className="flex items-start justify-between gap-4 py-1.5 border-b border-neutral-50 last:border-0">
-                <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wide mt-1">
+                <p className="text-2xs font-bold text-neutral-500 uppercase tracking-wide mt-1">
                   {nom}
                 </p>
                 <div className="flex flex-wrap justify-end gap-1">
                   {valeurs.map((v, idx) => (
                     <span 
                       key={idx} 
-                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold  ${
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-2xs font-bold  ${
                         v.toLowerCase() === 'oui' 
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                           : ' text-slate-600'
@@ -241,7 +241,7 @@ const PanneauPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
              <p className="text-xs font-medium text-neutral-500">Aucune donnée</p>
              <button 
               onClick={() => setActiveTab(nextTabNumber)}
-              className="mt-2 text-[11px] text-blue-600 underline"
+              className="mt-2 text-2xs text-blue-600 underline"
              >
                Créer la première spécification
              </button>

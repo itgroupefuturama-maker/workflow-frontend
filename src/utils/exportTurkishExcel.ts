@@ -1,15 +1,17 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  commissionCompagnie, estAnnule, numerosBillet, prixAchatHT, taxeAchat, telechargerClasseur, trierParDate, type LigneAchat, remarque,
+} from './etatVenteCompagnie';
+
+// Modèle Turkish Airlines. Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface TurkishExportOptions {
-  lignes: EtatVenteLigne[];
-  fournisseurNom: string;   // filtre exact sur fournisseur.libelle, ex: "Turkish Airlines"
+  lignes: LigneAchat[];
+  fournisseurNom: string;   // nom de fichier, ex: "Turkish Airlines"
   periodeLabel: string;     // ex: "16/02/2024 AU 29/02/2024"
   agenceNom: string;        // ex: "AL BOURAQ TRAVEL"
   agenceContact: string;    // ex: "albouraqtravel@gmail.com +261 20 22 637 17 Appt A5 bat F5 village des Jeux Ankorondrano Antananarivo"
   iataCode: string;         // ex: "48210540"
-  statutAnnule?: string;    // défaut "annuler" — exclu du rapport (pas d'onglet remboursement ici)
 }
 
 const GREY_HEADER: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF808080' } };
@@ -26,7 +28,7 @@ const setCell = (
   sheet: ExcelJS.Worksheet,
   row: number,
   col: number,
-  value: any,
+  value: ExcelJS.CellValue,
   opts?: { bold?: boolean; align?: Partial<ExcelJS.Alignment>; numFmt?: string; fill?: ExcelJS.Fill; border?: Partial<ExcelJS.Borders>; underline?: boolean; color?: string }
 ) => {
   const cell = sheet.getCell(row, col);
@@ -39,14 +41,6 @@ const setCell = (
   return cell;
 };
 
-function getTicketNumbers(l: EtatVenteLigne): string {
-  return (
-    l.clientBeneficiaire
-      ?.flatMap((cb) => cb.clientbeneficiaireInfo?.flatMap((i) => i.billet.map((b) => b.numeroBillet)) ?? [])
-      .filter(Boolean)
-      .join(', ') || ''
-  );
-}
 
 export async function exportTurkishExcel(opts: TurkishExportOptions) {
   const {
@@ -56,18 +50,15 @@ export async function exportTurkishExcel(opts: TurkishExportOptions) {
     agenceNom,
     agenceContact,
     iataCode,
-    statutAnnule = 'annuler',
   } = opts;
 
-  const data = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-      && l.statutTransaction !== statutAnnule
-  );
+  // Billets annulés exclus (pas d'onglet remboursement sur ce modèle).
+  const data = trierParDate(lignes.filter((l) => !estAnnule(l)));
 
-  // ── Taux de commission moyen, calculé depuis les données ──
+  // ── Taux de commission accordé par la compagnie (pas la marge agence) ──
   const commissionRateMoyen =
     data.length > 0
-      ? data.reduce((s, l) => s + l.commissionAppliquer, 0) / data.length
+      ? data.reduce((s, l) => s + commissionCompagnie(l).taux, 0) / data.length
       : 0;
 
   const workbook = new ExcelJS.Workbook();
@@ -108,19 +99,15 @@ export async function exportTurkishExcel(opts: TurkishExportOptions) {
   const firstDataRow = row;
 
   data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime())
     .forEach((l) => {
-      const baseFare = l.fcCAriary - l.montantTaxeAriary;
-
-      setCell(sheet, row, 1, getTicketNumbers(l), { align: { horizontal: 'center' } });
-      setCell(sheet, row, 2, new Date(l.dateTransaction), { numFmt: 'd/m/yy', align: { horizontal: 'center' } });
+      setCell(sheet, row, 1, numerosBillet(l), { align: { horizontal: 'center' } });
+      setCell(sheet, row, 2, new Date(l.dateEmission), { numFmt: 'd/m/yy', align: { horizontal: 'center' } });
       setCell(sheet, row, 3, { formula: `D${row}+E${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 4, baseFare, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 5, l.montantTaxeAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 6, l.commission, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 4, prixAchatHT(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 5, taxeAchat(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 6, commissionCompagnie(l).montant, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
       setCell(sheet, row, 7, { formula: `C${row}-F${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 8, '');
+      setCell(sheet, row, 8, remarque(l));
       row++;
     });
 
@@ -133,10 +120,5 @@ export async function exportTurkishExcel(opts: TurkishExportOptions) {
   setCell(sheet, row, 7, { formula: `SUM(G${firstDataRow}:G${lastDataRow})` }, { bold: true, numFmt: '#,##0.00', align: { horizontal: 'right' }, border: THICK });
   setCell(sheet, row, 8, '', { border: THICK });
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Etat_Vente_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Etat_Vente', fournisseurNom, periodeLabel);
 }

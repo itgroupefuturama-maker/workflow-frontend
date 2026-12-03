@@ -1,6 +1,9 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  estAnnule, prixAchatTTC, telechargerClasseur, type LigneAchat,
+} from './etatVenteCompagnie';
+
+// Modèle Air Madagascar (balance débit / crédit). Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface AgenceInfo {
   nom: string;
@@ -11,8 +14,8 @@ interface AgenceInfo {
 }
 
 interface BalanceExportOptions {
-  lignes: EtatVenteLigne[];
-  fournisseurNom: string;   // filtre exact sur fournisseur.libelle
+  lignes: LigneAchat[];
+  fournisseurNom: string;   // titre + nom de fichier
   agence: AgenceInfo;
   periodeLabel: string;     // ex: "DU 01 AU 15 JANVIER 2026"
 }
@@ -30,9 +33,8 @@ const THICK_BORDER: Partial<ExcelJS.Borders> = {
 export async function exportBalanceCompagnieExcel(opts: BalanceExportOptions) {
   const { lignes, fournisseurNom, agence, periodeLabel } = opts;
 
-  const data = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-  );
+  const ventes = lignes.filter((l) => !estAnnule(l));
+  const annules = lignes.filter(estAnnule);
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Etat des ventes');
@@ -120,12 +122,12 @@ export async function exportBalanceCompagnieExcel(opts: BalanceExportOptions) {
 
   // ── EMISSIONS ──
   addSectionHeader('EMISSIONS');
-  const totalFcAriary = data.reduce((s, l) => s + l.fcCAriary, 0);
-  addOperationLine('- Ventes E-ticketing', totalFcAriary);
+  // Débit = ce que l'agence doit : prix d'achat TTC des billets émis.
+  addOperationLine('- Ventes E-ticketing', ventes.reduce((s, l) => s + prixAchatTTC(l), 0));
 
-  // ── REMBOURSEMENT (aucune donnée de remboursement dans le modèle actuel) ──
+  // ── REMBOURSEMENT : billets annulés, au prix d'achat (crédit en faveur de l'agence) ──
   addSectionHeader('REMBOURSEMENT');
-  addOperationLine('-Remboursement E-ticketing', undefined, 0); // à remplir manuellement
+  addOperationLine('-Remboursement E-ticketing', undefined, annules.reduce((s, l) => s + prixAchatTTC(l), 0));
 
   // ── DIVERS : REGLEMENT LITIGES (aucun champ correspondant, saisie manuelle) ──
   addSectionHeader('DIVERS : REGLEMENT LITIGES');
@@ -159,10 +161,5 @@ export async function exportBalanceCompagnieExcel(opts: BalanceExportOptions) {
   sheet.getCell(row, 7).font = { bold: true };
   for (let c = 1; c <= 7; c++) sheet.getCell(row, c).border = THICK_BORDER;
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Etat_Vente_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Etat_Vente', fournisseurNom, periodeLabel);
 }

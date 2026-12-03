@@ -108,7 +108,7 @@ const AssuranceEnteteListe = () => {
                     }`}
                   >
                     Liste des assurances
-                    <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
+                    <span className={`ml-2 px-1.5 py-0.5 rounded-md text-2xs ${
                       activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-400 text-slate-100'
                     }`}>
                       {entetes.length}

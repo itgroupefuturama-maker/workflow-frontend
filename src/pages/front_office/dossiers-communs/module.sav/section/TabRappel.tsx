@@ -29,7 +29,7 @@ const statusLabel: Record<string, string> = {
 
 const StatCard = ({ label, value, colorClass }: { label: string; value: number; colorClass: string }) => (
   <div className="flex-1 min-w-[140px] p-4 bg-white border border-slate-200 rounded-xl shadow-sm">
-    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
+    <p className="text-2xs font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
     <p className={`text-2xl font-bold mt-1 ${colorClass}`}>{value}</p>
   </div>
 );
@@ -95,7 +95,7 @@ function ModalEnvoi({
         <div className="p-6 space-y-5">
           {/* Texte */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1.5">
+            <label className="text-2xs font-bold text-slate-400 uppercase block mb-1.5">
               Message à envoyer
             </label>
             <textarea
@@ -108,7 +108,7 @@ function ModalEnvoi({
 
           {/* Numéro */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-2">
+            <label className="text-2xs font-bold text-slate-400 uppercase block mb-2">
               Numéro destinataire
             </label>
             <div className="flex gap-2 mb-3">
@@ -129,7 +129,7 @@ function ModalEnvoi({
                 >
                   {opt.label}
                   {opt.value && (
-                    <span className={`block text-[10px] mt-0.5 font-mono ${
+                    <span className={`block text-2xs mt-0.5 font-mono ${
                       numeroType === opt.key ? 'text-slate-300' : 'text-slate-400'
                     }`}>
                       {opt.value}
@@ -150,7 +150,7 @@ function ModalEnvoi({
             )}
 
             {numeroType === 'libre' && numeroLibre && (
-              <p className="mt-1.5 text-[11px] text-slate-400 font-mono">
+              <p className="mt-1.5 text-2xs text-slate-400 font-mono">
                 Numéro formaté : <span className="text-slate-700 font-bold">{cleanNumero(numeroLibre)}</span>
               </p>
             )}
@@ -164,7 +164,7 @@ function ModalEnvoi({
             )}
 
             {numeroFinal && numeroFinal.length !== 9 && (
-              <p className="mt-1.5 text-[11px] text-amber-600 font-medium flex items-center gap-1">
+              <p className="mt-1.5 text-2xs text-amber-600 font-medium flex items-center gap-1">
                 <AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Le numéro formaté fait {numeroFinal.length} chiffres au lieu de 9 — vérifiez la saisie.
               </p>
             )}
@@ -259,7 +259,7 @@ function ModalReenvoi({
 
         {/* Historique envoi précédent */}
         <div className="mx-6 mt-5 px-4 py-3 bg-emerald-50 border border-emerald-100 rounded-xl">
-          <p className="text-[11px] font-bold text-emerald-700 uppercase mb-1">Envoi initial</p>
+          <p className="text-2xs font-bold text-emerald-700 uppercase mb-1">Envoi initial</p>
           <p className="text-xs text-emerald-600 font-mono">
             {new Date(item.dateEnvoie).toLocaleDateString('fr-FR', {
               day: '2-digit', month: 'long', year: 'numeric',
@@ -270,7 +270,7 @@ function ModalReenvoi({
         <div className="p-6 space-y-5">
           {/* Texte */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1.5">
+            <label className="text-2xs font-bold text-slate-400 uppercase block mb-1.5">
               Message de renvoi
             </label>
             <textarea
@@ -283,7 +283,7 @@ function ModalReenvoi({
 
           {/* Numéro */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-2">
+            <label className="text-2xs font-bold text-slate-400 uppercase block mb-2">
               Numéro destinataire
             </label>
             <div className="flex gap-2 mb-3">
@@ -304,7 +304,7 @@ function ModalReenvoi({
                 >
                   {opt.label}
                   {opt.value && (
-                    <span className={`block text-[10px] mt-0.5 font-mono ${
+                    <span className={`block text-2xs mt-0.5 font-mono ${
                       numeroType === opt.key ? 'text-indigo-200' : 'text-slate-400'
                     }`}>
                       {opt.value}
@@ -325,7 +325,7 @@ function ModalReenvoi({
             )}
 
             {numeroType === 'libre' && numeroLibre && (
-              <p className="mt-1.5 text-[11px] text-slate-400 font-mono">
+              <p className="mt-1.5 text-2xs text-slate-400 font-mono">
                 Numéro formaté : <span className="text-slate-700 font-bold">{cleanNumero(numeroLibre)}</span>
               </p>
             )}
@@ -338,7 +338,7 @@ function ModalReenvoi({
             )}
 
             {numeroFinal && numeroFinal.length !== 9 && (
-              <p className="mt-1.5 text-[11px] text-amber-600 font-medium flex items-center gap-1">
+              <p className="mt-1.5 text-2xs text-amber-600 font-medium flex items-center gap-1">
                 <AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Le numéro formaté fait {numeroFinal.length} chiffres au lieu de 9 — vérifiez la saisie.
               </p>
             )}
@@ -490,15 +490,15 @@ export default function TabRappel() {
           <table className="w-full border-collapse" style={{ fontSize: '12px' }}>
             <thead>
               <tr className="bg-slate-50/50 border-b border-slate-200">
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Client</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Numéros</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Résa</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Message</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Date envoi</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Renvoi</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">N° envoi</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-left">Statut</th>
-                <th className="px-3 py-2.5 text-[11px] font-medium text-slate-500 text-right">Actions</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Client</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Numéros</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Résa</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Message</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Date envoi</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Renvoi</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">N° envoi</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-left">Statut</th>
+                <th className="px-3 py-2.5 text-2xs font-medium text-slate-500 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -519,19 +519,19 @@ export default function TabRappel() {
 
                     {/* Client */}
                     <td className="px-3 py-2.5">
-                      <div className="text-[12px] font-medium text-slate-900 truncate max-w-[130px]">
+                      <div className="text-xs font-medium text-slate-900 truncate max-w-[130px]">
                         {row.clientBeneficiaire.libelle}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">{row.clientBeneficiaire.code}</div>
+                      <div className="text-2xs text-slate-400 font-mono">{row.clientBeneficiaire.code}</div>
                     </td>
 
                     {/* Numéros bénéf + facture */}
                     <td className="px-3 py-2.5">
-                      <div className="text-[11px] text-slate-600 font-mono truncate max-w-[100px]"
+                      <div className="text-2xs text-slate-600 font-mono truncate max-w-[100px]"
                         title={row.whatsappBeneficiaire}>
                         {row.whatsappBeneficiaire || <span className="text-slate-300">—</span>}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate max-w-[100px] mt-0.5"
+                      <div className="text-2xs text-slate-400 font-mono truncate max-w-[100px] mt-0.5"
                         title={row.whatsappFacture}>
                         {row.whatsappFacture || <span className="text-slate-300">—</span>}
                       </div>
@@ -539,7 +539,7 @@ export default function TabRappel() {
 
                     {/* Résa */}
                     <td className="px-3 py-2.5">
-                      <span className="text-[10px] font-mono font-medium bg-slate-100 text-slate-600
+                      <span className="text-2xs font-mono font-medium bg-slate-100 text-slate-600
                         border border-slate-200 rounded-md px-1.5 py-0.5 inline-block">
                         {row.billetLigne.reservation}
                       </span>
@@ -547,10 +547,10 @@ export default function TabRappel() {
 
                     {/* Message + date rappel */}
                     <td className="px-3 py-2.5">
-                      <p className="text-[11px] text-slate-500 truncate max-w-[140px]" title={row.texte}>
+                      <p className="text-2xs text-slate-500 truncate max-w-[140px]" title={row.texte}>
                         {row.texte.split('\n')[0]}
                       </p>
-                      <div className="text-[10px] text-slate-400 mt-0.5">
+                      <div className="text-2xs text-slate-400 mt-0.5">
                         {new Date(row.dateRappel).toLocaleDateString('fr-FR', {
                           day: '2-digit', month: 'short', year: 'numeric'
                         })}
@@ -561,8 +561,8 @@ export default function TabRappel() {
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {row.dateEnvoie ? (
                         <>
-                          <div className="text-[10px] text-slate-400">Envoi</div>
-                          <div className="text-[11px] text-slate-700 font-medium">
+                          <div className="text-2xs text-slate-400">Envoi</div>
+                          <div className="text-2xs text-slate-700 font-medium">
                             {new Date(row.dateEnvoie).toLocaleDateString('fr-FR', {
                               day: '2-digit', month: 'short', year: 'numeric'
                             })}
@@ -577,11 +577,11 @@ export default function TabRappel() {
                     <td className="px-3 py-2.5">
                       {row.texteReenvoie ? (
                         <>
-                          <p className="text-[11px] text-slate-500 truncate max-w-[130px]"
+                          <p className="text-2xs text-slate-500 truncate max-w-[130px]"
                             title={row.texteReenvoie}>
                             {row.texteReenvoie}
                           </p>
-                          <div className="text-[10px] text-slate-400 mt-0.5">
+                          <div className="text-2xs text-slate-400 mt-0.5">
                             {row.dateReenvoie
                               ? new Date(row.dateReenvoie).toLocaleDateString('fr-FR', {
                                   day: '2-digit', month: 'short', year: 'numeric'
@@ -596,14 +596,14 @@ export default function TabRappel() {
 
                     {/* Numéro envoi */}
                     <td className="px-3 py-2.5">
-                      <span className="text-[11px] font-mono text-slate-500">
+                      <span className="text-2xs font-mono text-slate-500">
                         {row.numeroEnvoie || <span className="text-slate-300">—</span>}
                       </span>
                     </td>
 
                     {/* Statut */}
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border
+                      <span className={`px-2 py-0.5 rounded-full text-2xs font-medium border
                         ${statusStyles[row.status]}`}>
                         {statusLabel[row.status]}
                       </span>
@@ -616,7 +616,7 @@ export default function TabRappel() {
                           <button
                             onClick={() => setModalEnvoi(row)}
                             disabled={isSending}
-                            className="text-[10px] px-2.5 py-1 rounded-full border border-green-200
+                            className="text-2xs px-2.5 py-1 rounded-full border border-green-200
                               bg-green-50 text-green-800 font-medium hover:bg-green-100
                               disabled:opacity-50 flex items-center gap-1 transition-colors"
                           >
@@ -631,7 +631,7 @@ export default function TabRappel() {
                           onClick={() => isAcheve ? setModalReenvoi(row) : undefined}
                           disabled={!isAcheve || isResending || row.texteReenvoie !== null}
                           title={!isAcheve ? 'Disponible uniquement après le premier envoi' : ''}
-                          className={`text-[10px] px-2.5 py-1 rounded-full font-medium border
+                          className={`text-2xs px-2.5 py-1 rounded-full font-medium border
                             flex items-center gap-1 transition-colors
                             ${isAcheve
                               ? 'bg-purple-50 border-purple-200 text-purple-800 hover:bg-purple-100'

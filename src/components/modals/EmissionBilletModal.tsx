@@ -8,6 +8,10 @@ interface EmissionBilletModalProps {
   onClose: () => void;
   onConfirm: (reference: string) => Promise<void>;
   initialReference?: string;
+  /** D'où vient la référence pré-remplie : renvoyée par Odoo (vente validée) ou déjà envoyée (renvoi) */
+  origineReference?: 'ODOO' | 'ENVOYEE' | null;
+  /** Lignes marquées « émission directe » envoyées avec cet achat (resumeLignes.aEmettreDirect) */
+  nbLignesDirectes?: number;
 }
 
 export default function EmissionBilletModal({
@@ -15,6 +19,8 @@ export default function EmissionBilletModal({
   onClose,
   onConfirm,
   initialReference = '',
+  origineReference = null,
+  nbLignesDirectes = 0,
 }: EmissionBilletModalProps) {
   const [reference, setReference] = useState(initialReference);
   // L'envoi à Odoo peut prendre jusqu'à ~10 s : boutons bloqués pendant ce temps
@@ -49,6 +55,11 @@ export default function EmissionBilletModal({
         <p className="text-sm text-slate-500 mb-4">
           L'achat est envoyé à Odoo. Le billet passera « émis » quand Odoo l'aura validé.
         </p>
+        {nbLignesDirectes > 0 && (
+          <p className="-mt-2 mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Dont {nbLignesDirectes} ligne{nbLignesDirectes > 1 ? 's' : ''} en émission directe : Odoo {nbLignesDirectes > 1 ? 'les' : 'la'} traitera comme telle{nbLignesDirectes > 1 ? 's' : ''}.
+          </p>
+        )}
 
         <label className="block text-sm font-medium text-slate-700 mb-2">
           Référence BC client <span className="text-red-500">*</span>
@@ -62,6 +73,13 @@ export default function EmissionBilletModal({
           className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           autoFocus
         />
+        {origineReference && reference === initialReference && (
+          <p className="mt-1.5 text-xs text-slate-500">
+            {origineReference === 'ODOO'
+              ? 'Pré-remplie avec la référence renvoyée par Odoo à la validation de la vente. Modifiable si besoin.'
+              : 'Pré-remplie avec la référence du dernier envoi de l\'achat.'}
+          </p>
+        )}
 
         <div className="mt-6 flex justify-end gap-3">
           <button

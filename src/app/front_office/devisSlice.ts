@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from '../../service/Axios';
+import type { ChampsPackageLigne, LigneArticle, PackageGroupeResume } from './packageTypes';
 
 export interface AnnulationPayload {
   raisonAnnul: string;
@@ -42,6 +43,9 @@ export interface Devis {
     lignes: Ligne[];
     dateCreation: string;
     totalGeneral: number;
+    /** Instantané des packages du devis (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §5) */
+    groupesPackage?: PackageGroupeResume[];
+    lignesArticle?: LigneArticle[];
   } | null;
   // Présent sur GET /devis (liste globale paginée) — les lignes de prospection liées à ce devis.
   prospectionLigne?: Ligne[];
@@ -98,7 +102,7 @@ export interface ServiceProspectionLigne {
   serviceSpecifique?: ServiceSpecifique;  // ← souvent présent dans la réponse
 }
 
-export interface Ligne{
+export interface Ligne extends ChampsPackageLigne {
     id: string;
     numeroDosRef: string;                    // ex: "DOSTICK_11_1_2"
     numeroVol: string;

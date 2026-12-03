@@ -211,7 +211,7 @@ function DossierCommun() {
           </button>
         </div>
 
-        <p className="px-4 pb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Modules</p>
+        <p className="px-4 pb-2 text-2xs font-semibold text-slate-400 uppercase tracking-wider">Modules</p>
 
         <nav className="flex-1 overflow-y-auto px-2 pb-4 flex flex-col gap-0.5">
           {[{ id: '__all__', nom: null as string | null, label: 'Tous les dossiers', count: dossiers.length, icon: <FiGrid size={15} /> },
@@ -236,7 +236,7 @@ function DossierCommun() {
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.count > 0 && (
-                  <span className={`shrink-0 text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded ${
+                  <span className={`shrink-0 text-2xs font-semibold tabular-nums px-1.5 py-0.5 rounded ${
                     isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'
                   }`}>
                     {item.count}
@@ -291,7 +291,7 @@ function DossierCommun() {
                 <FiFilter size={14} />
                 Filtres
                 {activeFilterCount > 0 && (
-                  <span className="bg-indigo-600 text-white text-[10px] font-semibold min-w-4 h-4 px-1 rounded-full flex items-center justify-center">
+                  <span className="bg-indigo-600 text-white text-2xs font-semibold min-w-4 h-4 px-1 rounded-full flex items-center justify-center">
                     {activeFilterCount}
                   </span>
                 )}
@@ -395,7 +395,7 @@ function DossierCommun() {
 
               {openSort && (
                 <div className="absolute left-0 top-full mt-2 w-64 bg-white rounded-xl shadow-lg border border-slate-200 z-50 py-1">
-                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-3 py-2">Trier par</p>
+                  <p className="text-2xs font-semibold text-slate-400 uppercase tracking-wider px-3 py-2">Trier par</p>
                   {[
                     { field: 'date'   as SortField, label: 'Date de création' },
                     { field: 'status' as SortField, label: 'Statut'           },
@@ -515,7 +515,7 @@ function DossierCommun() {
                             {colabs.map((c, idx) => (
                               <span
                                 key={idx}
-                                className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                className={`px-2 py-0.5 rounded text-2xs font-medium border ${
                                   c.module?.nom === selectedModule
                                     ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                     : 'bg-slate-50 text-slate-600 border-slate-200'

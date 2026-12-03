@@ -1,78 +1,78 @@
+// Clients bénéficiaires : liste et miles.
+// Même présentation que les pages récentes (État de vente) : en-tête compact sur une ligne avec onglets soulignés,
+// barre de filtres blanche, contenu sur fond slate.
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchClientBeneficiaires } from '../../../../app/back_office/clientBeneficiairesSlice';
 import type { RootState, AppDispatch } from '../../../../app/store';
-import { FiAlertCircle, FiArrowLeft, FiAward, FiUserCheck } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowLeft } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import TabListeBeneficiaires from './section/TabListeBeneficiaires';
 import TabMilesClient from './section/TabMilesClient';
 
 type Tab = 'liste' | 'miles';
 
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'liste', label: 'Liste des bénéficiaires', icon: <FiUserCheck size={15} /> },
-  { id: 'miles', label: 'Miles clients',           icon: <FiAward size={15} /> },
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'liste', label: 'Liste des bénéficiaires' },
+  { id: 'miles', label: 'Miles clients' },
 ];
 
 const AllClientBeneficiairePage = () => {
-  const dispatch  = useDispatch<AppDispatch>();
-  const navigate  = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<Tab>('liste');
 
-  const { error: globalError } = useSelector((state: RootState) => state.clientBeneficiaires);
+  const { data: beneficiaires, error: globalError } = useSelector((state: RootState) => state.clientBeneficiaires);
+  const nbActifs = beneficiaires.filter((b) => b.statut === 'ACTIF').length;
 
   useEffect(() => {
     dispatch(fetchClientBeneficiaires());
   }, [dispatch]);
 
   return (
-    <div className="animate-in fade-in duration-500">
+    <div className="flex h-full flex-col overflow-hidden bg-slate-50 font-sans text-sm text-slate-900">
 
-      {/* HEADER */}
-      <div className="bg-white p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div className="pl-5 flex items-center gap-4">
-          <button onClick={() => navigate(-1)} className="p-3 bg-white border border-gray-200 shadow-md rounded-xl hover:bg-gray-200 transition-all">
-            <FiArrowLeft size={20} />
+      {/* ── En-tête : retour, titre, description et onglets sur une seule ligne ── */}
+      <header className="shrink-0 border-b border-slate-200 bg-white px-4">
+        <div className="flex h-12 items-center gap-3">
+          <button type="button" onClick={() => navigate(-1)} title="Retour"
+            className="rounded-lg p-1.5 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900">
+            <FiArrowLeft size={16} />
           </button>
-          <div>
-            <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-              <FiUserCheck className="text-indigo-600" /> Clients Bénéficiaires
-            </h2>
-            <p className="text-gray-500 font-medium italic">
-              Gérez les bénéficiaires et leurs clients facturés.
+          <h1 className="whitespace-nowrap text-base font-semibold tracking-tight text-slate-900">Clients bénéficiaires</h1>
+          <p className="hidden truncate text-xs text-slate-400 xl:block">Bénéficiaires et leurs clients facturés</p>
+          <div className="h-5 w-px shrink-0 bg-slate-200" />
+          <nav className="flex h-full items-stretch gap-5">
+            {TABS.map((tab) => (
+              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
+                className={`relative whitespace-nowrap text-tableau font-medium transition-colors ${activeTab === tab.id ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'}`}>
+                {tab.label}
+                <span className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full ${activeTab === tab.id ? 'bg-slate-900' : 'bg-transparent'}`} />
+              </button>
+            ))}
+          </nav>
+
+          {/* Résumé, à droite */}
+          {beneficiaires.length > 0 && (
+            <p className="ml-auto hidden whitespace-nowrap text-xs text-slate-500 lg:block">
+              <span className="font-semibold text-slate-900">{beneficiaires.length}</span> bénéficiaire{beneficiaires.length > 1 ? 's' : ''}
+              <span className="mx-1.5 text-slate-300">·</span>
+              <span className="font-semibold text-slate-900">{nbActifs}</span> actif{nbActifs > 1 ? 's' : ''}
             </p>
-          </div>
+          )}
         </div>
-      </div>
+      </header>
 
       {globalError && (
-        <div className="mb-6 p-4 bg-red-50 text-red-600 rounded-2xl border border-red-100 flex items-center gap-2 font-bold italic">
-          <FiAlertCircle /> {globalError}
+        <div className="mx-4 mt-3 flex items-center gap-3 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-tableau text-red-700">
+          <FiAlertCircle size={18} /> <span>{globalError}</span>
         </div>
       )}
 
-      <div className="px-5 pb-5">
-        {/* ONGLETS */}
-        <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-fit mb-8">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                activeTab === tab.id
-                  ? 'bg-white text-indigo-600 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              {tab.icon}
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        {/* CONTENU */}
-        {activeTab === 'liste' && <TabListeBeneficiaires />}
-        {activeTab === 'miles' && <TabMilesClient />}
-      </div>
+      {activeTab === 'liste' && <TabListeBeneficiaires />}
+      {activeTab === 'miles' && (
+        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-3"><TabMilesClient /></main>
+      )}
     </div>
   );
 };

@@ -38,7 +38,7 @@ const ModalCreationProspection = ({ prestationId, onClose }: Props) => {
       submitLabel="Créer la prospection"
     >
       <div>
-        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-widest mb-2">
+        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
           Fournisseur <span className="text-red-500">*</span>
         </label>
         <select

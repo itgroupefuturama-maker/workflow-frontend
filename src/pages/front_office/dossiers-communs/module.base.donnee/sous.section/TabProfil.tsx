@@ -33,7 +33,7 @@ const CustomTooltip = ({ active, payload }: any) => {
   const { name, value, payload: p } = payload[0];
   return (
     <div className="bg-white border border-gray-100 rounded-xl shadow-lg px-3 py-2 text-xs">
-      <p className="font-black text-gray-800">{name}</p>
+      <p className="font-bold text-gray-800">{name}</p>
       <p className="text-gray-500 mt-0.5">
         <span className="font-bold" style={{ color: p.fill }}>{value}</span> dossier{value > 1 ? "s" : ""}
       </p>
@@ -50,7 +50,7 @@ const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent
   const y = cy + r * Math.sin(-midAngle * RADIAN);
   return (
     <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central"
-      className="text-[11px] font-black" fontSize={11} fontWeight={800}>
+      className="text-2xs font-bold" fontSize={11} fontWeight={800}>
       {`${(percent * 100).toFixed(0)}%`}
     </text>
   );
@@ -80,7 +80,7 @@ const AnneeChart = ({ row }: {
           <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center">
             <BarChart3 size={13} className="text-indigo-500" />
           </div>
-          <span className="text-sm font-black text-gray-800">{row.annee}</span>
+          <span className="text-sm font-bold text-gray-800">{row.annee}</span>
         </div>
         <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100">
           {row.total} dossier{row.total > 1 ? "s" : ""}
@@ -120,8 +120,8 @@ const AnneeChart = ({ row }: {
           <div key={m.key} className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg ${m.bg}`}>
             <span style={{ color: m.color }}>{m.icon}</span>
             <div>
-              <p className="text-[10px] font-bold text-gray-400">{m.label}</p>
-              <p className="text-sm font-black" style={{ color: m.color }}>{row[m.key as ModuleKey]}</p>
+              <p className="text-2xs font-bold text-gray-400">{m.label}</p>
+              <p className="text-sm font-bold" style={{ color: m.color }}>{row[m.key as ModuleKey]}</p>
             </div>
           </div>
         ))}
@@ -161,14 +161,14 @@ const TabProfil = ({ clientId }: { clientId: string }) => {
 
       {/* ── Identité ── */}
       <div className="flex items-center gap-4">
-        <div className="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 text-xl font-black flex items-center justify-center shrink-0">
+        <div className="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 text-xl font-bold flex items-center justify-center shrink-0">
           {data.libelle?.[0]?.toUpperCase()}
         </div>
         <div>
-          <p className="text-base font-black text-gray-900">{data.nomComplet}</p>
+          <p className="text-base font-bold text-gray-900">{data.nomComplet}</p>
           <p className="text-xs text-gray-400 font-mono mt-0.5">{data.code}</p>
         </div>
-        <span className={`ml-auto text-xs font-black px-3 py-1.5 rounded-full border ${tc.badge}`}>
+        <span className={`ml-auto text-xs font-bold px-3 py-1.5 rounded-full border ${tc.badge}`}>
           {tc.label}
         </span>
       </div>
@@ -181,8 +181,8 @@ const TabProfil = ({ clientId }: { clientId: string }) => {
           <div className="w-6 h-6 rounded-md bg-indigo-50 flex items-center justify-center">
             <BarChart3 size={12} className="text-indigo-600" />
           </div>
-          <p className="text-xs font-black text-gray-500 uppercase tracking-widest">Activité globale</p>
-          <span className="ml-auto text-sm font-black text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Activité globale</p>
+          <span className="ml-auto text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
             {data.modules.total} dossier{data.modules.total > 1 ? "s" : ""} au total
           </span>
         </div>
@@ -191,8 +191,8 @@ const TabProfil = ({ clientId }: { clientId: string }) => {
           {moduleConfig.map(({ key, label, icon, text, bg }) => (
             <div key={key} className={`flex flex-col items-center gap-2 px-4 py-4 rounded-2xl border border-gray-100 ${bg}`}>
               <div className={text}>{icon}</div>
-              <p className={`text-2xl font-black ${text}`}>{data.modules[key as ModuleKey]}</p>
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{label}</p>
+              <p className={`text-2xl font-bold ${text}`}>{data.modules[key as ModuleKey]}</p>
+              <p className="text-2xs font-bold text-gray-400 uppercase tracking-wide">{label}</p>
             </div>
           ))}
         </div>
@@ -206,7 +206,7 @@ const TabProfil = ({ clientId }: { clientId: string }) => {
           <div className="w-6 h-6 rounded-md bg-gray-50 flex items-center justify-center">
             <BarChart3 size={12} className="text-gray-500" />
           </div>
-          <p className="text-xs font-black text-gray-500 uppercase tracking-widest">Détail par année</p>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Détail par année</p>
 
           {/* Toggle tableau / graphiques */}
           <div className="ml-auto flex items-center gap-1 bg-gray-100 rounded-xl p-1">
@@ -242,7 +242,7 @@ const TabProfil = ({ clientId }: { clientId: string }) => {
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-100">
                   {["Année", "Ticketing", "Hôtel", "Visa", "Attestation", "Assurance", "Total"].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide whitespace-nowrap">
+                    <th key={h} className="px-4 py-3 text-left text-2xs font-semibold text-gray-400 uppercase tracking-wide whitespace-nowrap">
                       {h}
                     </th>
                   ))}
@@ -251,14 +251,14 @@ const TabProfil = ({ clientId }: { clientId: string }) => {
               <tbody className="divide-y divide-gray-50">
                 {data.parAnnee.map(row => (
                   <tr key={row.annee} className="hover:bg-gray-50/70 transition-colors">
-                    <td className="px-4 py-3 font-black text-indigo-600">{row.annee}</td>
+                    <td className="px-4 py-3 font-bold text-indigo-600">{row.annee}</td>
                     <td className="px-4 py-3 text-gray-700 tabular-nums">{row.ticketing}</td>
                     <td className="px-4 py-3 text-gray-700 tabular-nums">{row.hotel}</td>
                     <td className="px-4 py-3 text-gray-700 tabular-nums">{row.visa}</td>
                     <td className="px-4 py-3 text-gray-700 tabular-nums">{row.attestation}</td>
                     <td className="px-4 py-3 text-gray-700 tabular-nums">{row.assurance}</td>
                     <td className="px-4 py-3">
-                      <span className="font-black text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg text-xs">
+                      <span className="font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg text-xs">
                         {row.total}
                       </span>
                     </td>

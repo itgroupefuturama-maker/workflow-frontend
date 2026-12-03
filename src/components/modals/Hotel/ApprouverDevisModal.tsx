@@ -78,7 +78,7 @@ const ApprouverDevisModal: React.FC<ApprouverDevisModalProps> = ({
         <div className="p-6 space-y-5">
           {/* Preuve d'approbation */}
           <div className="space-y-2">
-            <label className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+            <label className="text-2xs font-bold uppercase tracking-wider text-slate-400">
               Capture d'écran de la validation client <span className="text-red-500">*</span>
             </label>
             <label className="cursor-pointer block">
@@ -107,7 +107,7 @@ const ApprouverDevisModal: React.FC<ApprouverDevisModalProps> = ({
           {/* Devise à retenir — uniquement si plusieurs devises distinctes */}
           {needsDeviseChoice && (
             <div className="space-y-2">
-              <label className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+              <label className="text-2xs font-bold uppercase tracking-wider text-slate-400">
                 Devise à retenir pour ce devis <span className="text-red-500">*</span>
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -126,7 +126,7 @@ const ApprouverDevisModal: React.FC<ApprouverDevisModalProps> = ({
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-2xs text-slate-400">
                 Ce devis référence plusieurs devises — choisissez celle qui fera foi pour la suite (transformation, facturation).
               </p>
             </div>

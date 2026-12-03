@@ -1,141 +1,119 @@
 // src/components/modals/DestinationModal.tsx
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { FiX } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../../app/store';
-import { createDestination } from '../../app/front_office/parametre_ticketing/destinationSlice';
+import { createDestination, type Destination } from '../../app/front_office/parametre_ticketing/destinationSlice';
+import { fetchPays } from '../../app/front_office/parametre_ticketing/paysSlice';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { fetchPays } from '../../app/front_office/parametre_ticketing/paysSlice'; // pour charger les pays si besoin
 
 interface DestinationModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Pays pré-sélectionné (ex. pays ouvert dans « Vue par pays ») ; reste modifiable */
+  defaultPaysId?: string | null;
+  /** Appelé après la création (ex. pour rafraîchir le détail du pays) */
+  onCreated?: (destination: Destination) => void;
 }
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
-export default function DestinationModal({ isOpen, onClose }: DestinationModalProps) {
-  const dispatch = useAppDispatch();
+const champCls =
+  'h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none placeholder:text-slate-300 focus:ring-2 focus:ring-slate-200 disabled:opacity-50';
 
-  const { items: paysList, loading: paysLoading } = useSelector((state: RootState) => state.pays);
-  const { creating, error: reduxError } = useSelector((state: RootState) => state.destination);
+/** Contenu de la modal : monté à chaque ouverture, l'état repart donc de zéro sans effet de synchronisation */
+function ContenuDestination({ onClose, defaultPaysId, onCreated }: Omit<DestinationModalProps, 'isOpen'>) {
+  const dispatch = useAppDispatch();
+  const { items: paysList, loading: paysLoading, error: paysError } = useSelector((state: RootState) => state.pays);
+  const { creating } = useSelector((state: RootState) => state.destination);
 
   const [ville, setVille] = useState('');
-  const [paysId, setPaysId] = useState('');
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [paysId, setPaysId] = useState(defaultPaysId ?? '');
+  const [error, setError] = useState<string | null>(null);
 
-  // Charger les pays si la liste est vide (sécurité)
+  // Chargement des pays : UNE seule demande par ouverture.
+  // (Avant : l'effet relançait fetchPays tant que la liste restait vide → boucle infinie
+  //  quand l'API renvoyait une liste vide ou une erreur.)
+  const demande = useRef(false);
   useEffect(() => {
-    if (isOpen && paysList.length === 0 && !paysLoading) {
-      dispatch(fetchPays());
-    }
-  }, [isOpen, paysList.length, paysLoading, dispatch]);
+    if (demande.current) return;
+    demande.current = true;
+    if (paysList.length === 0) dispatch(fetchPays());
+  }, [dispatch, paysList.length]);
 
-  useEscapeKey(isOpen, onClose);
-
-  if (!isOpen) return null;
+  const fermer = () => { if (!creating) onClose(); };
+  useEscapeKey(true, fermer);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ville.trim()) { setError('La ville est requise'); return; }
+    if (!paysId) { setError('Veuillez sélectionner un pays'); return; }
 
-    if (!ville.trim()) {
-      setLocalError('La ville est requise');
-      return;
-    }
-    if (!paysId) {
-      setLocalError('Veuillez sélectionner un pays');
-      return;
-    }
-
-    const resultAction = await dispatch(
-      createDestination({
-        ville: ville.trim(),
-        paysId,
-      })
-    );
-
+    const resultAction = await dispatch(createDestination({ ville: ville.trim(), paysId }));
     if (createDestination.fulfilled.match(resultAction)) {
+      onCreated?.(resultAction.payload);
       onClose();
-      setVille('');
-      setPaysId('');
     } else {
-      setLocalError(resultAction.payload as string);
+      setError((resultAction.payload as string) || 'Erreur lors de la création de la destination');
     }
   };
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-        <h2 className="text-xl font-bold mb-6">Nouvelle Destination</h2>
+  const paysTries = [...paysList].sort((a, b) => a.pays.localeCompare(b.pays, 'fr'));
 
-        {(localError || reduxError) && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
-            {localError || reduxError}
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={fermer}>
+      <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Nouvelle destination</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Ville de destination rattachée à un pays.</p>
           </div>
-        )}
+          <button type="button" onClick={fermer} aria-label="Fermer"
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-800">
+            <FiX size={18} />
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="mb-5">
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Ville *
-            </label>
-            <input
-              type="text"
-              value={ville}
-              onChange={(e) => {
-                setVille(e.target.value);
-                setLocalError(null);
-              }}
-              className="w-full px-4 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="ex: Paris, New York, Tokyo..."
-              required
-            />
+          <div className="space-y-4 px-5 py-4">
+            {error && <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2.5 text-tableau text-red-700">{error}</div>}
+
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">Pays <span className="text-red-500">*</span></label>
+              {paysLoading && paysList.length === 0 ? (
+                <div className="flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-tableau text-slate-400">Chargement des pays…</div>
+              ) : paysList.length === 0 ? (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-tableau text-amber-800">
+                  <span>{paysError ? 'Les pays n\'ont pas pu être chargés.' : 'Aucun pays : créez-en un d\'abord.'}</span>
+                  <button type="button" onClick={() => dispatch(fetchPays())}
+                    className="shrink-0 rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-medium hover:bg-amber-100">
+                    Réessayer
+                  </button>
+                </div>
+              ) : (
+                <select value={paysId} onChange={(e) => { setPaysId(e.target.value); setError(null); }} className={champCls} required>
+                  <option value="">— Sélectionner un pays —</option>
+                  {paysTries.map((p) => <option key={p.id} value={p.id}>{p.pays}</option>)}
+                </select>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">Ville <span className="text-red-500">*</span></label>
+              <input type="text" value={ville} autoFocus
+                onChange={(e) => { setVille(e.target.value); setError(null); }}
+                className={champCls} placeholder="Ex. : Paris, Dubaï, Tokyo…" required />
+            </div>
           </div>
 
-          <div className="mb-6">
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Pays *
-            </label>
-            {paysLoading ? (
-              <div className="text-sm text-slate-500">Chargement des pays...</div>
-            ) : paysList.length === 0 ? (
-              <div className="text-sm text-red-600">Aucun pays disponible. Créez-en un d’abord.</div>
-            ) : (
-              <select
-                value={paysId}
-                onChange={(e) => {
-                  setPaysId(e.target.value);
-                  setLocalError(null);
-                }}
-                className="w-full px-4 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              >
-                <option value="">-- Sélectionner un pays --</option>
-                {paysList.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.pays}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2 border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50"
-              disabled={creating}
-            >
+          <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+            <button type="button" onClick={fermer} disabled={creating}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
               Annuler
             </button>
-            <button
-              type="submit"
-              disabled={creating || paysLoading || paysList.length === 0}
-              className="px-5 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {creating && (
-                <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
-              )}
+            <button type="submit" disabled={creating || paysList.length === 0}
+              className="flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+              {creating && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />}
               Enregistrer
             </button>
           </div>
@@ -143,4 +121,9 @@ export default function DestinationModal({ isOpen, onClose }: DestinationModalPr
       </div>
     </div>
   );
+}
+
+export default function DestinationModal({ isOpen, ...props }: DestinationModalProps) {
+  if (!isOpen) return null;
+  return <ContenuDestination {...props} />;
 }

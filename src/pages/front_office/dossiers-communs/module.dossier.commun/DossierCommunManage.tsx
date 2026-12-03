@@ -28,6 +28,11 @@ export default function DossierCommunManage() {
   const { data: profiles } = useSelector((state: RootState) => state.profiles);
 
   const [hasLoaded, setHasLoaded] = useState(false);
+  // Annulation du dossier — déclarés avant tout `return` anticipé (règle des hooks : sinon React plante
+  // quand le dossier passe de « introuvable » à « trouvé »).
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [raisonAnnulation, setRaisonAnnulation] = useState("");
+  const [isCancelling, setIsCancelling] = useState(false);
 
   useEffect(() => {
     // On ne charge l'état initial que si le dossier existe et qu'on ne l'a pas encore fait
@@ -165,10 +170,6 @@ export default function DossierCommunManage() {
     );
   }
 
-  // 1. Ajoutez ces états en haut de votre composant avec les autres
-const [showCancelModal, setShowCancelModal] = useState(false);
-const [raisonAnnulation, setRaisonAnnulation] = useState("");
-const [isCancelling, setIsCancelling] = useState(false);
 
 // 2. La fonction pour envoyer la requête
 const handleAnnulerDossier = async () => {

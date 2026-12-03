@@ -156,7 +156,7 @@ const OngletParFournisseur: React.FC<Props> = ({ fournisseurs, loadingFournisseu
                 >
                   {/* Avatar initiales */}
                   <span
-                    className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-semibold text-white flex-shrink-0"
+                    className="w-5 h-5 rounded-full flex items-center justify-center text-2xs font-semibold text-white flex-shrink-0"
                     style={{ backgroundColor: isActive ? 'rgba(255,255,255,0.25)' : avatarBg }}
                   >
                     {initiales(f.libelle)}

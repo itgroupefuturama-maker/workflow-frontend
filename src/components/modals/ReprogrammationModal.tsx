@@ -30,6 +30,8 @@ interface Props {
   ligne: BilletLigne | null | undefined;
   loading?: boolean;
   serviceById: Map<string, ServiceSpecifique>;
+  /** Commission appliquée du billet (%) : aperçu de la commission et du prix de vente des frais */
+  commissionPct?: number;
 }
 
 type Step = 1 | 2 | 3;
@@ -57,12 +59,17 @@ const classeRank = (c?: string | null) => CLASSES.findIndex((x) => x.value === c
 const classeLabel = (c?: string | null) => CLASSES.find((x) => x.value === c)?.label || c || '—';
 
 const FRAIS_LABELS: Record<TypeFraisReprogrammation, { label: string; aide: string }> = {
-  COMMISSION: { label: 'Commission', aide: "Commission de l'agence sur la modification" },
+  HAUSSE_BILLET: { label: 'Hausse du prix du billet', aide: 'Différence entre le prix du billet initial et le prix actuel' },
+  COMMISSION: { label: 'Commission', aide: 'Anciennes données : calculée automatiquement désormais' },
   SERVICE: { label: 'Frais de service', aide: 'Frais de service liés à la modification' },
   PENALITE: { label: 'Pénalité', aide: 'Pénalité appliquée par la compagnie' },
   SURCLASSEMENT: { label: 'Surclassement', aide: 'Différence de prix vers la classe supérieure' },
 };
-const FRAIS_ORDER: TypeFraisReprogrammation[] = ['COMMISSION', 'SERVICE', 'PENALITE', 'SURCLASSEMENT'];
+// La commission n'est plus saisie : calculée sur la hausse, le surclassement, le service et la pénalité
+// (BACKEND_COMMISSION_PENALITE_MODIFICATION.md) ; jamais sur un frais à la charge de l'agence
+const FRAIS_ORDER: TypeFraisReprogrammation[] = ['HAUSSE_BILLET', 'SURCLASSEMENT', 'SERVICE', 'PENALITE'];
+const AVEC_COMMISSION: TypeFraisReprogrammation[] = ['HAUSSE_BILLET', 'SURCLASSEMENT', 'SERVICE', 'PENALITE'];
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const STEPS: { id: Step; label: string }[] = [
   { id: 1, label: 'Modification' },
@@ -107,8 +114,7 @@ export default function ReprogrammationModal({
   onSubmit,
   ligne,
   loading = false,
-  serviceById,
-}: Props) {
+  serviceById, commissionPct = 0 }: Props) {
   const dispatch = useDispatch<AppDispatch>();
 
   const beneficiaires = useSelector(
@@ -169,14 +175,12 @@ export default function ReprogrammationModal({
   const [tauxChange, setTauxChange] = useState<string>(
     String(ligne?.resaTauxEchange || pl?.tauxEchange || '')
   );
-  // Prix de réservation actuels de la ligne (PU Cie devise réservation) : valeur initiale et base du surclassement
+  // FRONTEND_PROMPT_LIGNE_MODIFIEE_FRAIS.md : la ligne modifiée GARDE le prix et le taux de la ligne remplacée.
+  // Tout supplément (dont le surclassement) passe par les frais. Les PU ne sont plus envoyés (400 PRIX_LIGNE_MODIFIEE).
   const ancienPuBillet = Number(ligne?.puResaBilletCompagnieDevise) || 0;
   const ancienPuService = Number(ligne?.puResaServiceCompagnieDevise) || 0;
-  const [puBillet, setPuBillet] = useState<string>(String(ancienPuBillet));
-  // PU service non modifiable : le coût de service de la modification passe par le frais SERVICE
-  // (« Frais de la modification »), sinon il serait compté deux fois
-  const puService = String(ancienPuService);
   const [frais, setFrais] = useState<Record<TypeFraisReprogrammation, FraisSaisie>>({
+    HAUSSE_BILLET: { montant: '', aLaChargeDe: null },
     COMMISSION: { montant: '', aLaChargeDe: null },
     SERVICE: { montant: '', aLaChargeDe: null },
     PENALITE: { montant: '', aLaChargeDe: null },
@@ -229,28 +233,29 @@ export default function ReprogrammationModal({
   };
   const getPrefs = (infoId: string) => prefParPassager[infoId] ?? prefsInitiales(infoId);
 
-  // Surclassement non saisi : (nouveau PU billet − PU billet de réservation actuel) × passagers
-  const diffPuBillet = parseMontant(puBillet) - ancienPuBillet;
-  const montantSurclassement = estSurclassement ? Math.max(0, diffPuBillet) * nbPassagers : 0;
-  const montantFrais = (t: TypeFraisReprogrammation) =>
-    t === 'SURCLASSEMENT' ? montantSurclassement : parseMontant(frais[t].montant);
+  // Tous les frais sont saisis, y compris le surclassement (différence de prix vers la classe supérieure)
+  const montantFrais = (t: TypeFraisReprogrammation) => parseMontant(frais[t].montant);
 
+  // Montants saisis = prix d'ACHAT ; montantAriary n'est plus envoyé (calculé par le backend)
   const fraisPayload: FraisReprogrammationPayload[] = fraisVisibles
     .filter((t) => montantFrais(t) > 0)
-    .map((t) => {
-      const montantDevise = montantFrais(t);
-      return {
-        typeFrais: t,
-        montantDevise,
-        montantAriary: toAriary(montantDevise, taux),
-        aLaChargeDe: frais[t].aLaChargeDe as ALaChargeDe,
-      };
-    });
+    .map((t) => ({ typeFrais: t, montantDevise: montantFrais(t), aLaChargeDe: frais[t].aLaChargeDe as ALaChargeDe }));
 
-  const totalClientAr = fraisPayload.filter((f) => f.aLaChargeDe === 'CLIENT').reduce((s, f) => s + f.montantAriary, 0);
-  const totalAgenceAr = fraisPayload.filter((f) => f.aLaChargeDe === 'AGENCE').reduce((s, f) => s + f.montantAriary, 0);
+  // Aperçu (même calcul que le backend) : commission = achat × % (hausse, surclassement, service, pénalité),
+  // vente = achat + commission ; frais AGENCE non refacturé (commission 0, vente 0)
+  const pct = Number(commissionPct) || 0;
+  const apercuFrais = (t: TypeFraisReprogrammation, charge: ALaChargeDe | null) => {
+    const achat = montantFrais(t);
+    const agence = charge === 'AGENCE';
+    const commission = !agence && AVEC_COMMISSION.includes(t) ? round2(achat * pct / 100) : 0;
+    const vente = agence ? 0 : round2(achat + commission);
+    return { achat, commission, vente };
+  };
+  const apercu = fraisPayload.map((f) => ({ ...f, ...apercuFrais(f.typeFrais, f.aLaChargeDe) }));
+  const totaux = apercu.reduce((t, f) => ({ achat: t.achat + f.achat, commission: t.commission + f.commission, vente: t.vente + f.vente }), { achat: 0, commission: 0, vente: 0 });
+  const totalClientAr = toAriary(totaux.vente, taux);
+  const totalAgenceAr = toAriary(apercu.filter((f) => f.aLaChargeDe === 'AGENCE').reduce((s, f) => s + f.achat, 0), taux);
 
-  const totalBilletDevise = (parseMontant(puBillet) + parseMontant(puService)) * nbPassagers;
 
   // ─── Contrôles par étape ──────────────────────────────────
   const erreursEtape1 = (): string[] => {
@@ -268,8 +273,7 @@ export default function ReprogrammationModal({
 
   const erreursEtape2 = (): string[] => {
     const e: string[] = [];
-    if (!(taux > 0)) e.push('Le taux de change doit être supérieur à 0.');
-    if (parseMontant(puBillet) < 0 || parseMontant(puService) < 0) e.push('Les prix ne peuvent pas être négatifs.');
+    if (!(taux > 0)) e.push('Le taux de change des frais doit être supérieur à 0.');
     fraisVisibles.forEach((t) => {
       const m = montantFrais(t);
       if (m < 0) e.push(`${FRAIS_LABELS[t].label} : montant négatif.`);
@@ -296,8 +300,7 @@ export default function ReprogrammationModal({
     id: ligne!.id,
     conditionModif: conditionModif.trim(),
     raisonAnnulationId: raisonAnnulationId || null,
-    resaTauxEchange: taux,
-    devise,
+    resaTauxEchange: taux,            // taux des frais (taux du jour de la modification)
     classe,
     dateHeureDepart: new Date(dateHeureDepart).toISOString(),
     dateHeureArrive: new Date(dateHeureArrive).toISOString(),
@@ -307,9 +310,7 @@ export default function ReprogrammationModal({
       servicePreferenceIds: getPrefs(p.infoId),
     })),
     services: services.map((s) => ({ serviceSpecifiqueId: s.serviceSpecifiqueId, valeur: s.valeur })),
-    puResaBilletCompagnieDevise: parseMontant(puBillet),
-    puResaServiceCompagnieDevise: parseMontant(puService),
-    // puResaMontant… : calculés par le backend (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md)
+    // Prix et devise non envoyés : repris de la ligne remplacée par le backend
     frais: fraisPayload,
   });
 
@@ -554,7 +555,7 @@ export default function ReprogrammationModal({
                     </select>
                     <p className={hintCls}>Actuelle : {classeLabel(origine.classe)}</p>
                     {estSurclassement && (
-                      <Notice>Surclassement : la différence de prix se saisit à l'étape « Prix & frais ».</Notice>
+                      <Notice>La différence de prix se saisit en frais de surclassement (étape « Prix & frais »).</Notice>
                     )}
                   </div>
 
@@ -644,7 +645,8 @@ export default function ReprogrammationModal({
                           >
                             <option value="">Choisir un document</option>
                             {infosList
-                              .filter((info) => info.clientType === pl?.typePassager)
+                              // Un OCI n'est pas un document de voyage : refusé par le backend (DOCUMENT_NON_VOYAGE)
+                              .filter((info) => info.clientType === pl?.typePassager && info.typeDoc !== 'OCI')
                               .map((info) => (
                                 <option key={info.id} value={info.id}>
                                   {info.prenom} {info.nom} • {info.typeDoc} {info.referenceDoc}
@@ -786,7 +788,7 @@ export default function ReprogrammationModal({
           {/* ═══ Étape 2 : Prix & frais ═══ */}
           {step === 2 && (
             <>
-              <Section title="Taux de change">
+              <Section title="Taux de change des frais">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-4">
                   <div className="w-full sm:w-56">
                     <label htmlFor="reprog-taux" className={labelCls}>
@@ -805,51 +807,34 @@ export default function ReprogrammationModal({
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">Ar</span>
                     </div>
                   </div>
-                  <p className="text-xs text-slate-500 sm:pb-3">Tous les montants en Ariary sont calculés avec ce taux.</p>
+                  <p className="text-xs text-slate-500 sm:pb-3">Taux du jour de la modification, utilisé pour les frais en Ariary. La ligne garde le taux de la ligne remplacée.</p>
                 </div>
               </Section>
 
-              <Section title="Prix du nouveau billet (compagnie)">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <MontantField
-                    label="PU billet"
-                    devise={devise}
-                    value={puBillet}
-                    onChange={setPuBillet}
-                    taux={taux}
-                    aide={`Prix réservation actuel : ${fmtDev(ancienPuBillet, devise)}`}
-                  />
-                  <MontantField
-                    label="PU service"
-                    devise={devise}
-                    value={puService}
-                    taux={taux}
-                    aide="Repris de la réservation. Les frais de service de la modification se saisissent dans « Frais de la modification »."
-                  />
-                </div>
-                <div className="mt-4 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm">
-                  <span className="text-slate-500">
-                    Total pour {nbPassagers} passager{nbPassagers > 1 ? 's' : ''}
+              <Section title="Prix du billet">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm">
+                  <span className="text-slate-600">
+                    <span className="font-medium text-slate-900">Inchangé</span> — repris de la ligne {ligne.referenceLine}
                   </span>
-                  <span className="font-semibold tabular-nums text-slate-900">
-                    {fmtDev(totalBilletDevise, devise)}
-                    <span className="mx-2 font-normal text-slate-300">|</span>
-                    {fmtAr(toAriary(totalBilletDevise, taux))}
+                  <span className="tabular-nums text-slate-500">
+                    PU billet {fmtDev(ancienPuBillet, devise)} · PU service {fmtDev(ancienPuService, devise)}
                   </span>
                 </div>
+                <p className={hintCls}>Ce que le client paie en plus (surclassement, pénalité, service, commission) se saisit dans les frais ci-dessous.</p>
               </Section>
 
               <Section title="Frais de la modification">
                 <p className="mb-3 text-xs text-slate-500">
-                  Laisser vide si le frais ne s'applique pas. Pour chaque frais saisi, indiquer qui le paie.
+                  Saisir le <span className="font-medium text-slate-700">prix d'achat</span> (ce que la compagnie facture). La commission
+                  ({pct.toLocaleString('fr-FR')} %, sauf sur la pénalité) et le prix de vente sont calculés. Laisser vide si le frais ne s'applique pas.
                 </p>
                 <div className="overflow-hidden rounded-md border border-slate-200">
                   {/* En-tête des colonnes (desktop) */}
-                  <div className="hidden grid-cols-[1.4fr_1fr_0.8fr_auto] gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500 md:grid">
+                  <div className="hidden grid-cols-[1.3fr_1fr_1.1fr_auto] gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500 md:grid">
                     <span>Type</span>
-                    <span>Montant ({devise})</span>
-                    <span>Ariary</span>
-                    <span className="w-[8.5rem]">À la charge de</span>
+                    <span>Prix d'achat ({devise})</span>
+                    <span>Commission · vente</span>
+                    <span className="w-[9.5rem]">À la charge de</span>
                   </div>
                   <div className="divide-y divide-slate-100">
                     {fraisVisibles.map((t) => {
@@ -857,22 +842,16 @@ export default function ReprogrammationModal({
                       return (
                         <div
                           key={t}
-                          className="grid grid-cols-1 items-center gap-3 px-3 py-3 md:grid-cols-[1.4fr_1fr_0.8fr_auto]"
+                          className="grid grid-cols-1 items-center gap-3 px-3 py-3 md:grid-cols-[1.3fr_1fr_1.1fr_auto]"
                         >
                           <div>
                             <p className="text-sm font-medium text-slate-800">{FRAIS_LABELS[t].label}</p>
                             <p className="text-xs text-slate-400">
                               {t === 'SURCLASSEMENT'
-                                ? `(${fmtDev(parseMontant(puBillet), devise)} − ${fmtDev(ancienPuBillet, devise)}) × ${nbPassagers} passager${nbPassagers > 1 ? 's' : ''}`
+                                ? `Différence de prix vers la classe ${classeLabel(classe)}, pour ${nbPassagers} passager${nbPassagers > 1 ? 's' : ''}`
                                 : FRAIS_LABELS[t].aide}
                             </p>
                           </div>
-                          {t === 'SURCLASSEMENT' ? (
-                            <div className={readonlyCls} title="Calculé automatiquement à partir du PU billet">
-                              {m.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              <span className="text-xs text-slate-400">{devise}</span>
-                            </div>
-                          ) : (
                             <div className="relative">
                               <input
                                 type="number"
@@ -888,9 +867,25 @@ export default function ReprogrammationModal({
                                 {devise}
                               </span>
                             </div>
-                          )}
-                          <div className="text-sm tabular-nums text-slate-700">
-                            {m > 0 ? fmtAr(toAriary(m, taux)) : <span className="text-slate-300">—</span>}
+                          <div className="text-xs tabular-nums text-slate-600">
+                            {m > 0 ? (() => {
+                              const a = apercuFrais(t, frais[t].aLaChargeDe);
+                              return (
+                                <>
+                                  <p>
+                                    {frais[t].aLaChargeDe === 'AGENCE'
+                                      ? <span className="text-slate-400">Non refacturé : sans commission</span>
+                                      : AVEC_COMMISSION.includes(t)
+                                        ? <>Com. {pct.toLocaleString('fr-FR')} % : <span className="text-slate-800">{fmtDev(a.commission, devise)}</span></>
+                                        : <span className="text-slate-400">Sans commission</span>}
+                                  </p>
+                                  <p className="font-semibold text-slate-900">
+                                    Vente {fmtDev(a.vente, devise)} <span className="font-normal text-slate-400">· {fmtAr(toAriary(a.vente, taux))}</span>
+                                  </p>
+                                  {frais[t].aLaChargeDe === 'AGENCE' && <p className="text-amber-700">Non refacturé (agence)</p>}
+                                </>
+                              );
+                            })() : <span className="text-slate-300">—</span>}
                           </div>
                           <ChargeToggle
                             value={frais[t].aLaChargeDe}
@@ -908,11 +903,7 @@ export default function ReprogrammationModal({
                     Le surclassement n'apparaît que si une classe supérieure est choisie à l'étape 1.
                   </p>
                 )}
-                {estSurclassement && diffPuBillet <= 0 && (
-                  <Notice tone="warning">
-                    Le nouveau PU billet n'est pas supérieur au prix de réservation actuel : aucun surclassement à facturer.
-                  </Notice>
-                )}
+
               </Section>
             </>
           )}
@@ -939,9 +930,9 @@ export default function ReprogrammationModal({
 
               <Section title="Prix & frais" collapsible={false}>
                 <dl className="mb-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                  <MiniStat label="Taux de change" value={`1 ${devise} = ${taux.toLocaleString('fr-FR')} Ar`} />
-                  <MiniStat label="PU billet" value={fmtDev(parseMontant(puBillet), devise)} />
-                  <MiniStat label="PU service" value={fmtDev(parseMontant(puService), devise)} />
+                  <MiniStat label="Taux des frais" value={`1 ${devise} = ${taux.toLocaleString('fr-FR')} Ar`} />
+                  <MiniStat label="Prix du billet" value={`Inchangé (${ligne.referenceLine})`} />
+                  <MiniStat label="PU billet + service" value={fmtDev(ancienPuBillet + ancienPuService, devise)} />
                 </dl>
 
                 {fraisPayload.length === 0 ? (
@@ -954,22 +945,34 @@ export default function ReprogrammationModal({
                       <thead className="bg-slate-50">
                         <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
                           <th className="px-3 py-2 font-medium">Frais</th>
-                          <th className="px-3 py-2 text-right font-medium">{devise}</th>
-                          <th className="px-3 py-2 text-right font-medium">Ariary</th>
+                          <th className="px-3 py-2 text-right font-medium">Achat ({devise})</th>
+                          <th className="px-3 py-2 text-right font-medium">Commission</th>
+                          <th className="px-3 py-2 text-right font-medium">Vente ({devise})</th>
+                          <th className="px-3 py-2 text-right font-medium">Vente Ar</th>
                           <th className="px-3 py-2 text-right font-medium">À la charge de</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {fraisPayload.map((f) => (
+                        {apercu.map((f) => (
                           <tr key={f.typeFrais}>
                             <td className="px-3 py-2.5 text-slate-800">{FRAIS_LABELS[f.typeFrais].label}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{fmtDev(f.montantDevise, devise)}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(f.montantAriary)}</td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{fmtDev(f.achat, devise)}</td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{f.commission ? fmtDev(f.commission, devise) : '—'}</td>
+                            <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-900">{fmtDev(f.vente, devise)}</td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(toAriary(f.vente, taux))}</td>
                             <td className="px-3 py-2.5 text-right">
                               <ChargeBadge value={f.aLaChargeDe} />
                             </td>
                           </tr>
                         ))}
+                        <tr className="bg-slate-50 font-semibold">
+                          <td className="px-3 py-2.5 text-slate-900">Total</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtDev(totaux.achat, devise)}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtDev(totaux.commission, devise)}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtDev(totaux.vente, devise)}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(totalClientAr)}</td>
+                          <td />
+                        </tr>
                       </tbody>
                     </table>
                   </div>
@@ -978,7 +981,7 @@ export default function ReprogrammationModal({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <TotalCard label="À payer par le client" value={fmtAr(totalClientAr)} />
-                <TotalCard label="À la charge de l'agence" value={fmtAr(totalAgenceAr)} tone="agence" />
+                <TotalCard label="Coût agence (non refacturé)" value={fmtAr(totalAgenceAr)} tone="agence" />
               </div>
             </>
           )}
@@ -1095,49 +1098,6 @@ function Notice({ children, tone = 'info' }: { children: ReactNode; tone?: 'info
   return <p className={`mt-2 rounded-md border px-3 py-2 text-xs ${cls}`}>{children}</p>;
 }
 
-function MontantField({
-  label,
-  devise,
-  value,
-  onChange,
-  taux,
-  aide,
-}: {
-  label: string;
-  devise: string;
-  value: string;
-  // Sans onChange : champ en lecture seule
-  onChange?: (v: string) => void;
-  taux: number;
-  aide?: string;
-}) {
-  const m = parseMontant(value);
-  const lectureSeule = !onChange;
-  return (
-    <div>
-      <label className={labelCls}>{label}</label>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="relative">
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={value}
-            onChange={(e) => onChange?.(e.target.value)}
-            readOnly={lectureSeule}
-            className={`${inputCls} pr-12 tabular-nums ${lectureSeule ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
-            placeholder="0,00"
-            aria-label={`${label} en ${devise}`}
-          />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{devise}</span>
-        </div>
-        <div className={readonlyCls}>{fmtAr(toAriary(m, taux))}</div>
-      </div>
-      {aide && <p className={hintCls}>{aide}</p>}
-    </div>
-  );
-}
-
 // Contrôle segmenté Client / Agence
 function ChargeToggle({
   value,
@@ -1155,33 +1115,31 @@ function ChargeToggle({
     { v: 'AGENCE', label: 'Agence' },
   ];
   return (
-    <div
-      role="radiogroup"
-      aria-label="À la charge de"
-      className={`inline-flex w-[8.5rem] rounded-md bg-slate-100 p-0.5 ring-1 ${
-        missing ? 'ring-red-400' : 'ring-transparent'
-      } ${disabled ? 'opacity-40' : ''}`}
-    >
-      {opts.map((o) => {
-        const checked = value === o.v;
-        return (
-          <button
-            key={o.v}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            disabled={disabled}
-            onClick={() => onChange(o.v)}
-            className={`flex-1 rounded px-2 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed ${
-              checked
-                ? `bg-white shadow-sm ${o.v === 'CLIENT' ? 'text-indigo-700' : 'text-amber-700'}`
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            {o.label}
-          </button>
-        );
-      })}
+    <div role="radiogroup" aria-label="À la charge de" className={`flex w-[9.5rem] flex-col gap-1 ${disabled ? 'opacity-40' : ''}`}>
+      <div className={`grid grid-cols-2 gap-1 rounded-lg p-0.5 ${missing ? 'ring-2 ring-red-300' : ''}`}>
+        {opts.map((o) => {
+          const checked = value === o.v;
+          return (
+            <button
+              key={o.v}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              disabled={disabled}
+              onClick={() => onChange(o.v)}
+              className={`inline-flex h-8 items-center justify-center gap-1 rounded-md border text-xs font-medium transition disabled:cursor-not-allowed ${
+                checked
+                  ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'
+              }`}
+            >
+              {checked && <FiCheck size={12} strokeWidth={3} aria-hidden="true" />}
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      {missing && <p className="text-2xs font-medium text-red-600">Choisir qui paie</p>}
     </div>
   );
 }

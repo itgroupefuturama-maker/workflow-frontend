@@ -4,7 +4,7 @@ import type { OdooEnvoi, OdooEventType } from '../../../../../../app/front_offic
 interface OdooEnvoisStatusProps {
   envois?: OdooEnvoi[];
   // Envoi en cours depuis cette page (bouton désactivé + spinner)
-  envoiEnCours: 'VENTE' | 'ACHAT' | null;
+  envoiEnCours: 'VENTE' | 'ACHAT' | 'DIRECTE' | null;
   onRenvoyerVente: () => void;
   onRenvoyerAchat: () => void;
   onActualiser: () => void;

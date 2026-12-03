@@ -1,5 +1,5 @@
 // utils/ticketingHeaderItems.ts
-import type { BreadcrumbItem } from "../TicketingHeader"; // adapte le chemin
+import type { BreadcrumbItem } from "../../../../../../../components/ui/FilEtapes";
 
 const TICKETING_BASE = `/dossiers-communs/ticketing/pages`;
 

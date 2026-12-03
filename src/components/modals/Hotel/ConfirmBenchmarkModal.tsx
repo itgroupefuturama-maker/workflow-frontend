@@ -94,7 +94,7 @@ const ConfirmBenchmarkModal: React.FC<ConfirmBenchmarkModalProps> = ({
         <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
           {/* Section Sélection de la Ligne */}
           <div className="space-y-3">
-            <label className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
+            <label className="text-2xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
               <FiHome size={12} /> Options de Benchmarking
             </label>
             
@@ -116,10 +116,10 @@ const ConfirmBenchmarkModal: React.FC<ConfirmBenchmarkModalProps> = ({
                         {ligne.hotel}
                       </p>
                       <div className="flex flex-wrap gap-2 mt-1">
-                        <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-medium">
+                        <span className="text-2xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-medium">
                           {ligne.plateforme?.nom}
                         </span>
-                        <span className="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-md font-medium">
+                        <span className="text-2xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-md font-medium">
                           {ligne.typeChambre?.type}
                         </span>
                       </div>
@@ -137,15 +137,15 @@ const ConfirmBenchmarkModal: React.FC<ConfirmBenchmarkModalProps> = ({
                       {ligne.deviseHotel.map((dv) => (
                         <div key={dv.id} className="flex items-center justify-between">
                           {/* Prix nuit */}
-                          <div className="flex items-center gap-1 text-[10px] text-slate-400">
+                          <div className="flex items-center gap-1 text-2xs text-slate-400">
                             <FiDollarSign size={10} />
                             1 {dv.devise?.devise} = {dv.tauxChange?.toLocaleString('fr-FR')} Ar
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-black text-slate-900">
+                            <p className="text-sm font-bold text-slate-900">
                               {Number(dv.nuiteDevise)?.toLocaleString('fr-FR')} {dv.devise?.devise}
                             </p>
-                            <p className="text-[10px] font-medium text-slate-400">
+                            <p className="text-2xs font-medium text-slate-400">
                               ≈ {Number(dv.nuiteAriary)?.toLocaleString('fr-FR')} Ar
                             </p>
                           </div>
@@ -153,7 +153,7 @@ const ConfirmBenchmarkModal: React.FC<ConfirmBenchmarkModalProps> = ({
                       ))}
                     </div>
                   ) : (
-                    <p className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                    <p className="text-2xs text-slate-400 pt-2 border-t border-slate-100">
                       Aucune devise renseignée
                     </p>
                   )}
@@ -164,7 +164,7 @@ const ConfirmBenchmarkModal: React.FC<ConfirmBenchmarkModalProps> = ({
 
           {/* Section Politique de Remboursement */}
           <div className="space-y-3 pt-2">
-            <label className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+            <label className="text-2xs font-bold uppercase tracking-wider text-slate-400">
               Conditions de l'Offre
             </label>
             <div className="flex p-1 bg-slate-100 rounded-xl">

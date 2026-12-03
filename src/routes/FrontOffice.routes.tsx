@@ -43,7 +43,6 @@ const HomePageBaseDonnee = lazy(() => import("../pages/front_office/dossiers-com
 const PageDetailClient = lazy(() => import("../pages/front_office/dossiers-communs/module.base.donnee/sous.section/PageDetailClient"));
 const SpecificationClient = lazy(() => import("../pages/front_office/dossiers-communs/module.dossier.commun/specification.client/specificationClient"));
 // import PageFormulairePassager from "../pages/front_office/dossiers-communs/module.visa/sous.section/sous.section.page/PageFormulairePassager";
-const ParametrePdf = lazy(() => import("../pages/front_office/dossiers-communs/module.pdf/Parametre.pdf"));
 const ParametreCommentaire = lazy(() => import("../pages/front_office/dossiers-communs/module.commentaire/Parametre.commentaire"));
 const ParametreUtilisateur = lazy(() => import("../pages/front_office/dossiers-communs/module.utilisateur/Parametre.utilisateur"));
 // import PageFormulairePassagerAssurance from "../pages/front_office/dossiers-communs/module.assurance/components/PageFormulairePassagerAssurance";
@@ -55,13 +54,17 @@ const PageListePassage = lazy(() => import("../pages/front_office/dossiers-commu
 const PageMilesCompagnie = lazy(() => import("../pages/front_office/dossiers-communs/module.miles.compagnie/PageMilesCompagnie"));
 const AllClientBeneficiairePage = lazy(() => import("../pages/front_office/dossiers-communs/module.client.beneficiaire/PageAllClientBeneficiaire"));
 const PageProfilage = lazy(() => import("../pages/front_office/dossiers-communs/module.profilage/PageProfilage"));
+const PageHistoriqueClient = lazy(() => import("../pages/front_office/dossiers-communs/module.client.historique/PageHistoriqueClient"));
+const PageClientsProfilsNotes = lazy(() => import("../pages/front_office/dossiers-communs/module.clients/PageClientsProfilsNotes"));
 const PageBaseConnaissance = lazy(() => import("../pages/front_office/dossiers-communs/module.base.connaissance/PageBaseConnaissance"));
 const PagePassport = lazy(() => import("../pages/front_office/dossiers-communs/module.passport/PagePassport"));
 const ClientBeneficiaireInfosForm = lazy(() => import("../pages/parametres/client.beneficaire/ClientBeneficiaireInfosForm"));
 const PageControle = lazy(() => import("../pages/front_office/dossiers-communs/module.controle/PageControle"));
-const PageResultatStats = lazy(() => import("../pages/front_office/dossiers-communs/module.resultat.stats/PageResultatStats"));
+const DemandesCorrectionView = lazy(() => import("../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/DemandesCorrectionView"));
 const PageTableauBord = lazy(() => import("../pages/front_office/dossiers-communs/module.tableau.bord/PageTableauBord"));
 const PageEtatVente = lazy(() => import("../pages/front_office/dossiers-communs/module.etat.vente/PageEtatVente"));
+const PageDemandesHotel = lazy(() => import("../pages/front_office/dossiers-communs/module.demande.hotel/PageDemandesHotel"));
+const RedirectionStatsDossier = lazy(() => import("../pages/front_office/dossiers-communs/module.resultat.stats/RedirectionStatsDossier"));
 const PageResultatStatDossierCommun = lazy(() => import("../pages/front_office/dossiers-communs/module.resultat.stats/PageResultatStatDossierCommun"));
 const AccueilView = lazy(() => import("../pages/front_office/dossiers-communs/module.tableau.bord/AccueilView"));
 
@@ -76,12 +79,15 @@ export function frontOfficeRoutes() {
 
       <Route path="dossiers-communs/client-beneficiaire/:id/infos" element={<ClientBeneficiaireInfosForm />} />
 
-      <Route path="dossiers-communs/parametrePdf" element={<ParametrePdf />} />
+      {/* Ancienne page « Paramètres PDF » : fusionnée dans « Paramètres de l'application » (2026-12-03) */}
+      <Route path="dossiers-communs/parametrePdf" element={<Navigate to="/dossiers-communs/parametre?onglet=documents" replace />} />
       <Route path="dossiers-communs/parametreCommentaire" element={<ParametreCommentaire />} />
       <Route path="dossiers-communs/parametreUtilisateur" element={<ParametreUtilisateur />} />
 
       <Route path="dossiers-communs/pageResultatStatDossierCommun" element={<PageResultatStatDossierCommun />} />
-      <Route path="/dashboard/stats/:numDosCommun" element={<PageResultatStats />} />
+      <Route path="dossiers-communs/demandes-hotel" element={<PageDemandesHotel />} />
+      {/* Ancienne page de détail : redirige vers la page unique (dossier en filtre) */}
+      <Route path="/dashboard/stats/:numDosCommun" element={<RedirectionStatsDossier />} />
       <Route path="dossiers-communs/pageTableauBord" element={<PageTableauBord />} />
       <Route path="dossiers-communs/pageEtatVente" element={<PageEtatVente />} />
 
@@ -90,6 +96,11 @@ export function frontOfficeRoutes() {
       <Route path="dossiers-communs/pageMilesCompagnie" element={<PageMilesCompagnie />} />
       <Route path="dossiers-communs/AllClientBeneficiairePage" element={<AllClientBeneficiairePage />} />
       <Route path="dossiers-communs/pageProfilage" element={<PageProfilage />} />
+      <Route path="dossiers-communs/client/:clientType/:clientId/historique" element={<PageHistoriqueClient />} />
+      <Route path="dossiers-communs/pageClients" element={<PageClientsProfilsNotes />} />
+      {/* Anciennes adresses (favoris) : redirigées vers l'onglet correspondant */}
+      <Route path="dossiers-communs/pageNotesClients" element={<Navigate to="/dossiers-communs/pageClients?onglet=notes" replace />} />
+      <Route path="dossiers-communs/pageProfilClients" element={<Navigate to="/dossiers-communs/pageClients?onglet=profil" replace />} />
 
       {/* <Route path="dossiers-communs/ticketing/list" element={<TicketingPage />} /> */}
       <Route path="dossiers-communs/nouveau" element={<DossierCommunForm />} />
@@ -112,6 +123,8 @@ export function frontOfficeRoutes() {
         <Route index element={<Navigate to="accueil" replace />} />
         <Route path="accueil" element={<AccueilView module="ticketing"/>} />
         <Route path="parametres/:module" element={<ParametreView />} />
+        {/* Page ADMIN : demandes de correction (réservation / numéros de billet) */}
+        <Route path="demandes-correction" element={<DemandesCorrectionView />} />
         <Route path="pages">
           <Route index element={<PageView />} />
           <Route path="prospection/:enteteId" element={<Prospection />} />

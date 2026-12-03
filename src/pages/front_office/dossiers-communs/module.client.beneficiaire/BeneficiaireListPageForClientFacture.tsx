@@ -1,15 +1,30 @@
 import { useEffect, useState } from 'react';
 import { FiUsers, FiLoader, FiSearch, FiX, FiChevronDown, FiList, FiGrid, FiHash, FiArrowRight } from 'react-icons/fi';
 import DossierActifCard from '../../../../components/CarteDossierActif/DossierActifCard';
+import EnTeteDossier from '../../../../components/ui/EnTeteDossier';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../../../../app/store';
-import { fetchClientFactureById, fetchPreferencesBeneficiaire } from '../../../../app/back_office/clientFacturesSlice';
-import PreferencesModal from './PreferencesModal';
+import { clearPreferences, fetchClientFactureById, fetchPreferencesBeneficiaire } from '../../../../app/back_office/clientFacturesSlice';
+import PreferencesBeneficiairePanneau from './PreferencesBeneficiairePanneau';
+import DispositionAvecPanneau from '../../../../components/ui/DispositionAvecPanneau';
 import { formatStatut } from '../../../../utils/statut';
+import InfosClientFacture from '../../../../components/clientPanel/fiche/InfosClientFacture';
+import NotesClientFiche from '../../../../components/clientPanel/fiche/NotesClientFiche';
+import HistoriqueClientVue from '../../../../components/clientPanel/historique/HistoriqueClientVue';
+import CreditClientFiche from '../../../../components/clientPanel/credit/CreditClientFiche';
 
 interface Props {
   clientFactureId: string;
 }
+
+type SousOnglet = 'beneficiaires' | 'infos' | 'notes' | 'historique' | 'credit';
+const SOUS_ONGLETS: { id: SousOnglet; label: string }[] = [
+  { id: 'beneficiaires', label: 'Bénéficiaires' },
+  { id: 'infos', label: 'Infos & conditions' },
+  { id: 'notes', label: 'Notes' },
+  { id: 'historique', label: 'Historique' },
+  { id: 'credit', label: 'Crédit' },
+];
 
 const profilBadge = (profil: string) => ({
   FAIBLE: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
@@ -41,6 +56,11 @@ const typeBadgeAvatar = (type: string) => ({
   PLATINIUM: 'bg-slate-700  text-slate-100',
 }[type] ?? 'bg-slate-100 text-slate-500');
 
+// Liseré de couleur en haut des cartes, selon la catégorie du bénéficiaire
+const couleurType = (type: string) => ({
+  SIMPLE: '#3b82f6', BRONZE: '#c2410c', SILVER: '#94a3b8', GOLD: '#f59e0b', VIP: '#7e22ce', PLATINIUM: '#334155',
+}[type] ?? '#94a3b8');
+
 export default function BeneficiaireListPage({ clientFactureId }: Props) {
   const dispatch = useDispatch<AppDispatch>();
 
@@ -50,6 +70,8 @@ export default function BeneficiaireListPage({ clientFactureId }: Props) {
   const [search, setSearch] = useState('');
 
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
+
+  const [sousOnglet, setSousOnglet] = useState<SousOnglet>('beneficiaires');
 
   const { currentDetail, loadingDetail, errorDetail, preferencesClientId } = useSelector(
     (state: RootState) => state.clientFactures
@@ -100,122 +122,149 @@ export default function BeneficiaireListPage({ clientFactureId }: Props) {
       .includes(search.toLowerCase().trim())
   );
 
+  // Préférences d'un bénéficiaire : panneau intégré (sous le tableau, ou à droite des cartes)
+  const basculerPreferences = (id: string) =>
+    dispatch(preferencesClientId === id ? clearPreferences() : fetchPreferencesBeneficiaire(id));
+  const dispositionPanneau = viewMode === 'table' ? 'bas' : 'droite';
+  const panneauPreferences = activeBeneficiaire ? (
+    <PreferencesBeneficiairePanneau
+      nom={activeBeneficiaire.clientBeneficiaire.libelle}
+      code={activeBeneficiaire.clientBeneficiaire.code}
+      typeClient={activeBeneficiaire.clientBeneficiaire.typeClient}
+      statut={activeBeneficiaire.clientBeneficiaire.statut}
+      disposition={dispositionPanneau}
+    />
+  ) : null;
+
   return (
     <div className="flex flex-col min-h-0">
       {/* ── En-tête : même structure que les onglets Prospection / Billets ── */}
-      <div className="shrink-0 px-4 bg-slate-200 rounded-xl">
-        <div className="flex items-center justify-between gap-4">
-          <header className="my-4">
-            <div className="flex items-center gap-2.5 px-4 py-2 text-sm font-bold rounded-lg bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/50">
-              <span className="flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-bold bg-blue-600 text-white">1</span>
-              Liste des bénéficiaires
-            </div>
-          </header>
-          <DossierActifCard />
-        </div>
+      <EnTeteDossier
+        etapes={[{ label: 'Fiche client', isCurrent: true }]}
+        onglets={SOUS_ONGLETS.map((o) => (o.id === 'beneficiaires' ? { ...o, compteur: beneficiaires.length } : o))}
+        ongletActif={sousOnglet}
+        onOngletChange={setSousOnglet}
+        infos={<DossierActifCard />}
+      />
 
-        {/* Barre d'outils : recherche, grille de commission, mode d'affichage */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-2 px-4 py-1.5 text-sm font-medium rounded-lg bg-white text-slate-800 shadow-sm ring-1 ring-slate-200/50">
-              <FiUsers size={14} className="text-slate-400" aria-hidden="true" />
-              Bénéficiaires liés
-              <span className="px-1.5 py-0.5 rounded-md text-[10px] bg-slate-100 text-slate-600">{beneficiaires.length}</span>
-            </span>
-
-            {beneficiaires.length > 0 && (
-              <div className="relative">
-                <FiSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden="true" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Rechercher…"
-                  aria-label="Rechercher un bénéficiaire"
-                  className="w-56 pl-8 pr-8 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 transition"
-                />
-                {search && (
-                  <button
-                    onClick={() => setSearch('')}
-                    aria-label="Effacer la recherche"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                  >
-                    <FiX size={12} />
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTauxOpen((o) => !o)}
-              aria-expanded={tauxOpen}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all ${
-                tauxOpen
-                  ? 'border-indigo-300 bg-indigo-100 text-indigo-800'
-                  : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-              }`}
-            >
-              Grille de commission
-              <FiChevronDown size={13} className={`transition-transform ${tauxOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-            </button>
-
-            <div className="flex rounded-lg bg-slate-300 p-0.5 gap-0.5">
-              {(['table', 'cards'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  onClick={() => setViewMode(mode)}
-                  aria-pressed={viewMode === mode}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    viewMode === mode ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-600 hover:text-slate-800'
-                  }`}
-                >
-                  {mode === 'table' ? <FiList size={12} /> : <FiGrid size={12} />}
-                  {mode === 'table' ? 'Tableau' : 'Cartes'}
+      {sousOnglet === 'beneficiaires' && (
+        <div className="shrink-0 space-y-2 pt-3">
+          {/* Barre d'outils : recherche, grille de commission, mode d'affichage */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <FiSearch size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Rechercher un bénéficiaire…"
+                aria-label="Rechercher un bénéficiaire"
+                disabled={beneficiaires.length === 0}
+                className="h-8 w-64 rounded-md border border-slate-200 bg-white pl-8 pr-8 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:bg-slate-50"
+              />
+              {search && (
+                <button onClick={() => setSearch('')} aria-label="Effacer la recherche"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-700">
+                  <FiX size={12} />
                 </button>
-              ))}
+              )}
             </div>
-          </div>
-        </div>
 
-        {/* Grille de commission du client facturé (repliée par défaut) */}
-        {tauxOpen && (
-          <div className="mb-2 rounded-lg bg-white ring-1 ring-slate-200/70">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
-              <span className="font-semibold text-slate-700">{libelle}</span>
-              <span className="font-mono">{code}</span>
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${statutBadge(statut)}`}>{formatStatut(statut)}</span>
-              <span>Profil de risque : <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${profilBadge(profilRisque)}`}>{formatStatut(profilRisque)}</span></span>
-              {user && <span>Responsable : <span className="font-medium text-slate-700">{user.prenom} {user.nom}</span></span>}
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 divide-x divide-slate-100">
-              {[
-                { label: 'Taux de base',  val: tauxBase },
-                { label: 'Vol domestique', val: volDomestique },
-                { label: 'Vol régional',  val: volRegional },
-                { label: 'Long courrier', val: longCourrier },
-                { label: 'Comptant',      val: auComptant },
-                { label: 'Crédit 15 j',   val: credit15jrs },
-                { label: 'Crédit 30 j',   val: credit30jrs },
-                { label: 'Crédit 60 j',   val: credit60jrs },
-                { label: 'Crédit 90 j',   val: credit90jrs },
-              ].map((item) => (
-                <div key={item.label} className="flex flex-col items-center py-2">
-                  <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{item.label}</span>
-                  <span className="text-sm font-semibold text-slate-800 tabular-nums">{item.val} %</span>
-                </div>
+            {/* Répartition par type : donne une vue d'ensemble avant le détail */}
+            <div className="hidden flex-wrap items-center gap-1.5 md:flex">
+              {Object.entries(
+                beneficiaires.reduce<Record<string, number>>((acc, b) => {
+                  const t = b.clientBeneficiaire.typeClient;
+                  acc[t] = (acc[t] ?? 0) + 1;
+                  return acc;
+                }, {}),
+              ).map(([type, nb]) => (
+                <span key={type} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium ${typeBadgeClass(type)}`}>
+                  {type === 'SIMPLE' ? 'Ponctuel' : formatStatut(type)}
+                  <span className="tabular-nums opacity-70">{nb}</span>
+                </span>
               ))}
             </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTauxOpen((o) => !o)}
+                aria-expanded={tauxOpen}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors ${
+                  tauxOpen ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Grille de commission
+                <FiChevronDown size={13} className={`transition-transform ${tauxOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {(['table', 'cards'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    onClick={() => setViewMode(mode)}
+                    aria-pressed={viewMode === mode}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      viewMode === mode ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {mode === 'table' ? <FiList size={12} /> : <FiGrid size={12} />}
+                    {mode === 'table' ? 'Tableau' : 'Cartes'}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        )}
-      </div>
+
+          {/* Grille de commission du client facturé (repliée par défaut) */}
+          {tauxOpen && (
+            <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
+                <span className="font-semibold text-slate-700">{libelle}</span>
+                <span className="font-mono">{code}</span>
+                <span className={`rounded px-1.5 py-0.5 text-2xs font-semibold ${statutBadge(statut)}`}>{formatStatut(statut)}</span>
+                <span>Profil de risque : <span className={`rounded px-1.5 py-0.5 text-2xs font-semibold ${profilBadge(profilRisque)}`}>{formatStatut(profilRisque)}</span></span>
+                {user && <span>Responsable : <span className="font-medium text-slate-700">{user.prenom} {user.nom}</span></span>}
+              </div>
+              <div className="grid grid-cols-3 divide-x divide-slate-100 sm:grid-cols-5 md:grid-cols-9">
+                {[
+                  { label: 'Taux de base',  val: tauxBase },
+                  { label: 'Vol domestique', val: volDomestique },
+                  { label: 'Vol régional',  val: volRegional },
+                  { label: 'Long courrier', val: longCourrier },
+                  { label: 'Comptant',      val: auComptant },
+                  { label: 'Crédit 15 j',   val: credit15jrs },
+                  { label: 'Crédit 30 j',   val: credit30jrs },
+                  { label: 'Crédit 60 j',   val: credit60jrs },
+                  { label: 'Crédit 90 j',   val: credit90jrs },
+                ].map((item) => (
+                  <div key={item.label} className="flex flex-col items-center py-2">
+                    <span className="text-2xs font-semibold uppercase tracking-wide text-slate-400">{item.label}</span>
+                    <span className="text-sm font-semibold tabular-nums text-slate-800">{item.val} %</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Autres sous-onglets ── */}
+      {sousOnglet === 'infos' && <div className="pt-3"><InfosClientFacture client={currentDetail} /></div>}
+      {sousOnglet === 'notes' && <div className="pt-3"><NotesClientFiche key={currentDetail.id} client={currentDetail} /></div>}
+      {sousOnglet === 'credit' && (
+        <div className="pt-3"><CreditClientFiche key={currentDetail.id} clientFactureId={currentDetail.id} /></div>
+      )}
+      {sousOnglet === 'historique' && (
+        <div className="pt-3"><HistoriqueClientVue key={currentDetail.id} clientType="FACTURE" clientId={currentDetail.id} /></div>
+      )}
 
       {/* ── Liste des bénéficiaires ── */}
-      <div className="py-4">
+      {sousOnglet === 'beneficiaires' && (
+      <div className="pt-3">
         {beneficiaires.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 bg-white rounded-2xl border-2 border-dashed border-slate-200">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white py-14">
             <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mb-3">
               <FiUsers className="text-slate-300" size={26} />
             </div>
@@ -224,7 +273,7 @@ export default function BeneficiaireListPage({ clientFactureId }: Props) {
           </div>
 
         ) : beneficiairesFiltres.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 bg-white rounded-2xl border-2 border-dashed border-slate-200">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white py-12">
             <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mb-3">
               <FiSearch className="text-slate-300" size={20} />
             </div>
@@ -239,57 +288,72 @@ export default function BeneficiaireListPage({ clientFactureId }: Props) {
               Effacer la recherche
             </button>
           </div>
-        ) : viewMode === 'table' ? (
+        ) : (
+          <DispositionAvecPanneau position={dispositionPanneau} panneau={panneauPreferences}>
+          {viewMode === 'table' ? (
 
-          /* ── Vue Tableau (même style que les listes Prospection / Billets) ── */
-          <div className="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
+          /* ── Vue Tableau (style des pages Contrôle / État de vente) ── */
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-100">
+              <table className="w-full border-separate border-spacing-0 text-sm">
                 <thead>
-                  <tr className="bg-slate-200">
-                    {['Bénéficiaire', 'Code', 'Type', 'Statut', 'Actions'].map((h) => (
-                      <th key={h} className="px-5 py-3.5 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                  <tr>
+                    {[
+                      { h: 'N°', cls: 'w-12 text-right' },
+                      { h: 'Bénéficiaire', cls: 'w-full text-left' },
+                      { h: 'Code', cls: 'text-left' },
+                      { h: 'Catégorie', cls: 'text-left' },
+                      { h: 'Statut', cls: 'text-left' },
+                      { h: '', cls: 'w-32' },
+                    ].map(({ h, cls }) => (
+                      <th key={h || 'actions'} className={`whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-2xs font-semibold text-slate-500 ${cls}`}>
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {beneficiairesFiltres.map(({ clientBeneficiaireId, clientBeneficiaire }) => (
-                    <tr key={clientBeneficiaireId} className="hover:bg-amber-50/30 transition-colors">
-                      <td className="px-5 py-3.5 whitespace-nowrap">
+                <tbody>
+                  {beneficiairesFiltres.map(({ clientBeneficiaireId, clientBeneficiaire }, idx) => (
+                    <tr key={clientBeneficiaireId} className={`group transition-colors [&>td]:border-b [&>td]:border-slate-100 ${preferencesClientId === clientBeneficiaireId ? 'bg-blue-50/60' : 'hover:bg-slate-50'}`}>
+                      <td className="px-3 py-2 text-right text-xs tabular-nums text-slate-400">{idx + 1}</td>
+                      <td className="whitespace-nowrap px-3 py-2">
                         <div className="flex items-center gap-2.5">
-                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-bold shrink-0 ${typeBadgeAvatar(clientBeneficiaire.typeClient)}`}>
+                          <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-bold ${typeBadgeAvatar(clientBeneficiaire.typeClient)}`}>
                             {clientBeneficiaire.libelle.slice(0, 2).toUpperCase()}
                           </div>
-                          <span className="text-sm font-bold text-slate-800 truncate max-w-[260px]">
+                          <span className="max-w-[320px] truncate text-tableau font-semibold text-slate-800" title={clientBeneficiaire.libelle}>
                             {clientBeneficiaire.libelle}
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-                          <FiHash size={12} className="text-slate-400" aria-hidden="true" />
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
+                          <FiHash size={11} className="text-slate-300" aria-hidden="true" />
                           {clientBeneficiaire.code}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${typeBadgeClass(clientBeneficiaire.typeClient)}`}>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-medium ${typeBadgeClass(clientBeneficiaire.typeClient)}`}>
                           {clientBeneficiaire.typeClient === 'SIMPLE' ? 'Ponctuel' : formatStatut(clientBeneficiaire.typeClient)}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${statutBadge(clientBeneficiaire.statut)}`}>
-                          <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" aria-hidden="true" />
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium ${statutBadge(clientBeneficiaire.statut)}`}>
+                          <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" aria-hidden="true" />
                           {formatStatut(clientBeneficiaire.statut)}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
+                      <td className="whitespace-nowrap px-3 py-2 text-right">
                         <button
-                          onClick={() => dispatch(fetchPreferencesBeneficiaire(clientBeneficiaireId))}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors"
+                          onClick={() => basculerPreferences(clientBeneficiaireId)}
+                          aria-pressed={preferencesClientId === clientBeneficiaireId}
+                          className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                            preferencesClientId === clientBeneficiaireId
+                              ? 'border-blue-200 bg-blue-50 text-blue-700'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 group-hover:border-slate-300'
+                          }`}
                         >
-                          Préférences <FiArrowRight size={11} />
+                          Préférences <FiArrowRight size={11} className={preferencesClientId === clientBeneficiaireId ? 'rotate-90' : ''} />
                         </button>
                       </td>
                     </tr>
@@ -297,160 +361,72 @@ export default function BeneficiaireListPage({ clientFactureId }: Props) {
                 </tbody>
               </table>
             </div>
+            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              <span>
+                <span className="font-semibold text-slate-900">{beneficiairesFiltres.length}</span>
+                {beneficiairesFiltres.length !== beneficiaires.length && <> sur {beneficiaires.length}</>} bénéficiaire{beneficiaires.length > 1 ? 's' : ''}
+              </span>
+              <span className="text-slate-400">Cliquez sur « Préférences » pour voir les habitudes de voyage</span>
+            </div>
           </div>
 
         ) : (
 
-          /* ── Vue Cartes ── */
-          <div
-            className="p-3 grid gap-3"
-            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}
-          >
+          /* ── Vue Cartes : sobres, liseré de couleur selon la catégorie ── */
+          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
             {beneficiairesFiltres.map(({ clientBeneficiaireId, clientBeneficiaire }) => {
+              const actif = preferencesClientId === clientBeneficiaireId;
               const type = clientBeneficiaire.typeClient;
-
-              const theme: Record<string, {
-                card: string;
-                chip: string;
-                stripe: string;
-                label: string;
-                subtext: string;
-                border: string;
-                badgeBg: string;
-                badgeText: string;
-                prefBtn: string;
-              }> = {
-                SIMPLE: {
-                  card:      'bg-gradient-to-br from-blue-200 to-blue-300',
-                  chip:      'bg-slate-300',
-                  stripe:    'opacity-10',
-                  label:     'text-slate-700',
-                  subtext:   'text-slate-700',
-                  border:    'border-slate-200',
-                  badgeBg:   'bg-white/15',
-                  badgeText: 'text-slate-500',
-                  prefBtn:   'bg-white/10 hover:bg-white/20 text-slate-700 border-white/20',
-                },
-                BRONZE: {
-                  card:      'bg-gradient-to-br from-orange-700 via-orange-600 to-amber-700',
-                  chip:      'bg-amber-300',
-                  stripe:    'opacity-15',
-                  label:     'text-orange-100',
-                  subtext:   'text-orange-200',
-                  border:    'border-orange-500',
-                  badgeBg:   'bg-white/15',
-                  badgeText: 'text-white',
-                  prefBtn:   'bg-white/10 hover:bg-white/20 text-white border-white/20',
-                },
-                SILVER: {
-                  card:      'bg-gradient-to-br from-slate-300 via-slate-400 to-slate-500',
-                  chip:      'bg-slate-200',
-                  stripe:    'opacity-20',
-                  label:     'text-slate-800',
-                  subtext:   'text-slate-700',
-                  border:    'border-slate-300',
-                  badgeBg:   'bg-white/25',
-                  badgeText: 'text-slate-800',
-                  prefBtn:   'bg-white/20 hover:bg-white/35 text-slate-800 border-white/30',
-                },
-                GOLD: {
-                  card:      'bg-gradient-to-br from-yellow-400 via-amber-400 to-yellow-600',
-                  chip:      'bg-yellow-200',
-                  stripe:    'opacity-20',
-                  label:     'text-yellow-900',
-                  subtext:   'text-yellow-800',
-                  border:    'border-yellow-400',
-                  badgeBg:   'bg-black/15',
-                  badgeText: 'text-yellow-900',
-                  prefBtn:   'bg-black/10 hover:bg-black/20 text-yellow-900 border-black/15',
-                },
-                VIP: {
-                  card:      'bg-gradient-to-br from-purple-700 via-purple-600 to-indigo-700',
-                  chip:      'bg-purple-200',
-                  stripe:    'opacity-15',
-                  label:     'text-purple-100',
-                  subtext:   'text-purple-200',
-                  border:    'border-purple-500',
-                  badgeBg:   'bg-white/15',
-                  badgeText: 'text-white',
-                  prefBtn:   'bg-white/10 hover:bg-white/20 text-white border-white/20',
-                },
-                PLATINIUM: {
-                  card:      'bg-gradient-to-br from-slate-600 to-slate-800',
-                  chip:      'bg-slate-300',
-                  stripe:    'opacity-10',
-                  label:     'text-slate-200',
-                  subtext:   'text-slate-300',
-                  border:    'border-slate-500',
-                  badgeBg:   'bg-white/15',
-                  badgeText: 'text-white',
-                  prefBtn:   'bg-white/10 hover:bg-white/20 text-white border-white/20',
-                },
-              };
-
-              const t = theme[type] ?? theme['SIMPLE'];
-
               return (
                 <div
                   key={clientBeneficiaireId}
-                  onClick={() => dispatch(fetchPreferencesBeneficiaire(clientBeneficiaireId))}
-                  className={`cursor-pointer relative rounded-xl overflow-hidden border ${t.border} shadow-lg transition-transform hover:scale-[1.02] hover:shadow-xl duration-300`}
-                  style={{ aspectRatio: '1.586 / 1' }}
+                  className={`flex flex-col overflow-hidden rounded-lg border bg-white shadow-sm transition-all ${
+                    actif ? 'border-blue-300 ring-1 ring-blue-200' : 'border-slate-200 hover:border-slate-300 hover:shadow'
+                  }`}
                 >
-                  <div className={`absolute inset-0 ${t.card}`} />
-                  <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')]" />
-
-                  <div className={`absolute -right-10 -bottom-10 opacity-10 pointer-events-none ${t.label}`}>
-                    <FiUsers size={180} />
-                  </div>
-
-                  <div className="relative z-10 h-full flex flex-col justify-between p-5">
-                    <div className="flex justify-between items-start">
-                      <div className="flex flex-col">
-                        <p className={`text-[10px] font-bold uppercase tracking-[0.15em] ${t.label} opacity-60`}>
-                          Statut :
-                        </p>
-                        <p className={`text-[10px] uppercase ${t.label}`}>
-                          {type === 'SIMPLE' ? 'Ponctuel' : type}
-                        </p>
-                      </div>
-                      <button
-                        className={`cursor-pointer px-3 py-1.5 text-[10px] font-bold rounded-md border backdrop-blur-md transition-all active:scale-95 ${t.prefBtn}`}
-                      >
-                        DÉTAILS
-                      </button>
+                  <span className="h-1 shrink-0" style={{ background: couleurType(type) }} aria-hidden="true" />
+                  <div className="flex items-start gap-3 px-3 pt-3">
+                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-bold ${typeBadgeAvatar(type)}`}>
+                      {clientBeneficiaire.libelle.slice(0, 2).toUpperCase()}
                     </div>
-
-                    <div className="mt-2">
-                      <p className={`text-sm font-mono ${t.label}`}>
-                        {clientBeneficiaire.code.match(/.{1,4}/g)?.join(' ') || clientBeneficiaire.code}
+                    <div className="min-w-0">
+                      <p className="truncate text-tableau font-semibold text-slate-900" title={clientBeneficiaire.libelle}>
+                        {clientBeneficiaire.libelle}
+                      </p>
+                      <p className="inline-flex items-center gap-0.5 font-mono text-2xs text-slate-500">
+                        <FiHash size={10} className="text-slate-300" aria-hidden="true" />
+                        {clientBeneficiaire.code}
                       </p>
                     </div>
-
-                    <div className="flex items-end justify-between">
-                      <div className="min-w-0">
-                        <p className={`text-[9px] uppercase tracking-widest ${t.subtext} mb-0.5`}>
-                          Nom
-                        </p>
-                        <p className={`text-sm font-bold truncate ${t.label} leading-none`}>
-                          {clientBeneficiaire.libelle}
-                        </p>
-                      </div>
-                    </div>
                   </div>
+                  <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
+                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-medium ${typeBadgeClass(type)}`}>
+                      {type === 'SIMPLE' ? 'Ponctuel' : formatStatut(type)}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium ${statutBadge(clientBeneficiaire.statut)}`}>
+                      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" aria-hidden="true" />
+                      {formatStatut(clientBeneficiaire.statut)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => basculerPreferences(clientBeneficiaireId)}
+                    aria-pressed={actif}
+                    className={`mt-3 flex items-center justify-between border-t px-3 py-2 text-xs font-medium transition-colors ${
+                      actif ? 'border-blue-100 bg-blue-50 text-blue-700' : 'border-slate-100 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    {actif ? 'Masquer les préférences' : 'Préférences'}
+                    <FiArrowRight size={12} className={actif ? 'rotate-90' : ''} />
+                  </button>
                 </div>
               );
             })}
           </div>
         )}
+          </DispositionAvecPanneau>
+        )}
       </div>
-      {preferencesClientId && (
-        <PreferencesModal
-          clientName={activeBeneficiaire?.clientBeneficiaire.libelle ?? ''}
-          clientRef={activeBeneficiaire?.clientBeneficiaire.code ?? ''}
-          clientType={activeBeneficiaire?.clientBeneficiaire.typeClient}
-          clientStatus={activeBeneficiaire?.clientBeneficiaire.statut}
-        />
       )}
     </div>
   );

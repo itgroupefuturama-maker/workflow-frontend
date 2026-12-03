@@ -163,7 +163,7 @@ export const ModalAttestationPdfSelector: React.FC<Props> = ({
                 Par passager
                 </button>
             </div>
-            <p className="text-[10px] text-neutral-400 mt-1">
+            <p className="text-2xs text-neutral-400 mt-1">
                 {mode === 'par_entete'
                 ? 'ATT-1 → lignes → passagers de chaque ligne'
                 : 'Kol Tsiory → toutes ses attestations regroupées'
@@ -226,7 +226,7 @@ export const ModalAttestationPdfSelector: React.FC<Props> = ({
                           </span>
                         </div>
                         {isChecked && (
-                          <p className="text-[10px] text-neutral-400 mt-0.5">
+                          <p className="text-2xs text-neutral-400 mt-0.5">
                             {selectedCount} / {ligneIds.length} ligne(s)
                           </p>
                         )}
@@ -246,12 +246,12 @@ export const ModalAttestationPdfSelector: React.FC<Props> = ({
                     {isChecked && isExpanded && ligneIds.length > 0 && (
                       <div className="border-t border-neutral-100 px-4 py-3 space-y-2 bg-neutral-50 rounded-b-xl">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide">
+                          <span className="text-2xs font-semibold text-neutral-500 uppercase tracking-wide">
                             Lignes d'attestation
                           </span>
                           <button
                             onClick={() => toggleAllLignes(entete.id, ligneIds)}
-                            className="text-[10px] text-neutral-500 hover:text-neutral-800 underline"
+                            className="text-2xs text-neutral-500 hover:text-neutral-800 underline"
                           >
                             {selectedCount === ligneIds.length ? 'Tout désélectionner' : 'Tout sélectionner'}
                           </button>
@@ -280,10 +280,10 @@ export const ModalAttestationPdfSelector: React.FC<Props> = ({
                                   <span className="text-xs font-medium text-neutral-800">
                                     {ligne.numeroDosRef}
                                   </span>
-                                  <span className="text-[10px] text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded">
+                                  <span className="text-2xs text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded">
                                     {ligne.numeroVol}
                                   </span>
-                                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${
+                                  <span className={`text-2xs px-1.5 py-0.5 rounded ${
                                     ligne.statusLigne === 'INITIALE'
                                       ? 'text-blue-600 bg-blue-50'
                                       : 'text-neutral-600 bg-neutral-100'
@@ -291,17 +291,17 @@ export const ModalAttestationPdfSelector: React.FC<Props> = ({
                                     {ligne.statusLigne}
                                   </span>
                                 </div>
-                                <p className="text-[10px] text-neutral-500 mt-1">
+                                <p className="text-2xs text-neutral-500 mt-1">
                                   {ligne.itineraire}
                                 </p>
                                 <div className="flex items-center gap-3 mt-1 flex-wrap">
-                                  <span className="text-[10px] text-neutral-400">
+                                  <span className="text-2xs text-neutral-400">
                                     {ligne.typePassager} • {ligne.classe}
                                   </span>
-                                  <span className="text-[10px] text-neutral-400">
+                                  <span className="text-2xs text-neutral-400">
                                     Départ : {fmt(ligne.dateHeureDepart)}
                                   </span>
-                                  <span className="text-[10px] text-neutral-400">
+                                  <span className="text-2xs text-neutral-400">
                                     {ligne.avion}
                                   </span>
                                 </div>

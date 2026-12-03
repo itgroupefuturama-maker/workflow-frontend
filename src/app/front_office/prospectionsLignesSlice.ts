@@ -3,6 +3,7 @@ import type { PayloadAction } from '@reduxjs/toolkit';
 import axios from '../../service/Axios';
 import { toast } from '../../components/Toast/toast';
 import type { BilletLigne } from './billetSlice';
+import { commeErreurApi, messageErreurApi, type ChampsPackageLigne, type LigneArticle, type PackageGroupeResume } from './packageTypes';
 export interface ServiceSpecifique {
   id: string;
   code: string;                    // ex: "SP-1", "SP-2"
@@ -26,7 +27,7 @@ export interface ServiceProspectionLigne {
   serviceSpecifique?: ServiceSpecifique;  // ← souvent présent dans la réponse
 }
 
-export interface ProspectionLigne {
+export interface ProspectionLigne extends ChampsPackageLigne {
   id: string;
   numeroDosRef: string;                    // ex: "DOSTICK_11_1_2"
   numeroVol: string;
@@ -117,14 +118,49 @@ export interface ProspectionLigne {
 // Pour le state Redux (inchangé, mais typé plus strictement)
 export interface ProspectionLignesState {
   items: ProspectionLigne[];
+  /** Packages appliqués à l'entête chargée (lot 3 §4), retirés compris (statut ANNULE) */
+  packageGroupes: PackageGroupeResume[];
+  /** Articles SERVICE / TOTAL des packages de l'entête chargée */
+  lignesArticle: LigneArticle[];
   loading: boolean;
   error: string | null;
 }
 
 export const initialState: ProspectionLignesState = {
   items: [],
+  packageGroupes: [],
+  lignesArticle: [],
   loading: false,
   error: null,
+};
+
+export interface EntetePackageCharge {
+  lignes: ProspectionLigne[];
+  packageGroupes: PackageGroupeResume[];
+  lignesArticle: LigneArticle[];
+}
+
+/** Réponse GET /prospections/entetes/:id (ou appliquer/retirer un package) → lignes + packages */
+const extraireEntete = (enteteData: any): EntetePackageCharge => {
+  // Protection : on s'assure d'avoir un tableau (même vide)
+  const lignes: ProspectionLigne[] = Array.isArray(enteteData?.prospectionLigne)
+    ? enteteData.prospectionLigne
+    : [];
+  const packageGroupes: PackageGroupeResume[] = Array.isArray(enteteData?.packageGroupes) ? enteteData.packageGroupes : [];
+  const lignesArticle: LigneArticle[] = Array.isArray(enteteData?.lignesArticle) ? enteteData.lignesArticle : [];
+
+  // Lignes billet incluses par le backend (billetEntete[].billetLigne[]) : rattachées à leur ligne de prospection
+  const entetesBillet: any[] = Array.isArray(enteteData?.billetEntete) ? enteteData.billetEntete : [];
+  const avecLignesBillet = entetesBillet.length > 0 && entetesBillet.every((b) => Array.isArray(b?.billetLigne));
+  if (avecLignesBillet || entetesBillet.length === 0) {
+    const toutes: BilletLigne[] = entetesBillet.flatMap((b) => b.billetLigne);
+    return {
+      lignes: lignes.map((l) => ({ ...l, billetLignes: toutes.filter((bl) => bl.prospectionLigneId === l.id) })),
+      packageGroupes,
+      lignesArticle,
+    };
+  }
+  return { lignes, packageGroupes, lignesArticle };
 };
 
 export interface CreateProspectionLignePayload {
@@ -194,24 +230,7 @@ export const fetchProspectionLignes = createAsyncThunk(
         throw new Error('Réponse serveur invalide');
       }
 
-      const enteteData = response.data.data;
-
-      // Protection : on s'assure d'avoir un tableau (même vide)
-      const lignes: ProspectionLigne[] = Array.isArray(enteteData?.prospectionLigne)
-        ? enteteData.prospectionLigne
-        : [];
-
-      // Lignes billet incluses par le backend (billetEntete[].billetLigne[]) : rattachées à leur ligne de prospection
-      const entetesBillet: any[] = Array.isArray(enteteData?.billetEntete) ? enteteData.billetEntete : [];
-      const avecLignesBillet = entetesBillet.length > 0 && entetesBillet.every((b) => Array.isArray(b?.billetLigne));
-      if (avecLignesBillet || entetesBillet.length === 0) {
-        const toutes: BilletLigne[] = entetesBillet.flatMap((b) => b.billetLigne);
-        return lignes.map((l) => ({
-          ...l,
-          billetLignes: toutes.filter((bl) => bl.prospectionLigneId === l.id),
-        }));
-      }
-      return lignes;
+      return extraireEntete(response.data.data);
     } catch (err: any) {
       console.error('Erreur fetch lignes:', err);
       toast.error('Erreur lors du chargement des lignes de prospection');
@@ -232,12 +251,102 @@ export const createProspectionLigne = createAsyncThunk(
       const response = await axios.post('/prospections/lignes', data);
       return response.data.data as ProspectionLigne; // on attend l'objet créé en retour
     } catch (err: any) {
+      // Erreurs de validation du backend : tableau de messages → une seule chaîne.
+      const message = err.response?.data?.message;
       return rejectWithValue(
-        err.response?.data?.message || 'Erreur lors de la création de la ligne'
+        (Array.isArray(message) ? message.join(' · ') : message) || 'Erreur lors de la création de la ligne'
       );
     }
   }
 );
+
+// ─── Packages (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md) ───
+
+export interface ArticleAppliquePayload {
+  packageArticleId: string;
+  quantite?: number;
+  /** Prix d'achat unitaire dans la devise du package (BILLET / SERVICE : obligatoire, 0 accepté) */
+  prixAchat?: number | null;
+  /** % de commission de la ligne (−100 minimum) : le serveur calcule la vente = achat × (1 + % / 100) */
+  commissionPct?: number | null;
+  /** Ancien format (ignoré si commissionPct est envoyé) */
+  prixVente?: number | null;
+  /** BILLET seulement */
+  classe?: string;
+  typePassager?: string;
+  services?: { serviceSpecifiqueId: string; valeur: string }[];
+}
+
+export interface AppliquerPackagePayload {
+  prospectionEnteteId: string;
+  packageId: string;
+  departId: string;
+  destinationId: string;
+  numeroVol: string;
+  avion?: string | null;
+  itineraire?: string | null;
+  dateHeureDepart: string;
+  dateHeureArrive?: string | null;
+  dureeVol?: string | null;
+  dureeEscale?: string | null;
+  aeroportDepart?: string | null;
+  aeroportArrivee?: string | null;
+  conditionModif?: string | null;
+  conditionAnnul?: string | null;
+  devise: string;
+  /** Taux figé du package (> 0) */
+  tauxEchange: number;
+  articles: ArticleAppliquePayload[];
+}
+
+/** Erreur métier d'un appel package : message + code (+ libellés des articles pour PRIX_ACHAT_REQUIS / COMMISSION_INVALIDE) */
+export interface ErreurPackage {
+  message: string;
+  code?: string;
+  articles?: string[];
+}
+
+const erreurPackage = (err: unknown, fallback: string): ErreurPackage => {
+  const data = commeErreurApi(err).response?.data;
+  return {
+    message: messageErreurApi(err, fallback),
+    code: data?.code,
+    articles: (data?.data as { articles?: string[] } | undefined)?.articles,
+  };
+};
+
+export const appliquerPackage = createAsyncThunk<EntetePackageCharge, AppliquerPackagePayload, { rejectValue: ErreurPackage }>(
+  'prospectionsLignes/appliquerPackage',
+  async ({ prospectionEnteteId, ...body }, { rejectWithValue }) => {
+    try {
+      const res = await axios.post(`/prospections/entetes/${prospectionEnteteId}/appliquer-package`, body);
+      if (!res.data?.success) throw new Error(res.data?.message || 'Échec de l’application du package');
+      return extraireEntete(res.data.data);
+    } catch (err) {
+      return rejectWithValue(erreurPackage(err, 'Erreur lors de l’application du package'));
+    }
+  }
+);
+
+/** Retire un package saisi par erreur (tant qu'il n'est ni en devis en cours ni vendu) */
+export const retirerPackageGroupe = createAsyncThunk<EntetePackageCharge, string, { rejectValue: ErreurPackage }>(
+  'prospectionsLignes/retirerPackageGroupe',
+  async (packageGroupeId, { rejectWithValue }) => {
+    try {
+      const res = await axios.patch(`/package-groupes/${packageGroupeId}/retirer`);
+      if (!res.data?.success) throw new Error(res.data?.message || 'Échec du retrait du package');
+      return extraireEntete(res.data.data);
+    } catch (err) {
+      return rejectWithValue(erreurPackage(err, 'Erreur lors du retrait du package'));
+    }
+  }
+);
+
+const appliquerEntete = (state: ProspectionLignesState, p: EntetePackageCharge) => {
+  state.items = p.lignes;
+  state.packageGroupes = p.packageGroupes;
+  state.lignesArticle = p.lignesArticle;
+};
 
 const prospectionsLignesSlice = createSlice({
   name: 'prospectionsLignes',
@@ -249,10 +358,12 @@ const prospectionsLignesSlice = createSlice({
             state.loading = true;
             state.error = null;
         })
-        .addCase(fetchProspectionLignes.fulfilled, (state, action: PayloadAction<ProspectionLigne[]>) => {
+        .addCase(fetchProspectionLignes.fulfilled, (state, action: PayloadAction<EntetePackageCharge>) => {
             state.loading = false;
-            state.items = action.payload;
+            appliquerEntete(state, action.payload);
         })
+        .addCase(appliquerPackage.fulfilled, (state, action) => appliquerEntete(state, action.payload))
+        .addCase(retirerPackageGroupe.fulfilled, (state, action) => appliquerEntete(state, action.payload))
         .addCase(fetchProspectionLignes.rejected, (state, action) => {
             state.loading = false;
             state.error = action.payload as string;

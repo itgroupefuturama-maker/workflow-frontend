@@ -84,7 +84,7 @@ export default function ParamTemplate() {
           }`}
         >
           Template Rappel
-          <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+          <span className={`ml-2 px-1.5 py-0.5 rounded-full text-2xs font-bold ${
             activeTab === 'rappel' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
           }`}>
             {templates.length}
@@ -99,7 +99,7 @@ export default function ParamTemplate() {
           }`}
         >
           Template Rerappel
-          <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+          <span className={`ml-2 px-1.5 py-0.5 rounded-full text-2xs font-bold ${
             activeTab === 'rerappel' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
           }`}>
             {templatesRerappel.length}
@@ -113,7 +113,7 @@ export default function ParamTemplate() {
           onSubmit={handleSubmit}
           className="mx-6 mt-4 p-6 bg-slate-50/50 border border-slate-100 rounded-xl animate-in slide-in-from-top-2"
         >
-          <label className="text-[11px] font-bold text-slate-400 uppercase mb-2 block">
+          <label className="text-2xs font-bold text-slate-400 uppercase mb-2 block">
             Variables disponibles
           </label>
           <div className="flex flex-wrap gap-1.5 mb-4">
@@ -122,7 +122,7 @@ export default function ParamTemplate() {
                 key={v}
                 type="button"
                 onClick={() => insertVariable(v)}
-                className="text-[10px] px-2 py-1 bg-white border border-slate-200 text-slate-600 rounded-md hover:border-slate-400 font-mono transition-colors shadow-sm"
+                className="text-2xs px-2 py-1 bg-white border border-slate-200 text-slate-600 rounded-md hover:border-slate-400 font-mono transition-colors shadow-sm"
               >
                 {v}
               </button>
@@ -164,10 +164,10 @@ export default function ParamTemplate() {
           list.map(item => (
             <div key={item.id} className="p-6 hover:bg-slate-50/30 transition-colors">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-medium text-slate-400">
+                <span className="text-2xs font-medium text-slate-400">
                   Mis à jour le {new Date(item.createdAt).toLocaleDateString('fr-FR')}
                 </span>
-                <span className={`px-2 py-1 text-[10px] font-bold rounded-full border ${
+                <span className={`px-2 py-1 text-2xs font-bold rounded-full border ${
                   activeTab === 'rappel'
                     ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
                     : 'bg-indigo-50 text-indigo-600 border-indigo-100'
@@ -176,7 +176,7 @@ export default function ParamTemplate() {
                 </span>
               </div>
               <div className="bg-slate-900 rounded-xl p-5 shadow-2xl">
-                <code className="text-[13px] text-slate-300 whitespace-pre-wrap font-mono leading-relaxed">
+                <code className="text-tableau text-slate-300 whitespace-pre-wrap font-mono leading-relaxed">
                   {item.texte}
                 </code>
               </div>

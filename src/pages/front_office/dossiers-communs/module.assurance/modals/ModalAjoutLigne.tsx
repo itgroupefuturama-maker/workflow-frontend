@@ -33,14 +33,14 @@ const Modal = ({ title, onClose, children }: { title: string; onClose: () => voi
 
 const Input = ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) => (
   <div className="flex flex-col gap-1">
-    <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{label}</label>
+    <label className="text-2xs font-semibold uppercase tracking-wider text-gray-400">{label}</label>
     <input {...props} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition placeholder:text-gray-300" />
   </div>
 );
 
 const Select = ({ label, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string }) => (
   <div className="flex flex-col gap-1">
-    <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{label}</label>
+    <label className="text-2xs font-semibold uppercase tracking-wider text-gray-400">{label}</label>
     <select {...props} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition">
       {children}
     </select>
@@ -50,7 +50,7 @@ const Select = ({ label, children, ...props }: React.SelectHTMLAttributes<HTMLSe
 const Badge = ({ status }: { status: string }) => {
   const isActif = status === 'ACTIF';
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-semibold border ${
       isActif ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-100 text-gray-500 border-gray-200'
     }`}>
       <span className={`h-1.5 w-1.5 rounded-full ${isActif ? 'bg-emerald-500' : 'bg-gray-400'}`} />
@@ -146,7 +146,7 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
             <div className="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h4 className="text-xs font-bold text-slate-900">{selectedParam.zoneDestination}</h4>
-                <p className="text-[10px] text-slate-400 font-mono uppercase tracking-tight">
+                <p className="text-2xs text-slate-400 font-mono uppercase tracking-tight">
                   {selectedParam.fournisseur.libelle} • {selectedParam.fournisseur.code}
                 </p>
               </div>
@@ -158,19 +158,19 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
               {/* Documents */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">Documents requis</span>
+                  <span className="text-2xs font-bold text-indigo-500 uppercase tracking-wider">Documents requis</span>
                   <div className="h-px flex-1 bg-indigo-100/50" />
-                  <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-full">
+                  <span className="text-2xs font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-full">
                     {selectedParam.assuranceDocParams?.length || 0}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {selectedParam.assuranceDocParams?.length === 0 ? (
-                    <p className="text-[10px] text-gray-400 italic">Aucun document</p>
+                    <p className="text-2xs text-gray-400 italic">Aucun document</p>
                   ) : selectedParam.assuranceDocParams?.map(docParam => {
                     const docInfo = docs.find(d => d.id === docParam.assuranceDocId);
                     return (
-                      <div key={docParam.id} className="flex items-center gap-1.5 bg-white border border-slate-200 px-2 py-1 rounded shadow-sm text-[10px] font-semibold text-slate-600">
+                      <div key={docParam.id} className="flex items-center gap-1.5 bg-white border border-slate-200 px-2 py-1 rounded shadow-sm text-2xs font-semibold text-slate-600">
                         <FileText size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />{docInfo?.document ?? docParam.assuranceDocId.slice(0, 8) + '…'}
                       </div>
                     );
@@ -181,14 +181,14 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
               {/* Tarifs plein */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Grille tarifaire (Plein)</span>
+                  <span className="text-2xs font-bold text-amber-500 uppercase tracking-wider">Grille tarifaire (Plein)</span>
                   <div className="h-px flex-1 bg-amber-100/50" />
                 </div>
                 {!selectedParam.assuranceTarifPlein?.length ? (
-                  <p className="text-[10px] text-gray-400 italic">Aucun tarif plein</p>
+                  <p className="text-2xs text-gray-400 italic">Aucun tarif plein</p>
                 ) : (
                   <div className="overflow-hidden rounded-lg border border-amber-200/60 shadow-sm bg-white">
-                    <table className="w-full text-[10px] border-collapse">
+                    <table className="w-full text-2xs border-collapse">
                       <thead>
                         <tr className="bg-amber-50/80 text-amber-800 font-bold border-b border-amber-100">
                           <th className="px-3 py-2 text-left">Période (j)</th>
@@ -207,7 +207,7 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
                             <td className="px-3 py-1.5 text-right">{t.prixAssureurDevise.toLocaleString()}</td>
                             <td className="px-3 py-1.5 text-right text-amber-600 font-medium">{t.commissionDevise.toLocaleString()}</td>
                             <td className="px-3 py-1.5 text-right font-bold">{t.prixClientDevise.toLocaleString()}</td>
-                            <td className="px-3 py-1.5 text-right font-black text-indigo-600">{t.prixClientAriary.toLocaleString()} Ar</td>
+                            <td className="px-3 py-1.5 text-right font-bold text-indigo-600">{t.prixClientAriary.toLocaleString()} Ar</td>
                           </tr>
                         ))}
                       </tbody>
@@ -220,11 +220,11 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
               {!!selectedParam.assuranceTarifReduit?.length && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-black text-violet-500 uppercase tracking-widest">Réductions par âge</span>
+                    <span className="text-2xs font-bold text-violet-500 uppercase tracking-wider">Réductions par âge</span>
                     <div className="h-px flex-1 bg-violet-100/50" />
                   </div>
                   <div className="overflow-hidden rounded-lg border border-violet-200/60 shadow-sm bg-white">
-                    <table className="w-full text-[10px] border-collapse">
+                    <table className="w-full text-2xs border-collapse">
                       <thead>
                         <tr className="bg-violet-50/80 text-violet-800 font-bold border-b border-violet-100">
                           <th className="px-3 py-2 text-left">Âge (ans)</th>
@@ -235,7 +235,7 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
                         {selectedParam.assuranceTarifReduit.map(t => (
                           <tr key={t.id} className="hover:bg-violet-50/30 transition-colors">
                             <td className="px-3 py-1.5 font-bold text-slate-600">{t.borneInf}–{t.borneSup} ans</td>
-                            <td className="px-3 py-1.5 text-sm font-black text-violet-600">{(t.tauxApplique * 100).toFixed(0)}%</td>
+                            <td className="px-3 py-1.5 text-sm font-bold text-violet-600">{(t.tauxApplique * 100).toFixed(0)}%</td>
                           </tr>
                         ))}
                       </tbody>
@@ -263,7 +263,7 @@ const ModalAjoutLigne = ({ data, prestationId, onClose }: Props) => {
               <p className="text-xs font-bold text-red-700">{createError}</p>
               <button
                 type="button"
-                className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 underline"
+                className="text-2xs font-bold text-indigo-600 hover:text-indigo-800 underline"
                 onClick={() => navigate('/dossiers-communs/assurance/parametres', { state: { targetTab: 'tarifPlein' } })}
               >
                 Mettre à jour les bornes tarifaires

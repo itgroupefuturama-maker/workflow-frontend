@@ -278,7 +278,7 @@ const PageViewAttestation = () => {
                       }`}
                     >
                       Liste des attestations
-                      <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
+                      <span className={`ml-2 px-1.5 py-0.5 rounded-md text-2xs ${
                         activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-300 text-slate-500'
                       }`}>
                         {items.length}
@@ -399,7 +399,7 @@ const PageViewAttestation = () => {
                                           </button>
                                           <span className="font-medium text-gray-900">{item.numeroEntete}</span>
                                           {lignes.length > 0 && (
-                                            <span className="text-[10px] font-semibold bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full">
+                                            <span className="text-2xs font-semibold bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full">
                                               {lignes.length}
                                             </span>
                                           )}
@@ -423,7 +423,7 @@ const PageViewAttestation = () => {
                                           timeStyle: 'short',
                                         })}
                                       </td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-[13px] text-gray-500">
+                                      <td className="px-6 py-4 whitespace-nowrap text-tableau text-gray-500">
                                         <div className="flex items-center gap-2">
                                           <button
                                             onClick={() => handleRowClick(item.id)}
@@ -471,7 +471,7 @@ const PageViewAttestation = () => {
                                                         {ligne.itineraire || '—'}
                                                       </td>
                                                       <td className="py-2 pr-4">
-                                                        <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10px] font-semibold">
+                                                        <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-2xs font-semibold">
                                                           {ligne.classe}
                                                         </span>
                                                       </td>
@@ -497,7 +497,7 @@ const PageViewAttestation = () => {
                                                             {ligne.attestationPassager!.map((ap) => (
                                                               <span
                                                                 key={ap.id}
-                                                                className="bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded text-[10px]"
+                                                                className="bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded text-2xs"
                                                               >
                                                                 {ap.clientbeneficiaireInfo?.prenom} {ap.clientbeneficiaireInfo?.nom}
                                                               </span>
@@ -508,7 +508,7 @@ const PageViewAttestation = () => {
                                                         )}
                                                       </td>
                                                       <td className="py-2">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                                        <span className={`px-2 py-0.5 rounded-full text-2xs font-semibold ${
                                                           ligne.status === 'ACTIF'
                                                             ? 'bg-emerald-100 text-emerald-700'
                                                             : 'bg-slate-100 text-slate-500'
@@ -552,7 +552,7 @@ const PageViewAttestation = () => {
                   submitDisabled={!selectedFournisseurId || !puAriary || isBlocked}
                 >
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-widest mb-2">
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
                       Fournisseur <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
@@ -585,7 +585,7 @@ const PageViewAttestation = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-widest mb-2">
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
                       Prix unitaire <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">

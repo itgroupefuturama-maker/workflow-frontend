@@ -1,15 +1,17 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  commissionCompagnie, estAnnule, nomsPassagers, numerosBillet, prixAchatHT, taxeAchat, telechargerClasseur, trierParDate, type LigneAchat, remarque,
+} from './etatVenteCompagnie';
+
+// Modèle Air Mauritius (Annexe 1 ventes + Annexe 2 refund). Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface AirMauritiusExportOptions {
-  lignes: EtatVenteLigne[];
+  lignes: LigneAchat[];
   fournisseurNom: string;
   gsaOffice: string;
   periodeLabelVente: string;
   periodeLabelRefund: string;
   currency?: string;
-  statutAnnule?: string;
 }
 
 const GREY_HEADER: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
@@ -26,7 +28,7 @@ const setCell = (
   sheet: ExcelJS.Worksheet,
   row: number,
   col: number,
-  value: any,
+  value: ExcelJS.CellValue,
   opts?: { bold?: boolean; align?: Partial<ExcelJS.Alignment>; numFmt?: string; fill?: ExcelJS.Fill; border?: Partial<ExcelJS.Borders>; underline?: boolean }
 ) => {
   const cell = sheet.getCell(row, col);
@@ -39,23 +41,7 @@ const setCell = (
   return cell;
 };
 
-function getPassengerName(l: EtatVenteLigne): string {
-  return (
-    l.clientBeneficiaire
-      ?.flatMap((cb) => cb.clientbeneficiaireInfo?.map((info) => `${info.prenom} ${info.nom}`.trim().toUpperCase()) ?? [])
-      .filter(Boolean)
-      .join(', ') || ''
-  );
-}
 
-function getTicketNumbers(l: EtatVenteLigne): string {
-  return (
-    l.clientBeneficiaire
-      ?.flatMap((cb) => cb.clientbeneficiaireInfo?.flatMap((i) => i.billet.map((b) => b.numeroBillet)) ?? [])
-      .filter(Boolean)
-      .join(', ') || ''
-  );
-}
 
 // ─── En-tête commun ──
 function buildHeader(sheet: ExcelJS.Worksheet, annexe: string, titre: string, gsaOffice: string, periodeLabel: string, currency: string, lastCol: number): number {
@@ -89,7 +75,7 @@ function buildHeader(sheet: ExcelJS.Worksheet, annexe: string, titre: string, gs
 // ─── Onglet VENTES (Passenger Sales Report) — 8 colonnes ──
 function buildVentesSheet(
   workbook: ExcelJS.Workbook,
-  data: EtatVenteLigne[],
+  data: LigneAchat[],
   gsaOffice: string,
   periodeLabel: string,
   currency: string
@@ -110,19 +96,16 @@ function buildVentesSheet(
 
   const firstDataRow = row;
 
-  data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime())
+  trierParDate(data)
     .forEach((l) => {
-      const fare = l.fcCAriary - l.montantTaxeAriary;
-      setCell(sheet, row, 1, getTicketNumbers(l), { align: { horizontal: 'center' } });
-      setCell(sheet, row, 2, new Date(l.dateTransaction), { numFmt: 'd/m/yy', align: { horizontal: 'center' } });
-      setCell(sheet, row, 3, fare, { numFmt: '#,##0', align: { horizontal: 'right' } });
-      setCell(sheet, row, 4, l.montantTaxeAriary, { numFmt: '#,##0', align: { horizontal: 'right' } });
-      setCell(sheet, row, 5, l.commission, { numFmt: '#,##0', align: { horizontal: 'right' } });
+      setCell(sheet, row, 1, numerosBillet(l), { align: { horizontal: 'center' } });
+      setCell(sheet, row, 2, new Date(l.dateEmission), { numFmt: 'd/m/yy', align: { horizontal: 'center' } });
+      setCell(sheet, row, 3, prixAchatHT(l), { numFmt: '#,##0', align: { horizontal: 'right' } });
+      setCell(sheet, row, 4, taxeAchat(l), { numFmt: '#,##0', align: { horizontal: 'right' } });
+      setCell(sheet, row, 5, commissionCompagnie(l).montant, { numFmt: '#,##0', align: { horizontal: 'right' } });
       setCell(sheet, row, 6, '', { align: { horizontal: 'right' } });
       setCell(sheet, row, 7, { formula: `C${row}+D${row}` }, { numFmt: '#,##0', align: { horizontal: 'right' } });
-      setCell(sheet, row, 8, '');
+      setCell(sheet, row, 8, remarque(l));
       row++;
     });
 
@@ -142,7 +125,7 @@ function buildVentesSheet(
 // 1 Ticket/MCO No | 2 Cpn No | 3 Gross Refund | 4 Commission | 5 Tax | 6 Cancellation Fee | 7 Net Refund | 8 Remarks
 function buildRefundSheet(
   workbook: ExcelJS.Workbook,
-  data: EtatVenteLigne[],
+  data: LigneAchat[],
   gsaOffice: string,
   periodeLabel: string,
   currency: string
@@ -175,19 +158,17 @@ function buildRefundSheet(
 
   const firstDataRow = row;
 
-  data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime())
+  trierParDate(data)
     .forEach((l) => {
-      const gross = l.fcCAriary - l.montantTaxeAriary;
-      setCell(sheet, row, 1, getTicketNumbers(l), { align: { horizontal: 'center' } });
+      setCell(sheet, row, 1, numerosBillet(l), { align: { horizontal: 'center' } });
       setCell(sheet, row, 2, '', { align: { horizontal: 'center' } });
-      setCell(sheet, row, 3, gross, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 4, l.commission, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 5, 0, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 6, 0, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 7, { formula: `C${row}-D${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 8, getPassengerName(l));
+      setCell(sheet, row, 3, prixAchatHT(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 4, commissionCompagnie(l).montant, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 5, taxeAchat(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 6, 0, { numFmt: '#,##0.00', align: { horizontal: 'right' } }); // frais d'annulation : non fournis
+      // Net refund = gross − commission + taxes − frais d'annulation
+      setCell(sheet, row, 7, { formula: `C${row}-D${row}+E${row}-F${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 8, nomsPassagers(l));
       row++;
     });
 
@@ -212,25 +193,15 @@ export async function exportAirMauritiusExcel(opts: AirMauritiusExportOptions) {
     periodeLabelVente,
     periodeLabelRefund,
     currency = 'MGA',
-    statutAnnule = 'annuler',
   } = opts;
 
-  const dataFournisseur = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-  );
-
-  const ventesData = dataFournisseur.filter((l) => l.statutTransaction !== statutAnnule);
-  const refundData = dataFournisseur.filter((l) => l.statutTransaction === statutAnnule);
+  const ventesData = lignes.filter((l) => !estAnnule(l));
+  const refundData = lignes.filter(estAnnule);
 
   const workbook = new ExcelJS.Workbook();
 
   buildVentesSheet(workbook, ventesData, gsaOffice, periodeLabelVente, currency);
   buildRefundSheet(workbook, refundData, gsaOffice, periodeLabelRefund, currency);
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Rapport_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Rapport', fournisseurNom, periodeLabelVente);
 }

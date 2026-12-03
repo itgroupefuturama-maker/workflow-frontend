@@ -122,7 +122,7 @@ export const FactureModal = ({
           {/* Rappel tarif de référence */}
           {tarifRef && (
             <div className="rounded-lg bg-indigo-50 border border-indigo-100 px-4 py-3 text-xs space-y-1">
-              <p className="font-bold text-indigo-600 uppercase tracking-widest text-[10px] mb-1">
+              <p className="font-bold text-indigo-600 uppercase tracking-wider text-2xs mb-1">
                 Tarif de référence ({tarifRef.devise})
               </p>
               <div className="grid grid-cols-3 gap-x-4 text-gray-600">
@@ -145,15 +145,15 @@ export const FactureModal = ({
           <div className="grid grid-cols-2 gap-3">
             {numericFields.map(({ name, label, hint, auto }) => (
               <div key={name} className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1">
+                <label className="text-2xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
                   {label}
                   {auto && (
-                    <span className="text-[9px] bg-amber-50 text-amber-500 border border-amber-200 px-1 rounded">
+                    <span className="text-2xs bg-amber-50 text-amber-500 border border-amber-200 px-1 rounded">
                       auto
                     </span>
                   )}
                 </label>
-                {hint && <span className="text-[10px] text-gray-300">{hint}</span>}
+                {hint && <span className="text-2xs text-gray-300">{hint}</span>}
                 <input
                   type="number"
                   name={name}
@@ -174,7 +174,7 @@ export const FactureModal = ({
           <div className="grid grid-cols-2 gap-3">
             {(['numeroPolice', 'numeroQuittance'] as const).map((name) => (
               <div key={name} className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                <label className="text-2xs font-bold uppercase tracking-wider text-gray-400">
                   {name === 'numeroPolice' ? 'N° police' : 'N° quittance'}
                 </label>
                 <input

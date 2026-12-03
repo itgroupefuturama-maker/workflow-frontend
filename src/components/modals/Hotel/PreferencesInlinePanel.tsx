@@ -69,7 +69,7 @@ export default function PreferencesInlinePanel({ beneficiaire, onClose }: Props)
                 <h3 className={`text-sm font-bold ${t.text} leading-tight truncate max-w-[150px]`}>
                   {libelle}
                 </h3>
-                <span className={`text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${t.icon} ${t.text}`}>
+                <span className={`text-2xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${t.icon} ${t.text}`}>
                   {typeClient}
                 </span>
               </div>
@@ -85,14 +85,14 @@ export default function PreferencesInlinePanel({ beneficiaire, onClose }: Props)
           {/* Statut + Ref */}
           <div className="grid grid-cols-2 gap-2 mt-3">
             <div className={`${t.icon} rounded-lg px-2.5 py-1.5 backdrop-blur-sm`}>
-              <p className={`text-[9px] font-bold uppercase ${t.sub} opacity-80`}>Statut</p>
+              <p className={`text-2xs font-bold uppercase ${t.sub} opacity-80`}>Statut</p>
               <div className="flex items-center gap-1 mt-0.5">
                 <span className={`w-1.5 h-1.5 rounded-full ${statut === 'ACTIF' ? 'bg-green-400' : 'bg-slate-400'}`} />
                 <span className={`text-xs font-bold ${t.text}`}>{statut}</span>
               </div>
             </div>
             <div className={`${t.icon} rounded-lg px-2.5 py-1.5 backdrop-blur-sm`}>
-              <p className={`text-[9px] font-bold uppercase ${t.sub} opacity-80`}>Référence</p>
+              <p className={`text-2xs font-bold uppercase ${t.sub} opacity-80`}>Référence</p>
               <p className={`text-xs font-bold ${t.text} truncate`}>{code || '—'}</p>
             </div>
           </div>
@@ -114,20 +114,20 @@ export default function PreferencesInlinePanel({ beneficiaire, onClose }: Props)
               <FiUsers className="text-slate-300" size={18} />
             </div>
             <p className="text-xs font-medium text-slate-500">Aucune préférence</p>
-            <p className="text-[11px] text-slate-400 mt-1">Ce client n'a pas encore de préférences enregistrées.</p>
+            <p className="text-2xs text-slate-400 mt-1">Ce client n'a pas encore de préférences enregistrées.</p>
           </div>
         )}
 
         {!loadingPreferences && preferences.length > 0 && (
           <>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <p className="text-2xs font-bold text-slate-400 uppercase tracking-wider">
               Préférences de service
             </p>
             {Object.entries(grouped).map(([serviceName, items]) => (
               <div key={serviceName} className="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden">
                 <div className="flex items-center justify-between px-3 py-2 bg-slate-50/50 border-b border-slate-100">
                   <span className="text-xs font-bold text-slate-700">{serviceName}</span>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${typeServiceBadge(items[0].service.typeService)}`}>
+                  <span className={`text-2xs font-bold px-2 py-0.5 rounded-full ${typeServiceBadge(items[0].service.typeService)}`}>
                     {items[0].service.typeService}
                   </span>
                 </div>
@@ -135,7 +135,7 @@ export default function PreferencesInlinePanel({ beneficiaire, onClose }: Props)
                   {items.map((item) => (
                     <div key={item.id} className="flex items-center justify-between px-3 py-2 hover:bg-slate-50/30 transition-colors">
                       <span className="text-xs text-slate-600">{item.preference}</span>
-                      <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                      <span className="text-2xs font-mono font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
                         {item.count}×
                       </span>
                     </div>

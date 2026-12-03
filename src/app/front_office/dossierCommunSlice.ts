@@ -106,6 +106,9 @@ export interface FetchDossiersCommunsPaginatedParams {
 interface DossierCommunState {
   data: DossierCommun[];
   currentClientFactureId: DossierCommun | null;
+  /** Dossiers d'un module pour le sélecteur de la barre (Sidebar.tsx) : visibilité élargie
+   *  (GET /dossier-commun?module=…), y compris ceux en lecture seule. */
+  dossiersModule: { module: string | null; data: DossierCommun[]; loading: boolean };
   loading: boolean;
   error: string | null;
   creating: boolean;
@@ -123,6 +126,7 @@ interface DossierCommunState {
 const initialState: DossierCommunState = {
   data: [],
   currentClientFactureId: null,
+  dossiersModule: { module: null, data: [], loading: false },
   loading: false,
   error: null,
   creating: false,
@@ -150,6 +154,68 @@ export const fetchDossiersCommuns = createAsyncThunk(
       return rejectWithValue(response.data.message);
     } catch (error: any) {
       return rejectWithValue(error.response?.data?.message || 'Erreur réseau');
+    }
+  }
+);
+
+// Charge un dossier complet par son id (clientfacture, colabs + prestations…).
+// Utile pour un dossier qui n'apparaît pas dans la liste (agent non collaborateur)
+// ou dont la version en mémoire est incomplète (réponse du POST de création).
+export const fetchDossierCommunById = createAsyncThunk(
+  'dossierCommun/fetchById',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstance.get(`/dossier-commun/${id}`);
+      return (response.data?.data ?? response.data) as DossierCommun;
+    } catch (error: unknown) {
+      return rejectWithValue(
+        (error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Erreur chargement dossier',
+      );
+    }
+  }
+);
+
+/**
+ * Même liste que fetchDossiersCommuns, mais sans passer `loading` à true : la barre des dossiers
+ * se met à jour en arrière-plan (ouverture de la liste, retour sur l'onglet, notification…)
+ * sans clignoter « Chargement… ». Voir Sidebar.tsx.
+ */
+export const rafraichirDossiersCommuns = createAsyncThunk(
+  'dossierCommun/rafraichirDossiersCommuns',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstance.get('/dossier-commun');
+      if (response.data.success) return response.data.data as DossierCommun[];
+      return rejectWithValue(response.data.message);
+    } catch (error: unknown) {
+      return rejectWithValue((error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Erreur réseau');
+    }
+  }
+);
+
+/**
+ * Tous les dossiers d'un module pour le sélecteur de la barre (Sidebar.tsx).
+ * Sans `module`, GET /dossier-commun ne renvoie que les dossiers où l'utilisateur est affecté ;
+ * avec `module`, le backend renvoie tous les dossiers du module (lecture seule pour les autres,
+ * voir `isResponsable`). La route étant paginée, on lit toutes les pages.
+ */
+export const fetchDossiersDuModule = createAsyncThunk(
+  'dossierCommun/fetchDossiersDuModule',
+  async (module: string, { rejectWithValue }) => {
+    try {
+      const limit = 100;
+      const MAX_PAGES = 20; // garde-fou
+      const tous: DossierCommun[] = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const response = await axiosInstance.get('/dossier-commun', { params: { module, page, limit } });
+        if (!response.data.success) return rejectWithValue(response.data.message);
+        const payload = response.data.data as { data: DossierCommun[]; meta: PaginationMeta };
+        tous.push(...payload.data);
+        if (page >= (payload.meta?.totalPages ?? 1)) break;
+      }
+      return { module, data: tous };
+    } catch (error: unknown) {
+      return rejectWithValue((error as { response?: { data?: { message?: string } } }).response?.data?.message || 'Erreur réseau');
     }
   }
 );
@@ -182,7 +248,10 @@ export const createDossierCommun = createAsyncThunk(
       }
       return rejectWithValue(response.data.message);
     } catch (error: any) {
-      return rejectWithValue(error.response?.data?.message || 'Erreur création');
+      // 400 : paramètre de numérotation manquant (message explicite du backend, à afficher tel quel).
+      // Le backend annule toute la création en cas d'erreur : l'agent peut corriger et recommencer.
+      const message = error.response?.data?.message;
+      return rejectWithValue(Array.isArray(message) ? message.join(' ') : message || 'Erreur création');
     }
   }
 );
@@ -212,6 +281,13 @@ const dossierCommunSlice = createSlice({
         state.loading = false;
         state.data = action.payload;
       })
+      .addCase(rafraichirDossiersCommuns.fulfilled, (state, action) => {
+        state.data = action.payload;
+        // Dossier actif : reprendre sa version à jour (modules activés, responsables changés…)
+        const actif = state.currentClientFactureId;
+        const frais = actif ? action.payload.find((d) => d.id === actif.id) : undefined;
+        if (frais) state.currentClientFactureId = frais;
+      })
       .addCase(fetchDossiersCommuns.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload as string;
@@ -228,6 +304,25 @@ const dossierCommunSlice = createSlice({
       .addCase(fetchDossiersCommunsPaginated.rejected, (state, action) => {
         state.listLoading = false;
         state.listError = action.payload as string;
+      })
+      // Dossiers d'un module (sélecteur de la barre)
+      .addCase(fetchDossiersDuModule.pending, (state, action) => {
+        // Spinner seulement au changement de module : sinon mise à jour en arrière-plan.
+        if (state.dossiersModule?.module !== action.meta.arg) {
+          state.dossiersModule = { module: action.meta.arg, data: [], loading: true };
+        }
+      })
+      .addCase(fetchDossiersDuModule.fulfilled, (state, action) => {
+        if (state.dossiersModule?.module !== action.payload.module) return; // réponse d'un ancien module
+        state.dossiersModule.data = action.payload.data;
+        state.dossiersModule.loading = false;
+        // Dossier actif : reprendre sa version à jour
+        const actif = state.currentClientFactureId;
+        const frais = actif ? action.payload.data.find((d) => d.id === actif.id) : undefined;
+        if (frais) state.currentClientFactureId = frais;
+      })
+      .addCase(fetchDossiersDuModule.rejected, (state, action) => {
+        if (state.dossiersModule?.module === action.meta.arg) state.dossiersModule.loading = false;
       })
       // Create
       .addCase(createDossierCommun.pending, (state) => {

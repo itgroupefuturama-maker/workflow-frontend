@@ -44,6 +44,16 @@ export interface user {
   updatedAt: string;
 }
 
+/** Partenaire prêt à afficher (FRONTEND_PROMPT_CONTROLE_BILLET.md) : client (VENTE), fournisseur ou consulat (ACHAT) */
+export interface PartenaireControle {
+  type: 'CLIENT' | 'FOURNISSEUR' | 'CONSULAT';
+  id: string;
+  code?: string | null;
+  libelle: string;
+}
+
+export type StatutPaiementFc = 'NON_PAYE' | 'PARTIEL' | 'PAYE';
+
 export interface Controle {
   id: string;
   dateTransaction: string;
@@ -84,6 +94,9 @@ export interface Controle {
   dateFc: string;
   refFc: string;
   statusFc: string;
+  /** Ticketing : statut de paiement de la facture (null tant que le dossier n'est pas facturé) */
+  statutPaiementFc?: StatutPaiementFc | null;
+  partenaire?: PartenaireControle | null;
   dateReglement: string;
   refReglement: string;
   fournisseurId: string;
@@ -96,6 +109,10 @@ export interface Controle {
   user: user;
   pjControle: PjControle[];
   clientBeneficiaire: ClientBeneficiaire [] | null;
+  /** Ligne billet contrôlée (ticketing) */
+  ligneId?: string | null;
+  /** Passagers de la ligne contrôlée avec leur n° de billet (autres modules : bénéficiaires, nom = libellé) */
+  passagers?: PassagerControle[] | null;
   clientFacture : ClientFacture;
   tauxTaxe: number;
   montantTaxeDevise: number;
@@ -104,9 +121,17 @@ export interface Controle {
   aeroportArrivee: string;
 }
 
+export interface PassagerControle {
+  nom: string | null;
+  prenom: string | null;
+  numeroBillet: string | null;
+}
+
 export interface BilletInfo {
   id: string;
   numeroBillet: string | null;
+  /** Ligne billet du billet : permet de ne garder que les billets de la ligne contrôlée */
+  billetLigneId?: string;
 }
 
 export interface ClientBeneficiaireInfo {

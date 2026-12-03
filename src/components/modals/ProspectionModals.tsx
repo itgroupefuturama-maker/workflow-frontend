@@ -8,6 +8,9 @@ import Button from '../ui/Button';
 import CreateEnteteModal from './CreateEnteteModal';
 import { TERMES_FOURNISSEUR, type TermeFournisseur } from '../../constants/termes';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useEffect, useState } from 'react';
+import { chargerImpactCommission, messageErreurApi, MOTIF_MIN, type ImpactCommission } from './commissionEntete';
+import HistoriqueCommissionModal from './HistoriqueCommissionModal';
 
 // « CREDIT_60 » → « 60 jours », « CREDIT_0 » → « Au comptant »
 const formatCredit = (credit?: string | null) => {
@@ -25,7 +28,8 @@ interface ProspectionModalsProps {
   setModalCommission: (val: number) => void;
   isSaving: boolean;
   onCloseEdit: () => void;
-  onSaveEdit: () => void;
+  /** `motif` : obligatoire (≥ 10 caractères) si la commission est déjà utilisée par un devis ou un billet */
+  onSaveEdit: (motif?: string) => void;
   showCreateModal: boolean;
   newEntete: { fournisseurId: string; credit: string; typeVol: string };
   setNewEntete: (val: any) => void;
@@ -42,7 +46,7 @@ interface ProspectionModalsProps {
 // ── Petit composant label/valeur en lecture seule ─────────────────────────────
 const ReadField = ({ label, value }: { label: string; value?: string | null }) => (
   <div className="bg-gray-50 rounded-lg px-4 py-3 border border-gray-200">
-    <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest mb-1">{label}</p>
+    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{label}</p>
     <p className="text-base font-semibold text-gray-900">{value || '—'}</p>
   </div>
 );
@@ -59,7 +63,7 @@ const ClientHighlight = ({ clientFacture }: { clientFacture?: any }) => {
         <FiBriefcase size={15} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[11px] text-gray-500">Client facturé</p>
+        <p className="text-2xs text-gray-500">Client facturé</p>
         <p className="truncate font-semibold text-gray-900" title={clientFacture.libelle}>
           {clientFacture.libelle}
           {clientFacture.code && (
@@ -69,7 +73,7 @@ const ClientHighlight = ({ clientFacture }: { clientFacture?: any }) => {
       </div>
       {clientFacture.creditdefault && (
         <div className="shrink-0 text-right leading-tight">
-          <p className="text-[11px] text-gray-500">Crédit par défaut</p>
+          <p className="text-2xs text-gray-500">Crédit par défaut</p>
           <p className="font-semibold text-gray-900">{formatCredit(clientFacture.creditdefault)}</p>
         </div>
       )}
@@ -131,6 +135,192 @@ const ModalHeader = ({
   );
 };
 
+// ── Modal d'édition de l'en-tête (commission) ─────────────────────────────────
+// Avant d'enregistrer une nouvelle commission, on charge l'impact (devis / billets qui l'utilisent).
+// S'ils existent, l'agent est averti et doit saisir un motif (le backend refuse sinon : 400 MOTIF_OBLIGATOIRE).
+interface ModalEditionProps {
+  entete: ProspectionEntete;
+  modalCommission: number;
+  setModalCommission: (val: number) => void;
+  isSaving: boolean;
+  onClose: () => void;
+  onSave: (motif?: string) => void;
+  clientFacture?: any;
+  libelleFournisseur: string;
+}
+
+const pctTxt = (v: number | null | undefined) => `${Number(v ?? 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
+
+function ModalEditionEntete({
+  entete, modalCommission, setModalCommission, isSaving, onClose, onSave, clientFacture, libelleFournisseur,
+}: ModalEditionProps) {
+  const [impact, setImpact] = useState<{ data: ImpactCommission | null; loading: boolean; error: string | null }>({
+    data: null, loading: true, error: null,
+  });
+  const [motif, setMotif] = useState('');
+  const [voirHistorique, setVoirHistorique] = useState(false);
+  useEscapeKey(!isSaving && !voirHistorique, onClose);
+
+  useEffect(() => {
+    let annule = false;
+    chargerImpactCommission(entete.id).then(
+      (data) => { if (!annule) setImpact({ data, loading: false, error: null }); },
+      (err) => { if (!annule) setImpact({ data: null, loading: false, error: messageErreurApi(err, "L'impact n'a pas pu être vérifié") }); },
+    );
+    return () => { annule = true; };
+  }, [entete.id]);
+
+  const modifiee = Number(modalCommission) !== Number(entete.commissionAppliquer);
+  // Si l'impact n'a pas pu être chargé, on demande le motif par prudence
+  const motifObligatoire = modifiee && (impact.data ? impact.data.motifObligatoire : !impact.loading);
+  const motifValide = motif.trim().length >= MOTIF_MIN;
+  const peutEnregistrer = !isSaving && !(modifiee && impact.loading) && (!motifObligatoire || motifValide);
+  const d = impact.data;
+
+  const inputCls = "w-full px-4 py-2.5 text-sm bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+  const labelCls = "block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2";
+
+  return (
+    <Backdrop>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <ModalHeader
+          icon={<FiEdit3 size={18} />}
+          title="Modifier l'en-tête"
+          subtitle={`N° ${entete.numeroEntete}`}
+          onClose={onClose}
+          disabled={isSaving}
+          accentColor="blue"
+        />
+
+        <div className="p-6 space-y-6">
+          <ClientHighlight clientFacture={clientFacture} />
+
+          <div>
+            <h4 className="text-sm font-semibold text-gray-900 mb-4">Détails de l'en-tête</h4>
+            <div className="grid grid-cols-2 gap-4">
+              <ReadField label="N° En-tête" value={entete.numeroEntete} />
+              <ReadField label="Type de vol" value={entete.typeVol} />
+              <ReadField label={libelleFournisseur} value={entete.fournisseur?.libelle} />
+              <ReadField label="Crédit" value={formatCredit(entete.credit)} />
+            </div>
+          </div>
+
+          {/* Commission */}
+          <div className="bg-gray-50 rounded-lg p-5 border border-gray-200">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h4 className="text-sm font-semibold text-gray-900">Commission</h4>
+              <button type="button" onClick={() => setVoirHistorique(true)}
+                className="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline">
+                Voir l'historique
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <ReadField label="Commission proposée" value={`${entete.commissionPropose}%`} />
+              <div>
+                <label className={labelCls}>
+                  Commission appliquée <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number" step="0.01" min="0"
+                    value={modalCommission}
+                    onChange={(e) => setModalCommission(Number(e.target.value) || 0)}
+                    className={`${inputCls} pr-10 font-semibold text-blue-600`}
+                    disabled={isSaving}
+                  />
+                  <FiPercent size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                </div>
+              </div>
+            </div>
+
+            {/* Utilisation actuelle de la commission */}
+            {impact.loading && <p className="mt-4 text-xs text-gray-400">Vérification des devis et billets liés…</p>}
+            {!impact.loading && d && (d.devis.length > 0 || d.billets.length > 0) && !modifiee && (
+              <p className="mt-4 text-xs text-gray-500">
+                Utilisée par {[
+                  d.billets.length ? `${d.billets.length} billet${d.billets.length > 1 ? 's' : ''}` : '',
+                  d.devis.length ? `${d.devis.length} devis` : '',
+                ].filter(Boolean).join(' et ')}. Une modification demandera un motif.
+              </p>
+            )}
+          </div>
+
+          {/* Alerte d'impact + motif */}
+          {modifiee && !impact.loading && (
+            motifObligatoire ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+                <div className="flex gap-3">
+                  <FiAlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />
+                  <div className="min-w-0 flex-1 text-sm text-amber-900">
+                    {d ? (
+                      <>
+                        <p className="font-semibold">Cette commission est déjà utilisée.</p>
+                        <ul className="mt-2 space-y-1 text-tableau">
+                          {d.billets.map((b) => (
+                            <li key={b.id}>Billet <span className="font-mono font-semibold">{b.numeroBillet}</span> : garde {pctTxt(b.commissionAppliquer)}</li>
+                          ))}
+                          {d.devis.map((x) => (
+                            <li key={x.id}>Devis <span className="font-mono font-semibold">{x.reference}</span> : garde {pctTxt(x.commissionAppliquer)}</li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 text-tableau">
+                          {d.lignesLibres.length > 0
+                            ? <>Seules les lignes libres prendront {pctTxt(modalCommission)} : <span className="font-mono">{d.lignesLibres.map((l) => l.numeroDosRef).join(', ')}</span>, ainsi que les nouvelles lignes.</>
+                            : <>Aucune ligne existante n'est recalculée : seules les nouvelles lignes prendront {pctTxt(modalCommission)}.</>}
+                        </p>
+                        <p className="mt-1 text-xs text-amber-700">Les administrateurs seront avertis de ce changement.</p>
+                      </>
+                    ) : (
+                      <p>{impact.error} — un motif est demandé par précaution.</p>
+                    )}
+
+                    <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-amber-900">
+                      Motif de la modification <span className="text-red-600">*</span>
+                    </label>
+                    <textarea
+                      value={motif} onChange={(e) => setMotif(e.target.value)} disabled={isSaving} rows={2}
+                      placeholder="Ex. : nouvelle négociation avec la compagnie"
+                      className="mt-1 w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-amber-200"
+                    />
+                    <p className={`mt-1 text-2xs ${motifValide ? 'text-amber-700' : 'text-amber-800'}`}>
+                      {motifValide ? 'Motif enregistré dans l\'historique.' : `${MOTIF_MIN} caractères minimum (${motif.trim().length}/${MOTIF_MIN}).`}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className={labelCls}>Motif (facultatif)</label>
+                <input type="text" value={motif} onChange={(e) => setMotif(e.target.value)} disabled={isSaving}
+                  placeholder="Ex. : erreur de saisie" className={inputCls} />
+                <p className="mt-1 text-2xs text-gray-500">Aucun devis ni billet n'utilise cette commission : toutes les lignes seront recalculées.</p>
+              </div>
+            )
+          )}
+        </div>
+
+        <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-3 rounded-b-xl">
+          <Button variant="secondary" onClick={onClose} disabled={isSaving}>Annuler</Button>
+          <Button
+            variant="primary"
+            onClick={() => onSave(motif.trim() || undefined)}
+            disabled={!peutEnregistrer}
+            icon={isSaving
+              ? <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+              : <FiSave size={16} />}
+          >
+            {isSaving ? 'Sauvegarde...' : 'Enregistrer'}
+          </Button>
+        </div>
+      </div>
+
+      {voirHistorique && (
+        <HistoriqueCommissionModal enteteId={entete.id} numeroEntete={entete.numeroEntete} onClose={() => setVoirHistorique(false)} />
+      )}
+    </Backdrop>
+  );
+}
+
 // ── Composant principal ───────────────────────────────────────────────────────
 export default function ProspectionModals({
   selectedEntete,
@@ -152,7 +342,6 @@ export default function ProspectionModals({
 }: ProspectionModalsProps) {
   const T = TERMES_FOURNISSEUR[terme];
   const dispatch = useDispatch<AppDispatch>();
-  useEscapeKey(!!selectedEntete && !isSaving, onCloseEdit);
 
   const { lastComment, confirmed } = useSelector(
     (state: RootState) => state.fournisseurCommentaire
@@ -163,7 +352,7 @@ export default function ProspectionModals({
 
   // Classes communes
   const inputCls = "w-full px-4 py-2.5 text-sm bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed";
-  const labelCls = "block text-xs font-semibold text-gray-700 uppercase tracking-widest mb-2";
+  const labelCls = "block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2";
 
   return (
     <>
@@ -171,80 +360,17 @@ export default function ProspectionModals({
           MODAL ÉDITION
       ════════════════════════════════════════ */}
       {selectedEntete && (
-        <Backdrop>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <ModalHeader
-              icon={<FiEdit3 size={18} />}
-              title="Modifier l'en-tête"
-              subtitle={`N° ${selectedEntete.numeroEntete}`}
-              onClose={onCloseEdit}
-              disabled={isSaving}
-              accentColor="blue"
-            />
-
-            <div className="p-6 space-y-6">
-              {/* Section Client facturé - mise en évidence */}
-              <ClientHighlight clientFacture={clientFacture} />
-
-              {/* Informations de l'en-tête */}
-              <div>
-                <h4 className="text-sm font-semibold text-gray-900 mb-4">Détails de l'en-tête</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <ReadField label="N° En-tête" value={selectedEntete.numeroEntete} />
-                  <ReadField label="Type de vol" value={selectedEntete.typeVol} />
-                  <ReadField label={T.label} value={selectedEntete.fournisseur?.libelle} />
-                  <ReadField label="Crédit" value={formatCredit(selectedEntete.credit)} />
-                </div>
-              </div>
-
-              {/* Commission */}
-              <div className="bg-gray-50 rounded-lg p-5 border border-gray-200">
-                <h4 className="text-sm font-semibold text-gray-900 mb-4">Commission</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <ReadField label="Commission proposée" value={`${selectedEntete.commissionPropose}%`} />
-                  
-                  <div>
-                    <label className={labelCls}>
-                      Commission appliquée <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={modalCommission}
-                        onChange={(e) => setModalCommission(Number(e.target.value) || 0)}
-                        className={`${inputCls} pr-10 font-semibold text-blue-600`}
-                        disabled={isSaving}
-                      />
-                      <FiPercent
-                        size={16}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-3 rounded-b-xl">
-              <Button variant="secondary" onClick={onCloseEdit} disabled={isSaving}>
-                Annuler
-              </Button>
-              <Button
-                variant="primary"
-                onClick={onSaveEdit}
-                disabled={isSaving}
-                icon={isSaving
-                  ? <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  : <FiSave size={16} />}
-              >
-                {isSaving ? 'Sauvegarde...' : 'Enregistrer'}
-              </Button>
-            </div>
-          </div>
-        </Backdrop>
+        <ModalEditionEntete
+          key={selectedEntete.id}
+          entete={selectedEntete}
+          modalCommission={modalCommission}
+          setModalCommission={setModalCommission}
+          isSaving={isSaving}
+          onClose={onCloseEdit}
+          onSave={onSaveEdit}
+          clientFacture={clientFacture}
+          libelleFournisseur={T.label}
+        />
       )}
 
       {/* ════════════════════════════════════════

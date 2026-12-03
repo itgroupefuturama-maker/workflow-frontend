@@ -5,7 +5,7 @@ import axiosInstance from '../../../service/Axios';
 export interface MilesCompagnie {
   id: string;
   miles: number;
-  dateExpiration: string;
+  dateExpiration: string | null;   // null = sans expiration
   compagnieClientId: string;
   createdAt: string;
   updatedAt: string;
@@ -14,7 +14,8 @@ export interface MilesCompagnie {
 export interface CompagnieClient {
   id: string;
   identifiant: string;
-  motDePasse: string;
+  /** Plus jamais renvoyé par le backend (profil client lot 4) : lecture via GET /compagnie-clients/:id/mot-de-passe (ADMIN) */
+  motDePasse?: string;
   numeroCarte: string;
   clientBeneficiaireId: string;
   fournisseurId: string;
@@ -33,7 +34,18 @@ export interface CompagnieClient {
     code: string;
     libelle: string;
     status: string;
+    /** Nom du programme de fidélité de la compagnie (ex. « Skywards ») */
+    programmeFidelite?: string | null;
   };
+  /** Somme des miles sans date d'expiration ou pas encore expirés (renvoyé par /compagnie-clients/search/:id) */
+  totalMilesValides?: number;
+}
+
+/** Mot de passe d'un compte fidélité — profil ADMIN uniquement (403 ADMIN_REQUIS sinon). */
+export async function lireMotDePasseCompagnieClient(id: string): Promise<string> {
+  const res = await axiosInstance.get(`/compagnie-clients/${id}/mot-de-passe`);
+  if (!res.data?.success) throw new Error(res.data?.message || 'Mot de passe indisponible');
+  return res.data.data.motDePasse ?? '';
 }
 
 export interface PaginationMeta {

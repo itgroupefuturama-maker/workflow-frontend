@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 import axios from '../../service/Axios'; // ton instance axios configurée
+import type { ChampsPackageEntete } from './packageTypes';
 
 // ────────────────────────────────────────────────
 // Types
@@ -19,7 +20,7 @@ interface Prestation {
   // ...
 }
 
-export interface ProspectionEntete {
+export interface ProspectionEntete extends ChampsPackageEntete {
   id: string;
   prestationId: string;
   numeroEntete: string;
@@ -28,6 +29,8 @@ export interface ProspectionEntete {
   typeVol: string;          // ex: "LONG_COURRIER"
   commissionPropose: number;
   commissionAppliquer: number;
+  /** true si la commission a changé après la création de l'en-tête (badge + historique) */
+  commissionModifiee?: boolean;
   createdAt: string;
   updatedAt: string;
   prestation: Prestation;
@@ -49,6 +52,8 @@ export interface UpdateEntetePayload {
   typeVol: string;
   commissionPropose: number;
   commissionAppliquer: number;
+  /** Obligatoire (≥ 10 caractères) si un devis ou un billet utilise déjà la commission */
+  motifModificationCommission?: string;
 }
 
 export interface CreateEntetePayload {

@@ -17,46 +17,48 @@ import {
 import type { RootState, AppDispatch } from '../../app/store';
 import type { Categorie } from '../../app/back_office/categoriesSlice';
 import type { SousCategorie } from '../../app/back_office/sousCategoriesSlice';
-import { FiPlus, FiX, FiLoader, FiTag, FiPackage, FiArrowLeft, FiCheck } from 'react-icons/fi';
+import { FiPlus, FiTag, FiLayers, FiCheck, FiEdit2, FiPower, FiActivity, FiTrash2 } from 'react-icons/fi';
 import AuditModal from '../../components/AuditModal';
-import { useNavigate } from 'react-router-dom';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import { ActionsLigne, BadgeStatut, BoutonAdmin, ChampAdmin, MessageAdmin, ModalAdmin, PageAdmin, TableauAdmin, inputAdmin, type ColonneAdmin } from '../../components/admin';
 
-// --- Composant Oui/Non Amélioré ---
+// --- Choix Oui/Non (contrôle segmenté) ---
 type OuiNonButtonProps = {
   value: 'OUI' | 'NON';
   setValue: (v: 'OUI' | 'NON') => void;
   label: string;
 };
 
+// Pas de <ChampAdmin> ici : c'est un <label>, et un clic sur son texte déclencherait le premier bouton.
 const OuiNonButton: React.FC<OuiNonButtonProps> = ({ value, setValue, label }) => (
-  <div className="flex flex-col gap-3">
-    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">{label}</span>
-    <div className="flex gap-2 p-1.5 bg-gray-100 rounded-2xl w-fit">
-      <button 
-        type="button" 
-        onClick={() => setValue('OUI')} 
-        className={`px-8 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-tighter transition-all flex items-center gap-2 ${value === 'OUI' ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-      >
-        {value === 'OUI' && <FiCheck />} OUI
-      </button>
-      <button 
-        type="button" 
-        onClick={() => setValue('NON')} 
-        className={`px-8 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-tighter transition-all flex items-center gap-2 ${value === 'NON' ? 'bg-white text-rose-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-      >
-        {value === 'NON' && <FiCheck />} NON
-      </button>
+  <div className="flex flex-col gap-1">
+    <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
+    <div role="radiogroup" aria-label={label} className="inline-flex w-fit rounded-lg bg-slate-100 p-0.5">
+      {(['OUI', 'NON'] as const).map((v) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => setValue(v)}
+          className={`flex h-8 items-center gap-1.5 rounded-md px-4 text-xs font-medium transition-colors ${
+            value === v ? `bg-white shadow-sm ${v === 'OUI' ? 'text-emerald-700' : 'text-red-600'}` : 'text-slate-500 hover:text-slate-800'
+          }`}>
+          {value === v && <FiCheck size={13} />} {v === 'OUI' ? 'Oui' : 'Non'}
+        </button>
+      ))}
     </div>
   </div>
 );
+
+const PastilleOuiNon = ({ v }: { v: 'OUI' | 'NON' }) => (
+  <span className={`inline-flex rounded-full px-2 py-0.5 text-2xs font-semibold ring-1 ${v === 'OUI' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200'}`}>
+    {v === 'OUI' ? 'Oui' : 'Non'}
+  </span>
+);
+
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
 const CategoriePage = () => {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const { data: categories, loading: catLoading } = useSelector((state: RootState) => state.categories);
-  const { data: sousCategories } = useSelector((state: RootState) => state.sousCategories);
+  const { data: categories, loading: catLoading, error: catError } = useSelector((state: RootState) => state.categories);
+  const { data: sousCategories, loading: sousLoading, error: sousError } = useSelector((state: RootState) => state.sousCategories);
   const { data: modules } = useSelector((state: RootState) => state.modules);
 
   useEffect(() => {
@@ -78,6 +80,8 @@ const CategoriePage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [auditEntityId, setAuditEntityId] = useState<string | null>(null);
   const [auditEntityName, setAuditEntityName] = useState('');
+  const [catASupprimer, setCatASupprimer] = useState<Categorie | null>(null);
+  const [sousASupprimer, setSousASupprimer] = useState<SousCategorie | null>(null);
 
   // --- Gestion des Actions de ligne (Loading inclus) ---
   const handleAsyncAction = async (actionFn: any, id: string) => {
@@ -142,252 +146,186 @@ const CategoriePage = () => {
     setSousCategorieId('');
   };
 
+  const colonnesCat: ColonneAdmin<Categorie>[] = [
+    {
+      cle: 'categorie', titre: 'Catégorie',
+      rendu: (cat) => (
+        <div className="leading-tight">
+          <p className="font-medium uppercase text-slate-900">{cat.module.nom}</p>
+          <p className="font-mono text-2xs text-slate-400">{cat.module.code}</p>
+        </div>
+      ),
+    },
+    { cle: 'achat', titre: 'Achat', align: 'centre', className: 'w-28', rendu: (cat) => <PastilleOuiNon v={cat.achat} /> },
+    { cle: 'vente', titre: 'Vente', align: 'centre', className: 'w-28', rendu: (cat) => <PastilleOuiNon v={cat.vente} /> },
+    {
+      cle: 'actions', titre: <span className="sr-only">Actions</span>, align: 'droite', className: 'w-32',
+      rendu: (cat) => (
+        <ActionsLigne actions={[
+          { libelle: 'Modifier', icone: <FiEdit2 size={14} />, onClick: () => openCatEdit(cat) },
+          { libelle: 'Historique des modifications', icone: <FiActivity size={14} />, onClick: () => { setAuditEntityId(cat.id); setAuditEntityName(cat.module.nom); } },
+          { libelle: 'Supprimer', icone: <FiTrash2 size={14} />, ton: 'danger', onClick: () => setCatASupprimer(cat) },
+        ]} />
+      ),
+    },
+  ];
+
+  const colonnesSous: ColonneAdmin<SousCategorie>[] = [
+    {
+      cle: 'code', titre: 'Code famille article', className: 'w-44',
+      rendu: (sous) => (
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+          <FiTag size={11} className="text-slate-400" /> {sous.codeSousCategorie}
+        </span>
+      ),
+    },
+    { cle: 'libelle', titre: 'Libellé famille article', rendu: (sous) => <span className="font-medium uppercase text-slate-900">{sous.libelleSousCategorie}</span> },
+    { cle: 'categorie', titre: 'Catégorie', rendu: (sous) => <span className="text-slate-500">{sous.categorie.module.nom}</span> },
+    { cle: 'statut', titre: 'Statut', className: 'w-28', rendu: (sous) => <BadgeStatut statut={sous.status} /> },
+    {
+      cle: 'date', titre: "Date d'application", align: 'centre', className: 'w-36',
+      rendu: (sous) => <span className="text-xs tabular-nums text-slate-500">{sous.createdAt ? new Date(sous.createdAt).toLocaleDateString('fr-FR') : '—'}</span>,
+    },
+    {
+      cle: 'actions', titre: <span className="sr-only">Actions</span>, align: 'droite', className: 'w-32',
+      rendu: (sous) => (
+        <ActionsLigne actions={[
+          { libelle: 'Modifier', icone: <FiEdit2 size={14} />, onClick: () => openSousEdit(sous) },
+          {
+            libelle: sous.status === 'ACTIF' ? 'Désactiver' : 'Activer', icone: <FiPower size={14} />,
+            ton: sous.status === 'ACTIF' ? 'alerte' : 'succes', desactive: isSubmitting,
+            onClick: () => handleAsyncAction(sous.status === 'ACTIF' ? deactivateSousCategorie : activateSousCategorie, sous.id),
+          },
+          { libelle: 'Supprimer', icone: <FiTrash2 size={14} />, ton: 'danger', onClick: () => setSousASupprimer(sous) },
+        ]} />
+      ),
+    },
+  ];
+
+  const titreSection = (titre: string, sousTitre: string) => (
+    <div className="flex items-baseline gap-2">
+      <h2 className="text-sm font-semibold text-slate-900">{titre}</h2>
+      <p className="text-xs text-slate-400">{sousTitre}</p>
+    </div>
+  );
+
   return (
-    <div className="p-4 md:p-8 max-w-[1600px] mx-auto animate-in fade-in duration-500 pb-20">
-      
-      {/* Overlay global de traitement */}
-      {isSubmitting && (
-        <div className="fixed inset-0 z-[100] bg-gray-900/40 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-white p-8 rounded-[2.5rem] shadow-2xl flex flex-col items-center gap-4">
-            <FiLoader className="text-indigo-600 animate-spin" size={40} />
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500">Mise à jour...</p>
-          </div>
-        </div>
-      )}
+    <PageAdmin
+      surtitre="Commercial & Facturation"
+      titre="Famille article"
+      description="Catégories (module, flux d'achat et de vente) et familles d'articles rattachées."
+      icone={<FiLayers size={16} />}
+      accent="emeraude"
+      actions={<>
+        <BoutonAdmin variante="secondaire" icone={<FiPlus size={15} />} onClick={() => setCatModal('form')}>
+          Nouvelle catégorie
+        </BoutonAdmin>
+        <BoutonAdmin icone={<FiPlus size={15} />} onClick={() => setSousModal('form')}>
+          Nouvelle famille article
+        </BoutonAdmin>
+      </>}
+    >
+      <MessageAdmin texte={catError || sousError} erreur />
 
-      {/* SECTION CATÉGORIES */}
-      <div className="mb-20">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8">
-          <div className="flex items-center gap-4">
-            <button onClick={() => navigate(-1)} className="p-3 bg-white shadow-sm border border-gray-100 rounded-2xl hover:bg-gray-50 transition-all">
-              <FiArrowLeft size={20} />
-            </button>
-            <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-              Catégorie
-            </h2>
-          </div>
-          <button onClick={() => setCatModal('form')} className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-2xl font-black transition-all shadow-xl shadow-indigo-100 flex items-center gap-3 text-sm">
-            <FiPlus size={20} /> Nouvelle Catégorie
-          </button>
-        </div>
+      <section className="flex flex-col gap-2">
+        {titreSection('Catégories', 'Module et flux autorisés')}
+        <TableauAdmin
+          colonnes={colonnesCat}
+          lignes={categories}
+          cleLigne={(c) => c.id}
+          chargement={catLoading}
+          texteRecherche={(c) => `${c.module.nom} ${c.module.code}`}
+          placeholderRecherche="Rechercher une catégorie…"
+          libelleCompte="catégorie"
+          vide="Aucune catégorie. Créez la première avec « Nouvelle catégorie »."
+        />
+      </section>
 
-        <div className="bg-white border border-gray-100  overflow-hidden">
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="min-w-full divide-y divide-gray-50">
-              <thead className="bg-gray-50/50 uppercase text-[10px] font-black text-gray-400 tracking-widest">
-                <tr>
-                  <th className="px-6 py-6 text-left">Catégorie</th>
-                  <th className="px-6 py-6 text-center">Achat</th>
-                  <th className="px-6 py-6 text-center">Vente</th>
-                  <th className="px-6 py-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50 bg-white">
-                {categories.map((cat) => (
-                  <tr key={cat.id} className="hover:bg-indigo-50/20 transition-colors group">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
-                          <FiPackage size={18} />
-                        </div>
-                        <div>
-                          <span className="text-gray-900 font-black text-sm uppercase">{cat.module.nom}</span>
-                          <p className="text-[10px] font-mono font-bold text-gray-400">{cat.module.code}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className={`px-4 py-1.5 rounded-lg text-[10px] font-black border ${cat.achat === 'OUI' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
-                        {cat.achat }
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className={`px-4 py-1.5 rounded-lg text-[10px] font-black border ${cat.vente === 'OUI' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-rose-50 text-rose-600 border-rose-100'}`}>
-                        {cat.vente}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
-                      <div className="flex justify-end gap-4 text-[11px] font-black uppercase tracking-tighter">
-                        <button onClick={() => openCatEdit(cat)} className="text-blue-600 hover:underline">Modifier</button>
-                        <button onClick={() => { setAuditEntityId(cat.id); setAuditEntityName(cat.module.nom); }} className="text-purple-600 hover:underline">Tracer</button>
-                        <button onClick={() => window.confirm('Supprimer ?') && dispatch(deleteCategorie(cat.id))} className="text-red-500 hover:underline">Supprimer</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {catLoading && categories.length === 0 && (
-            <div className="p-20 flex flex-col items-center gap-3 text-gray-400">
-              <FiLoader className="animate-spin text-indigo-600" size={30} />
-              <p className="text-[10px] font-black uppercase tracking-widest">Récupération des catégories...</p>
-            </div>
-          )}
-        </div>
-      </div>
+      <section className="flex flex-col gap-2">
+        {titreSection('Familles article', 'Rattachées à une catégorie')}
+        <TableauAdmin
+          colonnes={colonnesSous}
+          lignes={sousCategories}
+          cleLigne={(s) => s.id}
+          chargement={sousLoading}
+          texteRecherche={(s) => `${s.codeSousCategorie} ${s.libelleSousCategorie} ${s.categorie?.module?.nom ?? ''}`}
+          placeholderRecherche="Rechercher une famille article…"
+          libelleCompte="famille article"
+          vide="Aucune famille article. Créez la première avec « Nouvelle famille article »."
+        />
+      </section>
 
-      {/* SECTION SOUS-CATÉGORIES */}
-      <div className="mb-10">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8">
-          <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-            Famille Article
-          </h2>
-          <button onClick={() => setSousModal('form')} className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-2xl font-black transition-all shadow-xl shadow-indigo-100 flex items-center gap-3 text-sm">
-            <FiPlus size={20} /> Nouvelle Sous-Catégorie
-          </button>
-        </div>
+      <ModalAdmin
+        ouvert={catModal === 'form'}
+        titre={editingCat ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
+        sousTitre={editingCat ? `${editingCat.module.nom} · ${editingCat.module.code}` : 'Paramètres › Commercial & Facturation'}
+        icone={<FiLayers size={15} />}
+        onFermer={closeCatModal}
+        onSubmit={handleCatSubmit}
+        enCours={isSubmitting}
+      >
+        <ChampAdmin libelle="Module associé" requis>
+          <select value={catModuleId} onChange={(e) => setCatModuleId(e.target.value)} required className={inputAdmin}>
+            <option value="">Sélectionner un module</option>
+            {modules.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
+          </select>
+        </ChampAdmin>
+        <OuiNonButton value={catAchat} setValue={setCatAchat} label="Autoriser les flux d'achat" />
+        <OuiNonButton value={catVente} setValue={setCatVente} label="Autoriser les flux de vente" />
+      </ModalAdmin>
 
-        <div className="bg-white border border-gray-100 shadow-gray-100/40 overflow-hidden">
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="min-w-full divide-y divide-gray-50">
-              <thead className="bg-gray-50/50 uppercase text-[10px] font-black text-gray-400 tracking-widest">
-                <tr>
-                  <th className="px-6 py-6 text-left">Code famille article</th>
-                  <th className="px-6 py-6 text-left">Libellé famille article</th>
-                  <th className="px-6 py-6 text-left">Catégorie</th>
-                  <th className="px-6 py-6 text-center">Statut</th>
-                  <th className="px-6 py-6 text-center">Date d'Application</th>
-                  <th className="px-6 py-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50 bg-white">
-                {sousCategories.map((sous) => (
-                  <tr key={sous.id} className="hover:bg-indigo-50/20 transition-colors group">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-2 text-[10px] font-mono font-black bg-gray-50 text-indigo-500 px-3 py-1.5 rounded-lg border border-gray-100">
-                        <FiTag size={12} /> {sous.codeSousCategorie}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap font-black text-sm text-gray-800 uppercase tracking-tight">
-                      {sous.libelleSousCategorie}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-xs font-bold text-gray-500">
-                        {sous.categorie.module.nom}
-                        {/* <span className="ml-2 text-[9px] bg-gray-100 px-2 py-0.5 rounded uppercase font-black">
-                          {sous.categorie.achat}/{sous.categorie.vente}
-                        </span> */}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                        sous.status === 'ACTIF' ? 'bg-green-100 text-green-700' : 
-                        sous.status === 'CREER' ? 'bg-blue-100 text-blue-700' : 
-                        'bg-red-100 text-red-700'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${
-                          sous.status === 'ACTIF' ? 'bg-green-500' : 
-                          sous.status === 'CREER' ? 'bg-blue-500' : 
-                          'bg-red-500'
-                        }`} />
-                        {/* Affichage du texte : 'Créé' si le statut est 'CREER' */}
-                        {sous.status === 'CREER' ? 'Créé' : sous.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-[10px] font-mono text-gray-500">
-                      {sous.createdAt ? new Date(sous.createdAt).toLocaleDateString('fr-FR') : '-'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
-                      <div className="flex justify-end gap-4 text-[11px] font-black uppercase tracking-tighter">
-                        <button onClick={() => openSousEdit(sous)} className="p-2.5 text-blue-500 hover:bg-blue-50 rounded-xl transition-all" title="Modifier">
-                          Modifier
-                        </button>
-                        <button
-                          onClick={() => handleAsyncAction(sous.status === 'ACTIF' ? deactivateSousCategorie : activateSousCategorie, sous.id)}
-                          className={`p-2.5 rounded-xl transition-all ${sous.status === 'ACTIF' ? 'text-amber-500 hover:bg-amber-50' : 'text-emerald-500 hover:bg-emerald-50'}`}
-                          title={sous.status === 'ACTIF' ? 'Désactiver' : 'Activer'}
-                        >
-                          {sous.status === 'ACTIF' ? 'Désactiver' : 'Activer'}
-                        </button>
-                        <button onClick={() => window.confirm('Supprimer ?') && handleAsyncAction(deleteSousCategorie, sous.id)} className="p-2.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600 rounded-xl transition-all" title="Supprimer">
-                          Supprimer
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <ModalAdmin
+        ouvert={sousModal === 'form'}
+        titre={editingSous ? 'Modifier la famille article' : 'Nouvelle famille article'}
+        sousTitre={editingSous ? `${editingSous.codeSousCategorie} · ${editingSous.libelleSousCategorie}` : 'Paramètres › Commercial & Facturation'}
+        icone={<FiTag size={15} />}
+        onFermer={closeSousModal}
+        onSubmit={handleSousSubmit}
+        enCours={isSubmitting}
+      >
+        <ChampAdmin libelle="Libellé" requis>
+          <input
+            type="text"
+            placeholder="NOM DE LA FAMILLE ARTICLE"
+            value={sousLibelle}
+            onChange={(e) => setSousLibelle(e.target.value.toUpperCase())}
+            required
+            className={`${inputAdmin} uppercase`}
+          />
+        </ChampAdmin>
+        <ChampAdmin libelle="Catégorie parente" requis>
+          <select value={sousCategorieId} onChange={(e) => setSousCategorieId(e.target.value)} required className={inputAdmin}>
+            <option value="">Lier à une catégorie</option>
+            {categories.map(c => (
+              <option key={c.id} value={c.id}>
+                {c.module.nom} (Flux: {c.achat}/{c.vente})
+              </option>
+            ))}
+          </select>
+        </ChampAdmin>
+      </ModalAdmin>
 
-      {/* --- MODALES --- */}
+      <ConfirmDialog
+        isOpen={!!catASupprimer}
+        title="Supprimer la catégorie"
+        message={catASupprimer ? `Supprimer la catégorie « ${catASupprimer.module.nom} » ?` : ''}
+        confirmLabel="Supprimer"
+        onClose={() => setCatASupprimer(null)}
+        onConfirm={() => { if (catASupprimer) dispatch(deleteCategorie(catASupprimer.id)); setCatASupprimer(null); }}
+      />
 
-      {catModal === 'form' && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 className="text-xl font-black text-gray-800">Paramétrage Catégorie</h3>
-              <button onClick={closeCatModal} className="p-3 hover:bg-white hover:shadow-md rounded-2xl text-gray-400 transition-all">
-                <FiX size={20} />
-              </button>
-            </div>
-            <form onSubmit={handleCatSubmit} className="p-8 space-y-8">
-              <div>
-                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">Module Associé</label>
-                <select value={catModuleId} onChange={(e) => setCatModuleId(e.target.value)} required className="w-full p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white rounded-2xl font-bold text-gray-700 outline-none transition-all">
-                  <option value="">Sélectionner un module</option>
-                  {modules.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-1 gap-6">
-                <OuiNonButton value={catAchat} setValue={setCatAchat} label="Autoriser les flux d'Achat" />
-                <OuiNonButton value={catVente} setValue={setCatVente} label="Autoriser les flux de Vente" />
-              </div>
-              <div className="flex gap-4 pt-4">
-                <button type="button" onClick={closeCatModal} className="flex-1 py-4 border-2 border-gray-100 rounded-2xl font-black text-gray-400 uppercase text-[10px] tracking-widest hover:bg-gray-50 transition-all">Annuler</button>
-                <button type="submit" className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all uppercase text-[10px] tracking-widest">Enregistrer</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {sousModal === 'form' && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 className="text-xl font-black text-gray-800">Sous-Catégorie</h3>
-              <button onClick={closeSousModal} className="p-3 hover:bg-white hover:shadow-md rounded-2xl text-gray-400 transition-all">
-                <FiX size={20} />
-              </button>
-            </div>
-            <form onSubmit={handleSousSubmit} className="p-8 space-y-8">
-              <div>
-                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">Libellé</label>
-                <input
-                  type="text"
-                  placeholder="NOM DE LA SOUS-CATÉGORIE"
-                  value={sousLibelle}
-                  onChange={(e) => setSousLibelle(e.target.value.toUpperCase())}
-                  required
-                  className="w-full p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white rounded-2xl font-bold text-gray-700 outline-none transition-all uppercase"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">Catégorie Parente</label>
-                <select value={sousCategorieId} onChange={(e) => setSousCategorieId(e.target.value)} required className="w-full p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white rounded-2xl font-bold text-gray-700 outline-none transition-all">
-                  <option value="">Lier à une catégorie</option>
-                  {categories.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.module.nom} (Flux: {c.achat}/{c.vente})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex gap-4 pt-4">
-                <button type="button" onClick={closeSousModal} className="flex-1 py-4 border-2 border-gray-100 rounded-2xl font-black text-gray-400 uppercase text-[10px] tracking-widest hover:bg-gray-50 transition-all">Annuler</button>
-                <button type="submit" className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all uppercase text-[10px] tracking-widest">Enregistrer</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={!!sousASupprimer}
+        title="Supprimer la famille article"
+        message={sousASupprimer ? `Supprimer la famille article « ${sousASupprimer.libelleSousCategorie} » (${sousASupprimer.codeSousCategorie}) ?` : ''}
+        confirmLabel="Supprimer"
+        isLoading={isSubmitting}
+        onClose={() => setSousASupprimer(null)}
+        onConfirm={async () => { if (sousASupprimer) await handleAsyncAction(deleteSousCategorie, sousASupprimer.id); setSousASupprimer(null); }}
+      />
 
       <AuditModal entity="CATEGORIE" entityId={auditEntityId} entityName={auditEntityName} isOpen={!!auditEntityId} onClose={() => setAuditEntityId(null)} />
-    </div>
+    </PageAdmin>
   );
 };
 

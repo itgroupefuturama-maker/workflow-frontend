@@ -1,10 +1,13 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  commissionCompagnie, estAnnule, nomsPassagers, prixAchatHT, taxeAchat, telechargerClasseur, trierParDate, type LigneAchat, statutBillet,
+} from './etatVenteCompagnie';
+
+// Modèle Ethiopian « ETAT DE VENTE ». Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface EthiopianExportOptions {
-  lignes: EtatVenteLigne[];
-  fournisseurNom: string;   // filtre exact sur fournisseur.libelle, ex: "Ethiopian"
+  lignes: LigneAchat[];
+  fournisseurNom: string;   // nom de fichier, ex: "Ethiopian"
   periodeLabel: string;     // ex: "DU 08 AU 14 JANVIER 2025"
   agencyName?: string;      // défaut "AL BOURAQ"
   currency?: string;        // défaut "MGA"
@@ -23,7 +26,7 @@ const setCell = (
   sheet: ExcelJS.Worksheet,
   row: number,
   col: number,
-  value: any,
+  value: ExcelJS.CellValue,
   opts?: { bold?: boolean; align?: Partial<ExcelJS.Alignment>; numFmt?: string; border?: Partial<ExcelJS.Borders> }
 ) => {
   const cell = sheet.getCell(row, col);
@@ -35,14 +38,6 @@ const setCell = (
   return cell;
 };
 
-function getPassengerName(l: EtatVenteLigne): string {
-  return (
-    l.clientBeneficiaire
-      ?.flatMap((cb) => cb.clientbeneficiaireInfo?.map((info) => `${info.prenom} ${info.nom}`.trim().toUpperCase()) ?? [])
-      .filter(Boolean)
-      .join(', ') || ''
-  );
-}
 
 export async function exportEthiopianExcel(opts: EthiopianExportOptions) {
   const {
@@ -53,9 +48,8 @@ export async function exportEthiopianExcel(opts: EthiopianExportOptions) {
     currency = 'MGA',
   } = opts;
 
-  const data = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-  );
+  // Billets annulés : gardés avec leur statut (colonne Ticket Status) et des montants négatifs.
+  const data = trierParDate(lignes);
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Etat de vente');
@@ -91,20 +85,19 @@ export async function exportEthiopianExcel(opts: EthiopianExportOptions) {
   const commCells: string[] = [];
 
   data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime())
     .forEach((l) => {
-      setCell(sheet, row, 1, l.numDosCommun);
-      setCell(sheet, row, 2, l.numDosPrestation);
+      const signe = estAnnule(l) ? -1 : 1;
+      setCell(sheet, row, 1, l.numeroDos);
+      setCell(sheet, row, 2, l.referenceLigne);
       setCell(sheet, row, 3, agencyName);
-      setCell(sheet, row, 4, l.statutTransaction || '');
+      setCell(sheet, row, 4, statutBillet(l));
       setCell(sheet, row, 5, currency);
       setCell(sheet, row, 6, { formula: `G${row}+H${row}` }, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 7, l.fcCAriary - l.montantTaxeAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 8, l.montantTaxeAriary, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
-      setCell(sheet, row, 9, -l.commission, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 7, signe * prixAchatHT(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } }); // BaseFare = achat HT
+      setCell(sheet, row, 8, signe * taxeAchat(l), { numFmt: '#,##0.00', align: { horizontal: 'right' } });
+      setCell(sheet, row, 9, -signe * commissionCompagnie(l).montant, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
       setCell(sheet, row, 10, '');
-      setCell(sheet, row, 11, getPassengerName(l));
+      setCell(sheet, row, 11, nomsPassagers(l));
 
       totalCells.push(`F${row}`);
       fareCells.push(`G${row}`);
@@ -139,10 +132,5 @@ export async function exportEthiopianExcel(opts: EthiopianExportOptions) {
   sheet.mergeCells(row, 1, row, 2);
   setCell(sheet, row, 3, { formula: `C${row - 2}+C${row - 1}` }, { bold: true, numFmt: '#,##0.00', border: THICK });
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Etat_Vente_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Etat_Vente', fournisseurNom, periodeLabel);
 }

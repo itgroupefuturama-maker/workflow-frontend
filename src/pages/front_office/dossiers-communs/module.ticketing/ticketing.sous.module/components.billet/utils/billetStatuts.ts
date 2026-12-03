@@ -5,14 +5,17 @@ import type { BilletLigne, EtatOdoo, ResumeLignes } from '../../../../../../../a
 // `statut` et `etatOdoo` sont calculés par le backend : Odoo répond ligne par ligne (validation ou rejet).
 
 type Ligne = Pick<BilletLigne, 'statut' | 'statusLigne' | 'referenceLine'> & {
+  emissionDirecte?: boolean;
   etatOdoo?: EtatOdoo | string | null;
+  affichage?: BilletLigne['affichage'];
 };
 type Entete = { statut?: string; etatOdoo?: EtatOdoo | string | null } | null | undefined;
 
 const etat = (l: Ligne) => l.etatOdoo ?? 'AUCUN';
 const aEnvoyer = (l: Ligne) => etat(l) === 'AUCUN' || etat(l) === 'REJETE';
 
-// ANNULER (annulée ou remplacée) ; MODIFIER : anciennes données, traité comme ANNULER
+// Avancement (`statut`) : ANNULER = annulée, MODIFIER = remplacée par une modification. Les deux sont terminées.
+// La nature (`statusLigne` : INITIALE / MODIFIER / ANNULATION) ne change plus (FRONTEND_PROMPT_STATUT_LIGNE_BILLET.md).
 export const estTerminee = (l: Ligne) => l.statut === 'ANNULER' || l.statut === 'MODIFIER';
 // Ligne de frais d'annulation (X_20) : part à Odoo avec le dossier mais reste en lecture seule
 export const estLigneFrais = (l: Ligne) => l.statusLigne === 'ANNULATION';
@@ -27,7 +30,14 @@ export type Ton = 'neutre' | 'info' | 'attente' | 'succes' | 'erreur';
 
 // Lecture d'une ligne : statut × etatOdoo
 export const libelleLigne = (l: Ligne): { texte: string; ton: Ton } => {
-  if (estTerminee(l)) return { texte: 'Annulée', ton: 'neutre' };
+  if (l.statut === 'MODIFIER') {
+    const par = l.affichage?.remplaceePar?.referenceLine;
+    return { texte: par ? `Remplacée par ${par}` : 'Remplacée', ton: 'neutre' };
+  }
+  if (l.statut === 'ANNULER') {
+    const frais = l.affichage?.annuleePar?.referenceLine;
+    return { texte: frais ? `Annulée (frais : ${frais})` : 'Annulée', ton: 'neutre' };
+  }
   const e = etat(l);
   if (l.statut === 'CREER') return { texte: 'À réserver', ton: 'neutre' };
   if (l.statut === 'FAIT') {
@@ -38,11 +48,27 @@ export const libelleLigne = (l: Ligne): { texte: string; ton: Ton } => {
   }
   if (l.statut === 'CLOTURER') {
     if (e === 'ENVOYE') return { texte: "Achat en attente d'Odoo", ton: 'attente' };
-    if (e === 'VALIDE') return { texte: 'Émise', ton: 'succes' };
+    if (e === 'VALIDE') return { texte: l.emissionDirecte ? 'Émission directe' : 'Émise', ton: 'succes' };
     if (e === 'REJETE') return { texte: 'Achat rejeté', ton: 'erreur' };
-    return { texte: 'À émettre', ton: 'info' };
+    return { texte: l.emissionDirecte ? 'À émettre (directe)' : 'À émettre', ton: 'info' };
   }
   return { texte: l.statut || '—', ton: 'neutre' };
+};
+
+// Nature d'une ligne (`statusLigne`) : ne change pas après la création
+export const libelleNature = (l: Ligne): string | null => {
+  const origine = l.affichage?.ligneOrigine?.referenceLine;
+  switch (l.statusLigne) {
+    case 'INITIALE': return 'Initiale';
+    case 'MODIFIER': return origine ? `Modification · remplace ${origine}` : 'Modification';
+    case 'ANNULATION': return origine ? `Frais d'annulation · annule ${origine}` : "Frais d'annulation";
+    default: return null; // anciennes valeurs (ex. ANNULER) : rien à afficher
+  }
+};
+
+// Libellés des filtres (nature / avancement) pour les listes de lignes
+export const LIBELLE_NATURE: Record<string, string> = {
+  INITIALE: 'Initiale', MODIFIER: 'Modification', ANNULATION: "Frais d'annulation",
 };
 
 // Lecture du dossier : statut × etatOdoo
@@ -83,12 +109,13 @@ const LIBELLES_RESUME: [keyof ResumeLignes, string, string][] = [
   ['achatEnAttente', "achat en attente d'Odoo", "achats en attente d'Odoo"],
   ['emises', 'émise', 'émises'],
   ['annulees', 'annulée', 'annulées'],
+  ['remplacees', 'remplacée', 'remplacées'],
 ];
 
 export const texteResumeLignes = (resume?: ResumeLignes | null): string =>
   resume
-    ? LIBELLES_RESUME.filter(([cle]) => resume[cle] > 0)
-        .map(([cle, un, plusieurs]) => `${resume[cle]} ${resume[cle] > 1 ? plusieurs : un}`)
+    ? LIBELLES_RESUME.filter(([cle]) => (resume[cle] ?? 0) > 0)
+        .map(([cle, un, plusieurs]) => `${resume[cle]} ${(resume[cle] ?? 0) > 1 ? plusieurs : un}`)
         .join(' · ')
     : '';
 
@@ -145,6 +172,18 @@ export const peutMettreAJourResa = (entete: Entete, l: Ligne) => !estLectureSeul
 export const peutSaisirNumeros = (entete: Entete, l: Ligne) =>
   !estLectureSeule(entete, l) &&
   ((l.statut === 'FAIT' && etat(l) === 'VALIDE') || (l.statut === 'CLOTURER' && etat(l) !== 'VALIDE'));
+// Émission directe (FRONTEND_PROMPT_EMISSION_DIRECTE_PAR_LIGNE.md §1) : numéros saisis et achat pas encore
+// envoyé ni validé. Renvoie la raison du refus, ou null si la ligne peut être (dé)marquée.
+export const motifRefusEmissionDirecte = (entete: Entete, l: Ligne): string | null => {
+  if (entete?.statut === 'ANNULER') return 'Le dossier est annulé';
+  if (estTerminee(l)) return 'Ligne annulée ou remplacée';
+  if (estLigneFrais(l)) return "Ligne de frais d'annulation";
+  if (l.statut !== 'CLOTURER') return "Saisissez d'abord les numéros de billet";
+  if (estEnAttente(l)) return "Achat en attente d'Odoo";
+  if (etat(l) === 'VALIDE') return 'Ligne déjà émise';
+  return null;
+};
+
 export const peutReprogrammer = (entete: Entete, l: Ligne) => !estLectureSeule(entete, l);
 export const peutAnnuler = (entete: Entete, l: Ligne) => !estLectureSeule(entete, l);
 

@@ -3,6 +3,7 @@
 
 import type { BilletEntete, BilletLigne } from '../../../../../../../app/front_office/billetSlice';
 import type { BilletPassagerData, BilletPassagerExigence, BilletPassagerService } from '../../../../module.pdf/pdf.generation/generators/billet-passager.generator';
+import { agence } from '../../../../../../../app/parametresAgence';
 
 // Liste dédupliquée des exigences de voyage rattachées à la ligne (identique pour tous les passagers de la ligne)
 export const collectExigences = (ligne: BilletLigne): BilletPassagerExigence[] => {
@@ -69,7 +70,7 @@ export const buildBilletData = (
     typeVol:       ent?.typeVol                 ?? '—',
     credit:        ent?.credit                  ?? '—',
     dateEmission:  b.createdAt,
-    agence:        'AGT — AL BOURAQ TRAVEL',
+    agence:        `AGT — ${agence().nomCommercial}`,
     // Ligne de vol — tout ce qui est dans BilletLigne + ProspectionLigne
     ligne: {
       numeroDosRef:   p.numeroDosRef           ?? '—',

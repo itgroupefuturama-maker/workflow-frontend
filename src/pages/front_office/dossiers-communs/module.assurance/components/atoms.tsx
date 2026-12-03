@@ -9,7 +9,7 @@ export const Badge = ({ status }: { status: string }) => {
     INACTIF: 'bg-gray-100 text-gray-500 border-gray-200',
   };
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border uppercase ${colors[status] ?? 'bg-gray-100 text-gray-500 border-gray-200'}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-2xs font-semibold border uppercase ${colors[status] ?? 'bg-gray-100 text-gray-500 border-gray-200'}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${status === 'ACTIF' ? 'bg-emerald-500' : 'bg-gray-400'}`} />
       {formatStatut(status)}
     </span>
@@ -28,7 +28,7 @@ export const EmptyState = ({ label }: { label: string }) => (
 );
 
 export const Th = ({ children, className = '' }: { children?: React.ReactNode; className?: string }) => (
-  <th className={`px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-widest text-gray-400 bg-gray-50 border-b border-gray-100 ${className}`}>
+  <th className={`px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-gray-400 bg-gray-50 border-b border-gray-100 ${className}`}>
     {children}
   </th>
 );
@@ -41,7 +41,7 @@ export const Td = ({ children, className = '' }: { children?: React.ReactNode; c
 
 export const Input = ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) => (
   <div className="flex flex-col gap-1">
-    <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{label}</label>
+    <label className="text-2xs font-semibold uppercase tracking-wider text-gray-400">{label}</label>
     <input
       {...props}
       className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition placeholder:text-gray-300"
@@ -51,7 +51,7 @@ export const Input = ({ label, ...props }: React.InputHTMLAttributes<HTMLInputEl
 
 export const Select = ({ label, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string }) => (
   <div className="flex flex-col gap-1">
-    <label className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{label}</label>
+    <label className="text-2xs font-semibold uppercase tracking-wider text-gray-400">{label}</label>
     <select
       {...props}
       className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition"
@@ -106,8 +106,8 @@ export const TableHeader = ({ title, subtitle, count, onAdd }: { title: string; 
 export const SectionTitle = ({ icon: Icon, title, badge }: any) => (
   <div className="flex items-center gap-2 mb-4">
     <Icon size={16} className="text-slate-400" />
-    <h3 className="text-[11px] font-black uppercase tracking-widest text-slate-500">{title}</h3>
-    {badge && <span className="ml-auto bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full text-[10px] font-bold">{badge}</span>}
+    <h3 className="text-2xs font-bold uppercase tracking-wider text-slate-500">{title}</h3>
+    {badge && <span className="ml-auto bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full text-2xs font-bold">{badge}</span>}
   </div>
 );
 
@@ -150,8 +150,8 @@ export const Card = ({ title, children, action, defaultCollapsed = false }: any)
 // Field.tsx - Plus de douceur
 export const Field = ({ label, value }: any) => (
   <div className="flex flex-col gap-1">
-    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-tight">{label}</span>
-    <span className="text-[13px] font-semibold text-slate-800">{value ?? '—'}</span>
+    <span className="text-2xs font-bold text-slate-400 uppercase tracking-tight">{label}</span>
+    <span className="text-tableau font-semibold text-slate-800">{value ?? '—'}</span>
   </div>
 );
 
@@ -167,7 +167,7 @@ export const DataRow = ({ label, value, valueClass = '' }: {
 /** Petit label de section réutilisable */
 export const SectionLabel = ({ label }: { label: string }) => (
   <div className="flex items-center gap-3 mb-2 border-b border-gray-200">
-    <span className="px-3 py-1 bg-white text-[11px] font-bold uppercase tracking-widest text-gray-500 w-fit">
+    <span className="px-3 py-1 bg-white text-2xs font-bold uppercase tracking-wider text-gray-500 w-fit">
       {label}
     </span>
   </div>

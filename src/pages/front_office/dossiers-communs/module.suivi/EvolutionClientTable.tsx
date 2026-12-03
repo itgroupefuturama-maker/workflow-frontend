@@ -5,6 +5,8 @@ import type { AppDispatch, RootState } from '../../../../app/store';
 import { fetchControlesByDossier } from '../../../../app/front_office/parametre_controle/controleSlice';
 import { API_URL } from '../../../../service/env';
 import { FiFileText } from 'react-icons/fi';
+import EnTeteControle from '../../../../components/ui/EnTeteControle';
+import { libellePartenaire, STATUT_FC, TYPE_PARTENAIRE, TYPE_PJ } from '../../../../utils/controleAffichage';
 import Pagination from '../../../../components/Pagination';
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -26,7 +28,7 @@ const formatDevise = (n: number, devise: string) =>
 // ── Sous-composants ───────────────────────────────────────────
 
 const TableHeader = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
-  <th className={`sticky top-0 bg-slate-50 text-slate-500 px-3 py-3 text-[10px] font-bold uppercase tracking-widest border-b border-slate-200 text-left whitespace-nowrap z-10 ${className}`}>
+  <th className={`sticky top-0 bg-slate-50 text-slate-500 px-3 py-3 text-2xs font-bold uppercase tracking-wider border-b border-slate-200 text-left align-bottom z-10 ${className}`}>
     {children}
   </th>
 );
@@ -64,14 +66,14 @@ const Badge = ({ label, color }: { label: string; color: string }) => {
 const COLUMNS = [
   'Date transaction', 'Type', 'Statut transaction', 'Catégorie Prestation',
   'N° Dos. commun', 'N° Dos. prestation', 'Origine ligne',
-  'Prestation', 'Commentaire', 'Partenaire', 'Prestataire',
+  'Prestation', 'Commentaire', 'Partenaire', 'Agent',
   'Com PU Devise', 'Com CU Devise', 'Com Devise', 'Com Taux change',
   'Com PU Ariary', 'Com CU Ariary', 'Com M Devise', 'Com C Devise',
   'Com M Ariary', 'Com C Ariary',
   'Fac PU Devise', 'Fac CU Devise', 'Fac Devise', 'Fac Taux change',
   'Fac PU Ariary', 'Fac CU Ariary', 'Fac M Devise', 'Fac C Devise',
   'Fac M Ariary', 'Fac C Ariary',
-  'Durée', 'Quantité',
+  'Quantité',
   'Date BC', 'Réf. BC', 'Statut BC',
   'Date FC', 'Réf. FC', 'Statut FC',
   'Date règlement', 'Réf. règlement',
@@ -163,7 +165,7 @@ const EvolutionClientTable: React.FC<{ prestationId: string; moduleName?: string
             <thead>
               <tr className="bg-gray-50 border-b border-gray-200">
                 {COLUMNS.map((col) => (
-                  <TableHeader key={col}>{col}</TableHeader>
+                  <TableHeader key={col}><EnTeteControle col={col} /></TableHeader>
                 ))}
               </tr>
             </thead>
@@ -200,7 +202,12 @@ const EvolutionClientTable: React.FC<{ prestationId: string; moduleName?: string
                     <Td mono muted>{item.origineLigne}</Td>
                     <Td>{item.prestation}</Td>
                     <Td mono>{item.commentaire || '—'}</Td>
-                    <Td mono muted>{item.fournisseur?.libelle}</Td>
+                    <Td mono muted>
+                      {libellePartenaire(item) || '—'}
+                      {item.partenaire?.type && (
+                        <span className="ml-1.5 text-2xs uppercase tracking-wide text-gray-400">{TYPE_PARTENAIRE[item.partenaire.type] ?? item.partenaire.type}</span>
+                      )}
+                    </Td>
                     <Td mono muted>{item.user?.nom} {item.user?.prenom}</Td>
                     <Td right>{formatDevise(item.cmPuDevise, item.cmDevise)}</Td>
                     <Td right>{formatDevise(item.cmCuDevise, item.cmDevise)}</Td>
@@ -222,7 +229,6 @@ const EvolutionClientTable: React.FC<{ prestationId: string; moduleName?: string
                     <Td right>{item.fcCDevise.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
                     <Td right><span className="font-semibold text-amber-700">{formatAriary(item.fcMAriary)}</span></Td>
                     <Td right>{item.fcCAriary.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
-                    <Td>{item.duree}</Td>
                     <Td right>{item.quantite}</Td>
                     <Td muted>{formatDate(item.dateBC)}</Td>
                     <Td mono>{item.refBC || '—'}</Td>
@@ -232,7 +238,11 @@ const EvolutionClientTable: React.FC<{ prestationId: string; moduleName?: string
                     <Td muted>{formatDate(item.dateFc)}</Td>
                     <Td mono>{item.refFc || '—'}</Td>
                     <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                      <Badge label={item.statusFc} color="gray" />
+                      {item.statutPaiementFc
+                        ? <Badge label={STATUT_FC[item.statutPaiementFc]?.label ?? item.statutPaiementFc} color={STATUT_FC[item.statutPaiementFc]?.color ?? 'gray'} />
+                        : item.statusFc
+                          ? <Badge label={item.statusFc} color="gray" />
+                          : <span className="text-gray-400">—</span>}
                     </td>
                     <Td muted>{formatDate(item.dateReglement)}</Td>
                     <Td mono>{item.refReglement || '—'}</Td>
@@ -249,7 +259,8 @@ const EvolutionClientTable: React.FC<{ prestationId: string; moduleName?: string
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-xs hover:bg-indigo-100 transition-colors"
                             >
-                              <FiFileText size={11} /> {pj.type}
+                              <FiFileText size={11} /> {TYPE_PJ[pj.type] ?? pj.type}
+                              {/\.pdf$/i.test(pj.url) && <span className="text-2xs font-bold text-red-600">PDF</span>}
                             </a>
                           ))}
                         </div>

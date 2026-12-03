@@ -23,6 +23,8 @@ import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { API_URL } from '../../service/env';
 import { ChampPreuve } from '../ui/Preuve';
+import type { PackageGroupeResume } from '../../app/front_office/packageTypes';
+import PassagersPackagePicker from './PassagersPackagePicker';
 
 interface ReservationModalProps {
   isOpen: boolean;
@@ -31,6 +33,8 @@ interface ReservationModalProps {
   ligne: any;
   // Requête en cours : boutons d'envoi bloqués (évite le double envoi)
   loading?: boolean;
+  /** Ligne de package : groupe (taux et devise figés), repli si la ligne ne l'inclut pas */
+  packageGroupe?: PackageGroupeResume | null;
 }
 
 type PuKey =
@@ -51,10 +55,24 @@ const fichierUrl = (chemin: string) =>
 
 const formatDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
 
+// ── Styles : même design que les pages (ClientFactureForm.tsx, ProfilForm.tsx) ──
 const inputCls =
-  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 ' +
-  'focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 ' +
+  'h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 ' +
+  'outline-none focus:ring-2 focus:ring-slate-200 ' +
   'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 read-only:bg-slate-50';
+const carteCls = 'rounded-lg border border-slate-200 bg-white shadow-sm';
+const titreCarteCls = 'text-sm font-semibold text-slate-900';
+const btnPrimaireCls =
+  'flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40';
+const btnSecondaireCls =
+  'h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50';
+const thCls = 'bg-slate-50 px-3 py-2.5 text-2xs font-semibold text-slate-500 whitespace-nowrap';
+// Titre de sous-bloc coloré (comme « Commission par type de vol » de la fiche client)
+const SousTitre: React.FC<{ couleur: string; point: string; children: React.ReactNode }> = ({ couleur, point, children }) => (
+  <p className="mb-2 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide" style={{ color: couleur }}>
+    <span className={`h-1.5 w-1.5 rounded-full ${point}`} /> {children}
+  </p>
+);
 
 const TYPE_CLIENT_STYLES: Record<string, string> = {
   SIMPLE: 'bg-slate-100 text-slate-600 ring-slate-200',
@@ -66,7 +84,7 @@ const TYPE_CLIENT_STYLES: Record<string, string> = {
 
 const TypeClientBadge: React.FC<{ type: string }> = ({ type }) => (
   <span
-    className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${
+    className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-2xs font-semibold ring-1 ring-inset ${
       TYPE_CLIENT_STYLES[type] ?? TYPE_CLIENT_STYLES.SIMPLE
     }`}
   >
@@ -79,7 +97,7 @@ const Label: React.FC<{ children: React.ReactNode; required?: boolean; hint?: st
   required,
   hint,
 }) => (
-  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+  <label className="mb-1 block text-xs text-slate-500">
     {children}
     {required && <span className="ml-0.5 text-red-500">*</span>}
     {hint && <span className="ml-1 font-normal text-slate-400">({hint})</span>}
@@ -87,33 +105,27 @@ const Label: React.FC<{ children: React.ReactNode; required?: boolean; hint?: st
 );
 
 const Section: React.FC<{
-  step: number;
   title: string;
   description?: React.ReactNode;
   aside?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ step, title, description, aside, children }) => (
-  <section className="rounded-lg border border-slate-200 bg-white">
+}> = ({ title, description, aside, children }) => (
+  <section className={carteCls}>
     <header className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-3.5">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
-          {step}
-        </span>
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-          {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
-        </div>
+      <div className="min-w-0">
+        <h3 className={titreCarteCls}>{title}</h3>
+        {description && <p className="text-xs text-slate-500">{description}</p>}
       </div>
       {aside}
     </header>
-    <div className="p-5">{children}</div>
+    <div className="px-5 py-4">{children}</div>
   </section>
 );
 
 const Detail: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div className="min-w-0">
-    <dt className="text-[11px] text-slate-400">{label}</dt>
-    <dd className="mt-0.5 truncate text-sm text-slate-800">{children}</dd>
+    <dt className="text-xs text-slate-500">{label}</dt>
+    <dd className="mt-0.5 truncate font-medium text-slate-900">{children}</dd>
   </div>
 );
 
@@ -124,6 +136,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   onSubmit,
   ligne,
   loading = false,
+  packageGroupe,
 }) => {
   const dispatch = useDispatch<AppDispatch>();
   const [prefBeneficiaire, setPrefBeneficiaire] = useState<any>(null);
@@ -137,8 +150,16 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   const servicesStore = useSelector(selectServicesByType('TICKET'));
 
   const prospection = ligne?.prospectionLigne;
-  const defaultDevise = prospection?.devise || 'EUR';
-  const defaultTaux = prospection?.tauxEchange || 4900;
+  // Ligne de package (FRONTEND_PROMPT_PACKAGE_BILLET_LOT4.md §1) : prix, taux, devise et nombre figés,
+  // le backend ignore ceux envoyés. Passagers choisis parmi les personnes du client facturé.
+  const estPackage = !!prospection?.packageGroupeId;
+  const groupe: PackageGroupeResume | null = estPackage ? (prospection?.packageGroupe ?? packageGroupe ?? null) : null;
+  const clientFactureIdDossier = useSelector(
+    (state: RootState) => state.clientFactures.current?.id ?? state.dossierCommun.currentClientFactureId?.clientfacture?.id
+  );
+  const [formulairePersonneOuvert, setFormulairePersonneOuvert] = useState(false);
+  const defaultDevise = groupe?.devise || prospection?.devise || 'EUR';
+  const defaultTaux = Number(groupe?.tauxEchange) || prospection?.tauxEchange || 4900;
 
   // Ligne déjà réservée (FAIT) : on modifie sa réservation, la modal part des valeurs enregistrées.
   // Après un envoi à Odoo, le back remet alors le billet en CREER (à soumettre de nouveau).
@@ -148,8 +169,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   // ─── États ───────────────────────────────────────────────
   const [formData, setFormData] = useState(() => ({
     reservation: estModification ? ligne?.reservation || '' : '',
-    devise: (estModification && ligne?.devise) || defaultDevise,
-    resaTauxEchange: (estModification && Number(ligne?.resaTauxEchange)) || defaultTaux,
+    devise: (!groupe && estModification && ligne?.devise) || defaultDevise,
+    resaTauxEchange: (!groupe && estModification && Number(ligne?.resaTauxEchange)) || defaultTaux,
     puResaBilletCompagnieDevise: estModification ? Number(ligne?.puResaBilletCompagnieDevise) || 0 : 0,
     puResaServiceCompagnieDevise: estModification ? Number(ligne?.puResaServiceCompagnieDevise) || 0 : 0,
     puResaPenaliteCompagnieDevise: estModification ? Number(ligne?.puResaPenaliteCompagnieDevise) || 0 : 0,
@@ -180,6 +201,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   );
 
   const [currentBeneficiaireId, setCurrentBeneficiaireId] = useState('');
+  // Ligne de package : repli sur la sélection classique (liste habituelle des bénéficiaires du client)
+  const [selectionClassique, setSelectionClassique] = useState(false);
   const [currentInfoId, setCurrentInfoId] = useState('');
   const [showConfirmation, setShowConfirmation] = useState(false);
   // Deux preuves (FRONTEND_PROMPT_DEUX_PREUVES_RESERVATION.md) : obligatoires à la première réservation
@@ -202,20 +225,60 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   const isFormValid =
     formData.reservation.trim() !== '' &&
     selectedPassagers.length === nombrePassagers &&
-    formData.puResaBilletCompagnieDevise > 0 &&
-    formData.resaTauxEchange > 0;
+    // Ligne de package : prix et taux figés par le package (peuvent valoir 0)
+    (estPackage || (formData.puResaBilletCompagnieDevise > 0 && formData.resaTauxEchange > 0));
+
+  // Prix du package (unitaires, devise du package) en lecture seule
+  const prixPackage = (() => {
+    const taux = Number(groupe?.tauxEchange) || 0;
+    const achat = prospection?.prixAchat;
+    const vente = prospection?.prixVente;
+    const total = (v: number | null | undefined) => (v === null || v === undefined ? null : Number(v) * nombrePassagers);
+    return { taux, achat, vente, totalAchat: total(achat), totalVente: total(vente), inclus: !!groupe?.avecTotal };
+  })();
+  const blocPrixPackage = (
+    <dl className="divide-y divide-slate-100 rounded-md border border-violet-200">
+      {[
+        { label: 'Achat unitaire', unitaire: prixPackage.achat, total: prixPackage.totalAchat, inclus: false },
+        { label: 'Vente unitaire', unitaire: prixPackage.vente, total: prixPackage.totalVente, inclus: prixPackage.inclus },
+      ].map((row) => (
+        <div key={row.label} className="px-3 py-2">
+          <div className="flex items-center justify-between">
+            <dt className="text-tableau text-slate-600">{row.label}</dt>
+            <dd className="tabular-nums text-tableau text-slate-800">
+              {row.inclus ? <span className="font-medium text-violet-700">Inclus</span>
+                : row.unitaire === null || row.unitaire === undefined ? <span className="text-slate-400">Non renseigné</span>
+                : `${formatMontant(row.unitaire)} ${formData.devise}`}
+            </dd>
+          </div>
+          {!row.inclus && row.total !== null && (
+            <p className="text-right text-2xs tabular-nums text-slate-400">
+              Total ({nombrePassagers} pax) : {formatMontant(row.total)} {formData.devise} · {formatMontant(row.total * prixPackage.taux)} Ar
+            </p>
+          )}
+        </div>
+      ))}
+      <div className="flex items-center justify-between bg-violet-50/60 px-3 py-2">
+        <dt className="text-tableau text-slate-600">Taux figé</dt>
+        <dd className="tabular-nums text-tableau font-semibold text-slate-900">{formatMontant(prixPackage.taux)} Ar / {formData.devise}</dd>
+      </div>
+    </dl>
+  );
 
   const currentBeneficiaire = beneficiaires.find((b) => b.clientBeneficiaireId === currentBeneficiaireId);
   const selectedInfoDetails = infosList.find((info) => info.id === currentInfoId);
   const documentExpire =
     !!selectedInfoDetails && new Date(selectedInfoDetails.dateValiditeDoc) < new Date();
 
-  const infosFiltrees = infosList.filter(
+  const infosDuType = infosList.filter(
     (info) =>
       !prospection?.typePassager ||
       info.clientType === null ||
       info.clientType === prospection?.typePassager
   );
+  // Un OCI n'est pas un document de voyage : le backend refuse la réservation (DOCUMENT_NON_VOYAGE).
+  const infosFiltrees = infosDuType.filter((info) => info.typeDoc !== 'OCI');
+  const nbOciMasques = infosDuType.length - infosFiltrees.length;
 
   // Services actifs sur cette ligne (valeur !== "false" et !== "")
   const servicesActifs = (prospection?.serviceProspectionLigne || []).filter(
@@ -464,8 +527,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       puResaBilletCompagnieDevise: formData.puResaBilletCompagnieDevise,
       puResaServiceCompagnieDevise: formData.puResaServiceCompagnieDevise,
       puResaPenaliteCompagnieDevise: formData.puResaPenaliteCompagnieDevise,
-      devise: formData.devise,
-      resaTauxEchange: formData.resaTauxEchange,
+      // Ligne de package : taux et devise du package (le backend les ignore et garde ceux du package)
+      devise: groupe?.devise || formData.devise,
+      resaTauxEchange: Number(groupe?.tauxEchange) || formData.resaTauxEchange,
       // puResaMontant… : calculés par le backend (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md)
       preuveAcceptationClient,
       preuveResa,
@@ -475,7 +539,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     setShowConfirmation(false);
   };
 
-  useEscapeKey(isOpen, onClose);
+  // Formulaire « Nouvelle personne » ouvert : Échap ne ferme que lui
+  useEscapeKey(isOpen && !formulairePersonneOuvert, onClose);
 
   if (!isOpen) return null;
 
@@ -486,49 +551,47 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
       <div className="flex max-h-[95vh] w-full max-w-[1400px] items-stretch justify-center gap-3">
         {/* ═══ Modal principale ═══ */}
-        <div className="flex w-full min-w-0 max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-          {/* Header */}
-          <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+        <div className="flex w-full min-w-0 max-w-6xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white font-sans text-sm text-slate-900 shadow-xl">
+          {/* En-tête */}
+          <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-lg font-semibold tracking-tight text-slate-900">
                   {estModification ? 'Modifier la réservation' : 'Nouvelle réservation'}
                 </h2>
                 {estModification && (
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
                     Réservation existante
                   </span>
                 )}
               </div>
-              {(prospection?.numeroVol || prospection?.itineraire) && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                  {prospection?.numeroVol && (
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                      Vol {prospection.numeroVol}
-                    </span>
-                  )}
-                  {prospection?.itineraire && <span>{prospection.itineraire}</span>}
-                </div>
-              )}
+              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                {prospection?.numeroVol && (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs font-medium text-slate-600">
+                    Vol {prospection.numeroVol}
+                  </span>
+                )}
+                {prospection?.itineraire ? <span>{prospection.itineraire}</span> : <span>Passagers, n° de réservation et tarifs compagnie.</span>}
+              </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+              className="rounded-lg p-2 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900"
             >
               <FiX size={18} />
             </button>
           </header>
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto bg-slate-50 px-6 py-5">
-            <div className="space-y-5">
+          <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50 px-6 py-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
               {/* 1. Passagers */}
               <Section
-                step={1}
                 title="Passagers"
-                description={`${nombrePassagers} passager${nombrePassagers > 1 ? 's' : ''} à renseigner`}
+                description={`${nombrePassagers} passager${nombrePassagers > 1 ? 's' : ''} à renseigner${estPackage && prospection?.role ? ` · rôle ${prospection.role}` : ''}`}
                 aside={
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
@@ -541,8 +604,43 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                   </span>
                 }
               >
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  {/* Sélection */}
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                  {/* Ligne de package : choix entre les personnes proposées (qualité d'abord) et la sélection classique */}
+                  {estPackage && (
+                    <div className="xl:col-span-2 inline-flex w-fit rounded-lg bg-slate-100 p-0.5" role="radiogroup" aria-label="Mode de sélection des passagers">
+                      {([[false, 'Personnes proposées'], [true, 'Tous les bénéficiaires du client']] as const).map(([v, l]) => (
+                        <button key={l} type="button" role="radio" aria-checked={selectionClassique === v}
+                          onClick={() => setSelectionClassique(v)}
+                          className={`h-8 rounded-md px-3 text-xs font-medium transition-colors ${
+                            selectionClassique === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {/* Sélection : ligne de package → personnes du client facturé (qualité attendue d'abord) */}
+                  {estPackage && !selectionClassique ? (
+                    <PassagersPackagePicker
+                      clientFactureId={clientFactureIdDossier}
+                      role={prospection?.role}
+                      qualiteAttendue={prospection?.qualiteAttendue}
+                      dejaChoisis={selectedPassagers.map((p) => p.infoId)}
+                      complet={selectedPassagers.length >= nombrePassagers}
+                      onFormulaireOuvert={setFormulairePersonneOuvert}
+                      onAjouter={(p) => {
+                        if (selectedPassagers.length >= nombrePassagers) {
+                          toast.warning(`Nombre maximum de passagers atteint (${nombrePassagers})`);
+                          return;
+                        }
+                        if (selectedPassagers.some((x) => x.infoId === p.infoId)) {
+                          toast.warning('Ce passager est déjà dans la liste');
+                          return;
+                        }
+                        setSelectedPassagers((prev) => [...prev, { ...p, servicePreferenceIds: [] }]);
+                        setPrefParPassager((prev) => ({ ...prev, [p.infoId]: [] }));
+                      }}
+                    />
+                  ) : (
                   <div className="space-y-4">
                     <div>
                       <Label required>Bénéficiaire</Label>
@@ -630,7 +728,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                           </div>
                         ) : infosFiltrees.length === 0 ? (
                           <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                            Aucun document trouvé pour ce bénéficiaire.
+                            {nbOciMasques > 0
+                              ? 'Ce bénéficiaire n’a qu’un document OCI, qui n’est pas valable pour voyager. Ajoutez son passeport.'
+                              : 'Aucun document trouvé pour ce bénéficiaire.'}
                           </p>
                         ) : (
                           <select
@@ -647,17 +747,22 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                             ))}
                           </select>
                         )}
+                        {!infosLoading && nbOciMasques > 0 && infosFiltrees.length > 0 && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            {nbOciMasques === 1 ? '1 document OCI masqué' : `${nbOciMasques} documents OCI masqués`} : non valable pour voyager.
+                          </p>
+                        )}
                       </div>
                     )}
 
                     {selectedInfoDetails && (
-                      <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
+                      <div className="rounded-md border border-slate-200 bg-slate-50/60 p-4">
                         <div className="mb-3 flex items-center justify-between gap-2">
                           <p className="text-sm font-semibold text-slate-900">
                             {selectedInfoDetails.prenom} {selectedInfoDetails.nom}
                           </p>
                           {documentExpire && (
-                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 ring-1 ring-inset ring-red-200">
+                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-2xs font-medium text-red-700 ring-1 ring-inset ring-red-200">
                               Document expiré
                             </span>
                           )}
@@ -692,7 +797,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                               href={fichierUrl(selectedInfoDetails.document)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
                             >
                               <FiExternalLink size={13} />
                               Voir le fichier
@@ -708,28 +813,29 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       type="button"
                       onClick={addPassager}
                       disabled={!currentBeneficiaireId || !currentInfoId || selectedPassagers.length >= nombrePassagers}
-                      className="flex w-full items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                      className={`${btnPrimaireCls} w-full`}
                     >
                       <FiUserPlus size={15} />
                       Ajouter le passager
                     </button>
                   </div>
+                  )}
 
                   {/* Liste */}
                   <div>
                     <Label>Passagers ajoutés</Label>
-                    <ul className="max-h-[400px] space-y-2 overflow-y-auto">
+                    <ul className="max-h-[400px] divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
                       {selectedPassagers.map((p, idx) => (
                         <li
                           key={p.infoId}
-                          className="flex items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5"
+                          className="flex items-center gap-3 px-3 py-2 hover:bg-slate-50"
                         >
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
                             {idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-slate-900">{p.nomComplet}</p>
-                            <p className="text-[11px] text-slate-400">Réf. {p.infoId.slice(0, 8)}</p>
+                            <p className="truncate text-tableau font-medium text-slate-900">{p.nomComplet}</p>
+                            <p className="font-mono text-2xs text-slate-400">Réf. {p.infoId.slice(0, 8)}</p>
                           </div>
                           <button
                             type="button"
@@ -744,7 +850,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       {Array.from({ length: placesRestantes }).map((_, i) => (
                         <li
                           key={`vide-${i}`}
-                          className="flex items-center gap-3 rounded-md border border-dashed border-slate-200 px-3 py-2.5 text-sm text-slate-400"
+                          className="flex items-center gap-3 px-3 py-2 text-tableau text-slate-400"
                         >
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-slate-300 text-xs">
                             {selectedPassagers.length + i + 1}
@@ -758,7 +864,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
               </Section>
 
               {/* 2. Réservation */}
-              <Section step={2} title="Réservation">
+              <Section title="Réservation">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <Label required>N° de réservation</Label>
@@ -771,6 +877,15 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       className={inputCls}
                     />
                   </div>
+                  {groupe ? (
+                    <div className="sm:col-span-2">
+                      <Label>Devise et taux</Label>
+                      <p className="flex h-10 items-center rounded-lg border border-violet-200 bg-violet-50/50 px-3 text-sm text-slate-800">
+                        Taux figé du package : <span className="ml-1 font-semibold tabular-nums">{formatMontant(prixPackage.taux)} Ar</span>
+                        <span className="ml-1 text-slate-500">/ {formData.devise}</span>
+                      </p>
+                    </div>
+                  ) : (<>
                   <div>
                     <Label>Devise</Label>
                     <input type="text" value={formData.devise} readOnly className={`${inputCls} font-medium`} />
@@ -792,6 +907,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       </span>
                     </div>
                   </div>
+                  </>)}
                 </div>
 
                 <div className="mt-5 grid gap-5 border-t border-slate-100 pt-5 md:grid-cols-2">
@@ -828,20 +944,27 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 </div>
               </Section>
 
-              {/* 3. Tarifs compagnie */}
+              {/* 3. Tarifs : ligne de package → prix du package en lecture seule */}
+              {groupe ? (
+                <Section
+                  title={`Prix du package (${formData.devise})`}
+                  description={`${groupe.libelle} : saisis à l'application du package, non modifiables ici.`}
+                >
+                  {blocPrixPackage}
+                </Section>
+              ) : (
               <Section
-                step={3}
                 title={`Tarifs compagnie (${formData.devise})`}
                 description="Pré-remplis depuis la prospection, modifiables si nécessaire."
               >
                 <div className="overflow-x-auto rounded-md border border-slate-200">
-                  <table className="w-full min-w-[560px] text-sm">
-                    <thead className="bg-slate-50 text-xs text-slate-500">
+                  <table className="w-full min-w-[520px] text-sm">
+                    <thead className="border-b border-slate-200">
                       <tr>
-                        <th className="px-4 py-2 text-left font-medium">Élément</th>
-                        <th className="px-4 py-2 text-left font-medium">Prix unitaire</th>
-                        <th className="px-4 py-2 text-right font-medium">Prospection</th>
-                        <th className="px-4 py-2 text-right font-medium">
+                        <th className={`${thCls} text-left`}>Élément</th>
+                        <th className={`${thCls} text-left`}>Prix unitaire</th>
+                        <th className={`${thCls} text-right`}>Prospection</th>
+                        <th className={`${thCls} text-right`}>
                           Total ({nombrePassagers} pax)
                         </th>
                       </tr>
@@ -849,12 +972,12 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {lignesTarifs.map((row) => (
                         <tr key={row.key}>
-                          <td className="px-4 py-2.5 font-medium text-slate-700">
+                          <td className="px-3 py-2.5 text-tableau font-medium text-slate-700">
                             {row.label}
                             {row.required && <span className="ml-0.5 text-red-500">*</span>}
                           </td>
-                          <td className="px-4 py-2">
-                            <div className="relative w-44">
+                          <td className="px-3 py-2">
+                            <div className="relative w-40">
                               <input
                                 type="number"
                                 name={row.key}
@@ -869,8 +992,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                               </span>
                             </div>
                           </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-500">{fmt(row.original)}</td>
-                          <td className="px-4 py-2.5 text-right font-medium tabular-nums text-slate-900">
+                          <td className="px-3 py-2.5 text-right text-tableau tabular-nums text-slate-500">{fmt(row.original)}</td>
+                          <td className="px-3 py-2.5 text-right text-tableau font-medium tabular-nums text-slate-900">
                             {formatMontant(row.total)} {formData.devise}
                           </td>
                         </tr>
@@ -878,10 +1001,10 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                     </tbody>
                     <tfoot className="border-t border-slate-200 bg-slate-50">
                       <tr>
-                        <td colSpan={3} className="px-4 py-2.5 text-sm font-medium text-slate-700">
+                        <td colSpan={3} className="px-3 py-2.5 text-tableau font-medium text-slate-700">
                           Total compagnie
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">
+                        <td className="px-3 py-2.5 text-right text-tableau font-semibold tabular-nums text-slate-900">
                           {formatMontant(totalCompagnie)} {formData.devise}
                         </td>
                       </tr>
@@ -889,46 +1012,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                   </table>
                 </div>
               </Section>
-
-              {/* 4. Tarifs client */}
-              <Section step={4} title="Tarifs client" description="Repris de la prospection, en lecture seule.">
-                <div className="overflow-x-auto rounded-md border border-slate-200">
-                  <table className="w-full min-w-[420px] text-sm">
-                    <thead className="bg-slate-50 text-xs text-slate-500">
-                      <tr>
-                        <th className="px-4 py-2 text-left font-medium">Élément</th>
-                        <th className="px-4 py-2 text-right font-medium">Devise</th>
-                        <th className="px-4 py-2 text-right font-medium">Ariary</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {lignesClient.map((row) => (
-                        <tr key={row.label}>
-                          <td className="px-4 py-2.5 text-slate-700">{row.label}</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-900">{fmt(row.devise)}</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-900">{fmt(row.ariary, ' Ar')}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="border-t border-slate-200 bg-slate-50">
-                      <tr>
-                        <td className="px-4 py-2.5 font-medium text-slate-700">Commission</td>
-                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">
-                          {fmt(prospection?.commissionEnDevise)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">
-                          {fmt(prospection?.commissionEnAriary, ' Ar')}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </Section>
+              )}
 
               {/* 5. Préférences de services */}
               {servicesActifs.length > 0 && selectedPassagers.length > 0 && (
                 <Section
-                  step={5}
                   title="Préférences de services"
                   description="Choisissez, pour chaque passager, les préférences liées aux services de la ligne."
                 >
@@ -938,7 +1026,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       return (
                         <div key={passager.infoId} className="p-4">
                           <div className="mb-3 flex items-center gap-2">
-                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-2xs font-semibold text-white">
                               {idx + 1}
                             </span>
                             <span className="text-sm font-medium text-slate-900">{passager.nomComplet}</span>
@@ -962,7 +1050,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                                       {serviceStore?.libelle || serviceActif.serviceSpecifique?.libelle || '—'}
                                     </span>
                                     {prefsDisponibles.length > 0 && (
-                                      <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
+                                      <span className="shrink-0 text-2xs tabular-nums text-slate-400">
                                         {nbChoisies}/{prefsDisponibles.length}
                                       </span>
                                     )}
@@ -983,7 +1071,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                                               isSelected
                                                 ? 'border-slate-900 bg-slate-900 text-white'
-                                                : 'border-slate-300 bg-white text-slate-700 hover:border-slate-500'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
                                             }`}
                                           >
                                             {isSelected && <FiCheck size={11} />}
@@ -1004,34 +1092,88 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 </Section>
               )}
             </div>
+
+            {/* ── Récapitulatif (colonne de droite) ── */}
+            <aside className={`${carteCls} self-start lg:sticky lg:top-0`}>
+              <div className="border-b border-slate-100 px-5 py-3.5">
+                <h3 className={titreCarteCls}>Récapitulatif</h3>
+                <p className="text-xs text-slate-500">
+                  {nombrePassagers} passager{nombrePassagers > 1 ? 's' : ''} · {formData.devise} à {formData.resaTauxEchange.toLocaleString('fr-FR')} Ar
+                </p>
+              </div>
+              <div className="space-y-5 px-5 py-4">
+                {groupe ? (
+                  <div>
+                    <SousTitre couleur="#7c3aed" point="bg-violet-600">Package {groupe.libelle}</SousTitre>
+                    {blocPrixPackage}
+                  </div>
+                ) : (<>
+                <div>
+                  <SousTitre couleur="#4f46e5" point="bg-indigo-600">Tarifs compagnie</SousTitre>
+                  <dl className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                    {lignesTarifs.map((row) => (
+                      <div key={row.key} className="flex items-center justify-between px-3 py-2">
+                        <dt className="text-tableau text-slate-600">{row.label}</dt>
+                        <dd className="tabular-nums text-tableau text-slate-800">{formatMontant(row.total)} {formData.devise}</dd>
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between bg-slate-50 px-3 py-2">
+                      <dt className="text-tableau font-medium text-slate-700">Total</dt>
+                      <dd className="tabular-nums text-tableau font-semibold text-slate-900">{formatMontant(totalCompagnie)} {formData.devise}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div>
+                  <SousTitre couleur="#d97706" point="bg-amber-600">Tarifs client</SousTitre>
+                  <p className="mb-2 text-xs text-slate-500">Repris de la prospection, en lecture seule.</p>
+                  <dl className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                    {lignesClient.map((row) => (
+                      <div key={row.label} className="px-3 py-2">
+                        <div className="flex items-center justify-between">
+                          <dt className="text-tableau text-slate-600">{row.label}</dt>
+                          <dd className="tabular-nums text-tableau text-slate-800">{fmt(row.devise)}</dd>
+                        </div>
+                        <p className="text-right text-2xs tabular-nums text-slate-400">{fmt(row.ariary, ' Ar')}</p>
+                      </div>
+                    ))}
+                    <div className="bg-amber-50/60 px-3 py-2">
+                      <div className="flex items-center justify-between">
+                        <dt className="text-tableau font-medium text-slate-700">Commission</dt>
+                        <dd className="tabular-nums text-tableau font-semibold text-slate-900">{fmt(prospection?.commissionEnDevise)}</dd>
+                      </div>
+                      <p className="text-right text-2xs tabular-nums text-slate-500">{fmt(prospection?.commissionEnAriary, ' Ar')}</p>
+                    </div>
+                  </dl>
+                </div>
+                </>)}
+              </div>
+            </aside>
+            </div>
           </div>
 
-          {/* Footer */}
+          {/* Pied */}
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-3.5">
             <div className="flex items-center gap-4 text-xs text-slate-500">
               <span>
                 <span className="text-red-500">*</span> Champs obligatoires
               </span>
-              <span className="hidden sm:inline">
+              {!groupe && <span className="hidden sm:inline">
                 Total compagnie :{' '}
                 <strong className="font-semibold tabular-nums text-slate-900">
                   {formatMontant(totalCompagnie)} {formData.devise}
                 </strong>
-              </span>
+              </span>}
             </div>
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
+              <button type="button" onClick={onClose} className={btnSecondaireCls}>
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={handleShowConfirmation}
                 disabled={!isFormValid || loading}
-                className="flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                className={btnPrimaireCls}
               >
                 <FiCheck size={15} />
                 {loading ? 'Envoi en cours…' : 'Vérifier et confirmer'}
@@ -1042,7 +1184,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
 
         {/* ═══ Panneau préférences du bénéficiaire, à droite de la modal ═══ */}
         {prefBeneficiaire && (
-          <aside className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+          <aside className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
             <PreferencesInlinePanel beneficiaire={prefBeneficiaire} onClose={() => setPrefBeneficiaire(null)} />
           </aside>
         )}
@@ -1050,11 +1192,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
 
       {/* ═══ Confirmation ═══ */}
       {showConfirmation && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white text-sm shadow-xl">
             <header className="border-b border-slate-200 px-6 py-4">
-              <h3 className="text-base font-semibold text-slate-900">Confirmer la réservation</h3>
-              <p className="mt-0.5 text-sm text-slate-500">Vérifiez les informations avant l’envoi.</p>
+              <h3 className="text-lg font-semibold tracking-tight text-slate-900">Confirmer la réservation</h3>
+              <p className="text-xs text-slate-500">Vérifiez les informations avant l’envoi.</p>
             </header>
 
             <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
@@ -1063,12 +1205,12 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                   <span className="font-semibold">{formData.reservation || '—'}</span>
                 </Detail>
                 <Detail label="Devise">{formData.devise}</Detail>
-                <Detail label="Taux de change">{formData.resaTauxEchange.toLocaleString('fr-FR')} Ar</Detail>
+                <Detail label={groupe ? 'Taux figé du package' : 'Taux de change'}>{formData.resaTauxEchange.toLocaleString('fr-FR')} Ar</Detail>
                 <Detail label="Passagers">{nombrePassagers}</Detail>
               </dl>
 
               <div>
-                <h4 className="mb-2 text-sm font-medium text-slate-700">Passagers</h4>
+                <SousTitre couleur="#475569" point="bg-slate-500">Passagers</SousTitre>
                 <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
                   {selectedPassagers.map((p, idx) => {
                     const nbPrefs = getPrefs(p.infoId).length;
@@ -1087,8 +1229,14 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 </ul>
               </div>
 
+              {groupe ? (
+                <div>
+                  <SousTitre couleur="#7c3aed" point="bg-violet-600">Prix du package (figés)</SousTitre>
+                  {blocPrixPackage}
+                </div>
+              ) : (
               <div>
-                <h4 className="mb-2 text-sm font-medium text-slate-700">Montants compagnie</h4>
+                <SousTitre couleur="#4f46e5" point="bg-indigo-600">Montants compagnie</SousTitre>
                 <table className="w-full overflow-hidden rounded-md border border-slate-200 text-sm">
                   <tbody className="divide-y divide-slate-100">
                     {lignesTarifs.map((row) => (
@@ -1108,6 +1256,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                   </tbody>
                 </table>
               </div>
+              )}
 
               {(preuveAcceptationClient || preuveResa) && (
                 <div className="space-y-0.5 text-sm text-slate-600">
@@ -1127,19 +1276,10 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
             </div>
 
             <footer className="flex justify-end gap-2 border-t border-slate-200 bg-white px-6 py-3.5">
-              <button
-                type="button"
-                onClick={() => setShowConfirmation(false)}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
+              <button type="button" onClick={() => setShowConfirmation(false)} className={btnSecondaireCls}>
                 Retour
               </button>
-              <button
-                type="button"
-                onClick={handleConfirmAndSubmit}
-                disabled={loading}
-                className="flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
+              <button type="button" onClick={handleConfirmAndSubmit} disabled={loading} className={btnPrimaireCls}>
                 <FiCheck size={15} />
                 {loading ? 'Envoi en cours…' : 'Confirmer et envoyer'}
               </button>

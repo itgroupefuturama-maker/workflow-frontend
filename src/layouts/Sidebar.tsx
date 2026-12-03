@@ -4,10 +4,13 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   FiHome, FiSettings, FiChevronDown, FiBarChart2, FiActivity, FiLayers,
   FiMap, FiList, FiPlusSquare, FiFolder, FiLoader, FiArrowLeft, FiUsers,
-  FiSearch, FiCheck, FiLock
+  FiSearch, FiCheck, FiLock, FiShield
 } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../app/store';
-import { setCurrentClientFactureId, type DossierCommun } from '../app/front_office/dossierCommunSlice';
+import { fetchDossiersDuModule, rafraichirDossiersCommuns, setCurrentClientFactureId, type DossierCommun } from '../app/front_office/dossierCommunSlice';
+import { onNotification } from '../service/notifications';
+import { useEstAdmin } from '../hooks/useEstAdmin';
+import { listerDemandesCorrection } from '../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/correctionLigne';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -15,7 +18,7 @@ interface SidebarProps {
   module?: 'ticketing' | 'attestation' | 'hotel' | 'visa' | 'assurance';
 }
 
-type NavLink = { label: string; path: string; icon: ReactNode; tab: string };
+type NavLink = { label: string; path: string; icon: ReactNode; tab: string; compteur?: number };
 type PanelId = 'dossiers' | string | null; // 'dossiers' ou le titre d'un menu ("Contrôle", "Paramètres")
 
 /**
@@ -32,9 +35,14 @@ export default function Sidebar({ module }: SidebarProps) {
 
   const dispatch = useAppDispatch();
 
-  const { data: dossiers, loading: loadingDossiers, currentClientFactureId } = useSelector(
+  const { currentClientFactureId, dossiersModule } = useSelector(
     (state: RootState) => state.dossierCommun
   );
+  // Tous les dossiers du module (y compris ceux en lecture seule), pas seulement ceux où
+  // l'utilisateur est affecté : voir fetchDossiersDuModule.
+  // (`dossiersModule` peut manquer dans un état réhydraté par redux-persist d'avant ce champ)
+  const dossiers = dossiersModule?.module === module ? dossiersModule.data : [];
+  const loadingDossiers = !!module && (dossiersModule?.module !== module || !!dossiersModule?.loading);
 
   // Même condition utilisée des deux côtés : liste "sélectionnable" (dossiersTicketing, dérivée de
   // la liste globale restreinte aux dossiers où l'utilisateur est affecté) ET vérification directe
@@ -76,8 +84,38 @@ export default function Sidebar({ module }: SidebarProps) {
   const [openPanel, setOpenPanel] = useState<PanelId>(null);
   const [query, setQuery] = useState('');
 
+  // ── Liste des dossiers à jour sans F5 ──
+  // Elle n'était chargée qu'une fois au démarrage (AppLoader) : un dossier créé, attribué ou dont un
+  // module vient d'être activé (ex. hôtel via une demande d'hôtel) n'apparaissait qu'après un F5.
+  // On la relit en arrière-plan : à l'arrivée sur un module, à l'ouverture de la liste, au retour
+  // sur l'onglet du navigateur et à chaque notification reçue.
+  const dernierRafraichissement = useRef(0);
+  const rafraichirDossiers = (force = false) => {
+    const maintenant = Date.now();
+    if (!force && maintenant - dernierRafraichissement.current < 15_000) return; // pas plus d'une fois / 15 s
+    dernierRafraichissement.current = maintenant;
+    dispatch(rafraichirDossiersCommuns()); // liste globale, utilisée par d'autres écrans
+    if (module) dispatch(fetchDossiersDuModule(module));
+  };
+  const rafraichirRef = useRef(rafraichirDossiers);
+  useEffect(() => { rafraichirRef.current = rafraichirDossiers; });
+
+  useEffect(() => { rafraichirRef.current(true); }, [module]);
+  useEffect(() => {
+    const auRetour = () => { if (document.visibilityState === 'visible') rafraichirRef.current(); };
+    document.addEventListener('visibilitychange', auRetour);
+    window.addEventListener('focus', auRetour);
+    const desabonner = onNotification(() => rafraichirRef.current(true));
+    return () => {
+      document.removeEventListener('visibilitychange', auRetour);
+      window.removeEventListener('focus', auRetour);
+      desabonner();
+    };
+  }, []);
+
   const togglePanel = (id: string) => {
     setQuery('');
+    if (id === 'dossiers' && openPanel !== 'dossiers') rafraichirDossiers(true);
     setOpenPanel(prev => (prev === id ? null : id));
   };
   const closePanel = () => setOpenPanel(null);
@@ -106,6 +144,20 @@ export default function Sidebar({ module }: SidebarProps) {
     return pathname.split('/').includes(tab) || pathname.endsWith(tab);
   };
 
+  // Demandes de correction en attente (ticketing, ADMIN) : compteur dans le menu Contrôle
+  const estAdmin = useEstAdmin();
+  const [nbDemandes, setNbDemandes] = useState(0);
+  useEffect(() => {
+    if (module !== 'ticketing' || !estAdmin) return;
+    let actif = true;
+    const maj = () => listerDemandesCorrection('EN_ATTENTE')
+      .then((l) => { if (actif) setNbDemandes(l.length); })
+      .catch(() => { /* route pas encore disponible : pas de compteur */ });
+    maj();
+    const id = window.setInterval(maj, 120_000);
+    return () => { actif = false; window.clearInterval(id); };
+  }, [module, estAdmin, pathname]);
+
   const staticMenuConfig: { title: string; icon: ReactNode; links: NavLink[] }[] = [
     {
       title: 'Contrôle',
@@ -113,6 +165,9 @@ export default function Sidebar({ module }: SidebarProps) {
       links: [
         { label: 'Tableau de bord', path: 'accueil', icon: <FiBarChart2 size={15} />, tab: 'dashboard' },
         { label: 'État',            path: 'accueil', icon: <FiActivity  size={15} />, tab: 'etat'      },
+        ...(module === 'ticketing' && estAdmin
+          ? [{ label: 'Demandes de correction', path: '/dossiers-communs/ticketing/demandes-correction', icon: <FiShield size={15} />, tab: 'demandes-correction', compteur: nbDemandes }]
+          : []),
       ]
     },
     {
@@ -129,6 +184,10 @@ export default function Sidebar({ module }: SidebarProps) {
             { label: 'Raison Annulation',    path: `parametres/${module}`, icon: <FiMap    size={15} />, tab: 'listeRaisonAnnulation' },
             { label: 'Service & spécifique', path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listeService'          },
             { label: 'Exigence de voyage',   path: `parametres/${module}`, icon: <FiMap    size={15} />, tab: 'listeExigence'         },
+            { label: 'Itinéraires',          path: `parametres/${module}`, icon: <FiMap    size={15} />, tab: 'listeItineraire'       },
+            // Packages billet (EVASAN…) et qualités des bénéficiaires (FRONTEND_PROMPT_PACKAGE_BILLET_LOT1.md)
+            { label: 'Packages',             path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listePackage'          },
+            { label: 'Qualités',             path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listeQualite'          },
           ]
         : module === 'hotel'
         ? [
@@ -172,30 +231,30 @@ export default function Sidebar({ module }: SidebarProps) {
       ? [
           { label: 'En-têtes de prospection', path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
           { label: 'Liste Billets',      path: pagesPath, icon: <FiList       size={14} />, tab: 'billet'       },
-          { label: 'Liste Bénéficiaire', path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
+          { label: 'Fiche client',       path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
         ]
       : module === 'hotel'
       ? [
           { label: 'Liste Benchmarking', path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
           { label: 'Liste Reservation',  path: pagesPath, icon: <FiList       size={14} />, tab: 'hotel'        },
-          { label: 'Liste Bénéficiaire', path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
+          { label: 'Fiche client',       path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
         ]
       : module === 'attestation'
       ? [
           { label: 'Entête Attestation', path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
-          { label: 'Liste Bénéficiaire', path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
+          { label: 'Fiche client',       path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
         ]
       : module === 'visa'
       ? [
           { label: 'Liste Prospection',  path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
           { label: 'Liste Reservation',  path: pagesPath, icon: <FiList       size={14} />, tab: 'visa'         },
-          { label: 'Liste Bénéficiaire', path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
+          { label: 'Fiche client',       path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
         ]
       : module === 'assurance'
       ? [
           { label: 'Liste Prospection',  path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
           { label: 'Liste Reservation',  path: pagesPath, icon: <FiList       size={14} />, tab: 'assurance'    },
-          { label: 'Liste Bénéficiaire', path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
+          { label: 'Fiche client',       path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
         ]
       : [];
 
@@ -246,7 +305,7 @@ export default function Sidebar({ module }: SidebarProps) {
           <div className={`w-8 h-8 bg-linear-to-br ${current.gradient} rounded-lg flex items-center justify-center shadow-sm`}>
             <span className="text-white">{current.icon}</span>
           </div>
-          <span className="hidden md:block text-[11px] font-bold text-white uppercase tracking-widest">
+          <span className="hidden md:block text-2xs font-bold text-white uppercase tracking-wider">
             {current.label}
           </span>
         </div>
@@ -274,7 +333,7 @@ export default function Sidebar({ module }: SidebarProps) {
               <span className="block text-xs font-bold text-white truncate">
                 {activeDossier ? `N° ${activeDossier.numero}` : 'Aucun dossier'}
               </span>
-              <span className="block text-[10px] text-slate-300 truncate">
+              <span className="block text-2xs text-slate-300 truncate">
                 {activeDossier?.clientfacture?.libelle || (loadingDossiers ? 'Chargement...' : 'Sélectionner un dossier')}
               </span>
             </span>
@@ -295,10 +354,10 @@ export default function Sidebar({ module }: SidebarProps) {
                 className="w-full flex items-center gap-2 px-3 py-2.5 border-b border-slate-100 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
               >
                 <FiArrowLeft size={12} />
-                <span className="text-[10px] font-bold uppercase tracking-widest">
+                <span className="text-2xs font-bold uppercase tracking-wider">
                   Tous les dossiers {current.label}
                 </span>
-                <span className="ml-auto text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-full">
+                <span className="ml-auto text-2xs font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-full">
                   {dossiersTicketing.length}
                 </span>
               </button>
@@ -353,10 +412,15 @@ export default function Sidebar({ module }: SidebarProps) {
                           <span className="block text-xs font-bold text-slate-800 truncate">
                             N° {dossier.numero}
                           </span>
-                          <span className="block text-[11px] text-slate-500 truncate">
+                          <span className="block text-2xs text-slate-500 truncate">
                             {dossier.clientfacture?.libelle || 'Client...'}
                           </span>
                         </span>
+                        {dossier.isResponsable === false && (
+                          <span className="shrink-0 text-2xs font-semibold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                            Lecture seule
+                          </span>
+                        )}
                         {isActive && <FiCheck size={14} className="text-slate-700 shrink-0" />}
                       </button>
                     );
@@ -373,7 +437,7 @@ export default function Sidebar({ module }: SidebarProps) {
             actions elles-mêmes ne sont pas encore désactivées (Phase 2, module par module). ══ */}
         {isResponsable === false && (
           <div
-            className="hidden md:flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px] font-semibold self-center shrink-0"
+            className="hidden md:flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-200 text-2xs font-semibold self-center shrink-0"
             title={
               responsableUser
                 ? `Responsable de ce dossier : ${responsableUser.prenom} ${responsableUser.nom}`
@@ -434,6 +498,11 @@ export default function Sidebar({ module }: SidebarProps) {
                 >
                   <span className={hasActive ? current.activeText : ''}>{menu.icon}</span>
                   <span className="hidden sm:inline">{menu.title}</span>
+                  {menu.links.some((l) => !!l.compteur) && (
+                    <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-2xs font-bold leading-none text-white">
+                      {menu.links.reduce((n, l) => n + (l.compteur ?? 0), 0)}
+                    </span>
+                  )}
                   <FiChevronDown
                     size={13}
                     className={`text-slate-300 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
@@ -447,7 +516,7 @@ export default function Sidebar({ module }: SidebarProps) {
                       index === 0 ? 'right-0' : 'right-0'
                     }`}
                   >
-                    <div className="px-3 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <div className="px-3 pt-2 pb-1.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
                       {menu.title}
                     </div>
                     {menu.links.map(link => {
@@ -468,6 +537,11 @@ export default function Sidebar({ module }: SidebarProps) {
                         >
                           <span className={active ? current.activeText : 'text-slate-400'}>{link.icon}</span>
                           {link.label}
+                          {!!link.compteur && (
+                            <span className="ml-auto rounded-full bg-amber-500 px-1.5 py-0.5 text-2xs font-bold leading-none text-white">
+                              {link.compteur}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

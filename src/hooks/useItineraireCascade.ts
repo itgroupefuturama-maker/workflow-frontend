@@ -41,6 +41,9 @@ export function useItineraireCascade() {
   const [paysArriveeId, setPaysArriveeIdState] = useState('');
   const [itineraireId, setItineraireIdState] = useState('');
 
+  // Erreur de chargement des pays de départ (sinon la liste restait vide sans explication)
+  const [erreurPaysDepart, setErreurPaysDepart] = useState(false);
+
   const [loading, setLoading] = useState({
     paysDepart: false,
     villeDepart: false,
@@ -52,9 +55,12 @@ export function useItineraireCascade() {
 
   const loadPaysDepart = useCallback(async () => {
     setLoadingKey('paysDepart', true);
+    setErreurPaysDepart(false);
     try {
       const res = await axios.get('/itineraire/options/pays-depart');
       setPaysDepartOptions(res.data?.data ?? []);
+    } catch {
+      setErreurPaysDepart(true);
     } finally {
       setLoadingKey('paysDepart', false);
     }
@@ -190,7 +196,9 @@ export function useItineraireCascade() {
   return {
     paysDepartOptions, villeDepartOptions, paysArriveeOptions, villeArriveeOptions,
     paysDepartId, villeDepartId, paysArriveeId, itineraireId, selectedItineraire,
-    loading,
+    loading, erreurPaysDepart,
+    /** Recharge les pays de départ (ex. après la création d'un itinéraire) */
+    rechargerPaysDepart: loadPaysDepart,
     selectPaysDepart, selectVilleDepart, selectPaysArrivee, selectItineraire,
     presetFromItineraireVoyage, presetFromIds,
     reset,

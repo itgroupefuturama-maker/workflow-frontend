@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import type { PdfDesign } from '../types/pdf-design.types';
 import { drawPageHeader } from '../generators/billet-passager.generator';
+import { adresseUneLigne, agence, contactUneLigne } from '../../../../../../app/parametresAgence';
 
 // ─── Constantes portrait (rétrocompatibilité) ────────────────────────
 export const PAGE_W    = 210;
@@ -111,11 +112,13 @@ export function drawHeader(
   }
   setColor(doc, design.colors.headerText, 'text');
   doc.setFontSize(13); doc.setFont('helvetica', 'bold');
-  doc.text('AL BOURAQ TRAVEL', textX, 12);
+  // Identité de l'agence : Paramètres de l'application (en base, commune à tous les postes)
+  const ag = agence();
+  doc.text(ag.nomCommercial, textX, 12);
   doc.setFontSize(7.5); doc.setFont('helvetica', 'normal');
-  doc.text('Notre réactivité à votre service!', textX, 18);
-  doc.text('Bât. MATURA, RDC – Andranamahery Ankorondrano', textX, 23);
-  doc.text('+261 38 01 637 17 | albouraqtravel@gmail.com', textX, 28);
+  if (ag.slogan) doc.text(ag.slogan, textX, 18);
+  doc.text(adresseUneLigne(ag, false), textX, 23);
+  doc.text(contactUneLigne(ag), textX, 28);
 
   // Titre du document — aligné à droite pour profiter de la largeur en paysage
   const titleX = pageW - margin;

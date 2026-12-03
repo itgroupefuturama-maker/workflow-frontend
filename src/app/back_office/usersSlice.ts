@@ -24,7 +24,6 @@ export interface User {
   dateActivation: string | null;
   dateDesactivation: string | null;
   status: string;
-  motDePasse: string; // Ne l'affiche pas en UI
   profileId: string | null;
   profile: Profile | null;
 }

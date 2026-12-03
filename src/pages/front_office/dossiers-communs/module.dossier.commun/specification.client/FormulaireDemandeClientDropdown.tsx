@@ -139,7 +139,7 @@ const FormulaireDemandeClientDropdown = ({ prestationId, numero, onSuccess }: Pr
       {/* Header */}
       <div className="px-5 py-3 bg-neutral-800 flex items-center justify-between">
         <div>
-          <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-widest">
+          <p className="text-2xs font-semibold text-neutral-400 uppercase tracking-wider">
             Formulaire
           </p>
           <h3 className="text-sm font-bold text-white">
@@ -163,7 +163,7 @@ const FormulaireDemandeClientDropdown = ({ prestationId, numero, onSuccess }: Pr
 
             {/* Ligne numéro + supprimer */}
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
+              <span className="text-2xs font-bold text-neutral-400 uppercase tracking-wider">
                 Champ {index + 1}
               </span>
               {fields.length > 1 && (
@@ -179,7 +179,7 @@ const FormulaireDemandeClientDropdown = ({ prestationId, numero, onSuccess }: Pr
 
             {/* Sélecteur attribut */}
             <div>
-              <label className="block text-[11px] font-medium text-neutral-500 mb-1">
+              <label className="block text-2xs font-medium text-neutral-500 mb-1">
                 Attribut
               </label>
               <div className="relative">
@@ -204,7 +204,7 @@ const FormulaireDemandeClientDropdown = ({ prestationId, numero, onSuccess }: Pr
             {/* Nom — lecture seule si attribut existant, éditable si custom */}
             {(field.demandeClientAttributId || field.isCustom) && (
               <div>
-                <label className="block text-[11px] font-medium text-neutral-500 mb-1">
+                <label className="block text-2xs font-medium text-neutral-500 mb-1">
                   Nom
                 </label>
                 <input
@@ -225,7 +225,7 @@ const FormulaireDemandeClientDropdown = ({ prestationId, numero, onSuccess }: Pr
             {/* Valeur — toujours un input texte libre */}
             {(field.demandeClientAttributId || field.isCustom) && (
               <div>
-                <label className="block text-[11px] font-medium text-neutral-500 mb-1">
+                <label className="block text-2xs font-medium text-neutral-500 mb-1">
                   Valeur
                 </label>
                 <input

@@ -38,7 +38,7 @@ const AuditModal = ({ entity, entityId, entityName, isOpen, onClose }: AuditModa
               <FiClock size={24} />
             </div>
             <div>
-              <h3 className="text-xl font-black text-gray-800 leading-tight">Journal d'Audit</h3>
+              <h3 className="text-xl font-bold text-gray-800 leading-tight">Journal d'Audit</h3>
               <p className="text-sm text-gray-500 font-medium">Tracer des modifications : <span className="text-indigo-600 font-bold">{entityName}</span></p>
             </div>
           </div>
@@ -90,7 +90,7 @@ const AuditModal = ({ entity, entityId, entityName, isOpen, onClose }: AuditModa
                           <span className="text-gray-400 ml-2 text-xs font-medium">({entry.user?.email || 'root'})</span>
                         </div>
                       </div>
-                      <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg border uppercase tracking-wider ${getActionStyle(entry.action)}`}>
+                      <span className={`text-2xs font-bold px-2.5 py-1 rounded-lg border uppercase tracking-wider ${getActionStyle(entry.action)}`}>
                         {entry.action}
                       </span>
                       <span className="text-xs font-bold text-gray-400">
@@ -103,8 +103,8 @@ const AuditModal = ({ entity, entityId, entityName, isOpen, onClose }: AuditModa
                       <div className="p-5 grid grid-cols-1 lg:grid-cols-[1fr,auto,1fr] items-center gap-4">
                         {/* Old Data */}
                         <div className="space-y-2">
-                          <span className="text-[10px] font-bold text-red-500 uppercase tracking-widest pl-1">État Précédent</span>
-                          <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 max-h-48 overflow-auto font-mono text-[11px] leading-relaxed text-gray-600">
+                          <span className="text-2xs font-bold text-red-500 uppercase tracking-wider pl-1">État Précédent</span>
+                          <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 max-h-48 overflow-auto font-mono text-2xs leading-relaxed text-gray-600">
                             {entry.oldValue ? <pre>{JSON.stringify(entry.oldValue, null, 2)}</pre> : <span className="italic opacity-50 text-xs text-gray-400">Néant (Création)</span>}
                           </div>
                         </div>
@@ -116,8 +116,8 @@ const AuditModal = ({ entity, entityId, entityName, isOpen, onClose }: AuditModa
 
                         {/* New Data */}
                         <div className="space-y-2">
-                          <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest pl-1">Nouvel État</span>
-                          <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 max-h-48 overflow-auto font-mono text-[11px] leading-relaxed text-gray-600">
+                          <span className="text-2xs font-bold text-emerald-500 uppercase tracking-wider pl-1">Nouvel État</span>
+                          <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 max-h-48 overflow-auto font-mono text-2xs leading-relaxed text-gray-600">
                             {entry.newValue ? <pre>{JSON.stringify(entry.newValue, null, 2)}</pre> : <span className="italic opacity-50 text-xs text-red-400 uppercase font-bold">Supprimé</span>}
                           </div>
                         </div>

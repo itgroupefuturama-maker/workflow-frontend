@@ -3,15 +3,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import axiosInstance from '../service/Axios';
+import logoLong from '../assets/logoLong.jpg';
 import {
   FiEye,
   FiEyeOff,
   FiLoader,
   FiArrowRight,
-  FiShield,
-  FiGlobe,
-  FiUsers,
-  FiLock,
   FiAlertCircle,
 } from 'react-icons/fi';
 
@@ -21,9 +18,6 @@ const LoginPage = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedInterface, setSelectedInterface] = useState<
-    'front' | 'back'
-  >('front');
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -52,16 +46,6 @@ const LoginPage = () => {
 
       const userData = userResponse.data.data;
 
-      const hasAdminProfile = userData.profiles.some(
-        (p: any) => p.profile?.profil === 'ADMIN'
-      );
-
-      if (selectedInterface === 'back' && !hasAdminProfile) {
-        throw new Error(
-          "Accès refusé : vous n'avez pas les droits d'administrateur."
-        );
-      }
-
       const fullUser = {
         id: userData.id,
         email: userData.email,
@@ -77,18 +61,27 @@ const LoginPage = () => {
         autorisation: userData.autorisation || [],
       };
 
-      const redirectTo =
-        selectedInterface === 'back' ? '/parametre' : '/';
-
       login({
         token: access_token,
         user: fullUser,
       });
 
-      navigate(redirectTo, { replace: true });
+      // Tout le monde arrive sur l'accueil du front office. Les administrateurs passent
+      // au back office avec le bouton « Administration » de l'AppBar.
+      navigate('/', { replace: true });
     } catch (err: any) {
+      // Message du serveur : « Email ou mot de passe incorrect » ou « Compte désactivé »
+      // (compte créé mais pas encore activé, désactivé ou supprimé — sécurité des comptes du 03/12).
+      const msg: string | undefined = err?.response?.data?.message;
+      const statut: number | undefined = err?.response?.status;
       setError(
-        err.message || 'Identifiants incorrects. Veuillez réessayer.'
+        msg === 'Compte désactivé'
+          ? "Votre compte n'est pas actif. Demandez à un administrateur de l'activer."
+          : statut === 401
+            ? msg || 'Email ou mot de passe incorrect.'
+            : !err?.response
+              ? 'Serveur injoignable. Vérifiez votre connexion et réessayez.'
+              : msg || 'Connexion impossible. Veuillez réessayer.'
       );
 
       // Ne pas effacer tout le localStorage :
@@ -98,121 +91,40 @@ const LoginPage = () => {
     }
   };
 
-  const interfaces = [
-    {
-      value: 'front' as const,
-      label: 'Front Office',
-      description: 'Dossiers et réservations',
-      icon: FiUsers,
-    },
-    {
-      value: 'back' as const,
-      label: 'Back Office',
-      description: 'Administration',
-      icon: FiShield,
-    },
-  ];
-
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 px-4 py-10 font-sans text-slate-900 sm:px-6">
-      {/* Décoration légère, sans image de fond */}
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-linear-to-br from-marine-fonce via-marine to-marine-clair px-4 py-10 font-sans text-slate-900 sm:px-6">
+      {/* Décoration : halos bleu ciel (couleurs du logo) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-blue-100/60 blur-3xl"
+        className="pointer-events-none absolute -top-40 -right-32 h-112 w-112 rounded-full bg-ciel/40 blur-3xl"
       />
-
-      {/* En-tête */}
-      <header className="relative mb-8 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
-          <FiGlobe size={22} />
-        </div>
-
-        <div>
-          <p className="text-xl font-bold tracking-tight text-slate-900">
-            Al Bouraq Travel
-          </p>
-          <p className="text-xs font-medium tracking-wide text-slate-500">
-            VOYAGE · ESPACE PROFESSIONNEL
-          </p>
-        </div>
-      </header>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-40 -left-32 h-96 w-96 rounded-full bg-ciel/20 blur-3xl"
+      />
 
       {/* Formulaire */}
       <section className="relative w-full max-w-md">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-9">
-          {/* Introduction */}
-          <div className="mb-7">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
-              <FiLock size={22} />
-            </div>
+        <div className="overflow-hidden rounded-2xl bg-white shadow-2xl shadow-marine-fonce/40">
+          {/* Liseré aux couleurs de la société */}
+          <div aria-hidden="true" className="h-1.5 bg-linear-to-r from-marine via-marine-clair to-ciel" />
 
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <div className="p-6 sm:p-9">
+          {/* Logo + introduction */}
+          <div className="mb-7 text-center">
+            <img
+              src={logoLong}
+              alt="Al Bouraq Travel"
+              className="mx-auto -my-5 h-32 w-auto object-contain mix-blend-multiply brightness-[1.04] contrast-[1.05]"
+            />
+
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-marine-fonce">
               Connexion
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
               Connectez-vous pour accéder à votre espace de travail.
             </p>
-          </div>
-
-          {/* Sélection de l'interface */}
-          <div className="mb-7">
-            <p className="mb-3 text-sm font-semibold text-slate-700">
-              Choisissez votre espace
-            </p>
-
-            <div className="grid grid-cols-2 gap-3">
-              {interfaces.map((item) => {
-                const Icon = item.icon;
-                const isSelected = selectedInterface === item.value;
-
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setSelectedInterface(item.value);
-                      setError('');
-                    }}
-                    className={`group relative flex min-h-[106px] flex-col items-start rounded-xl border p-3.5 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
-                      isSelected
-                        ? 'border-blue-800 bg-blue-50/70'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div
-                      className={`mb-3 flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                        isSelected
-                          ? 'bg-blue-900 text-white'
-                          : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200'
-                      }`}
-                    >
-                      <Icon size={17} />
-                    </div>
-
-                    <span
-                      className={`text-sm font-semibold ${
-                        isSelected ? 'text-blue-950' : 'text-slate-700'
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-
-                    <span className="mt-1 text-xs leading-4 text-slate-500">
-                      {item.description}
-                    </span>
-
-                    {isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-3 top-3 h-2 w-2 rounded-full bg-blue-800"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Formulaire de connexion */}
@@ -236,7 +148,7 @@ const LoginPage = () => {
                 placeholder="vous@albouraq.com"
                 required
                 disabled={isLoading}
-                className="block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 disabled:cursor-not-allowed disabled:bg-slate-50"
+                className="block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-marine focus:ring-4 focus:ring-ciel/25 disabled:cursor-not-allowed disabled:bg-slate-50"
               />
             </div>
 
@@ -262,7 +174,7 @@ const LoginPage = () => {
                   placeholder="Saisissez votre mot de passe"
                   required
                   disabled={isLoading}
-                  className="block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 disabled:cursor-not-allowed disabled:bg-slate-50"
+                  className="block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-marine focus:ring-4 focus:ring-ciel/25 disabled:cursor-not-allowed disabled:bg-slate-50"
                 />
 
                 <button
@@ -274,7 +186,7 @@ const LoginPage = () => {
                       : 'Afficher le mot de passe'
                   }
                   aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex items-center px-4 text-slate-400 transition hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+                  className="absolute inset-y-0 right-0 flex items-center px-4 text-slate-400 transition hover:text-marine focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ciel"
                 >
                   {showPassword ? (
                     <FiEyeOff size={18} />
@@ -303,7 +215,7 @@ const LoginPage = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:bg-blue-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-900/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-marine to-marine-clair px-4 py-3.5 text-sm font-semibold text-white shadow-md shadow-marine/30 transition duration-200 hover:from-marine-fonce hover:to-marine focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ciel/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isLoading ? (
                 <>
@@ -328,12 +240,13 @@ const LoginPage = () => {
               Contactez votre administrateur pour obtenir de l'aide.
             </p>
           </div>
+          </div>
         </div>
 
         {/* Pied de page */}
         <footer className="mt-6 text-center">
-          <p className="text-xs text-slate-400">
-            © {new Date().getFullYear()} Al Bouraq Voyage. Tous droits réservés.
+          <p className="text-xs text-white/60">
+            © {new Date().getFullYear()} Al Bouraq Travel. Tous droits réservés.
           </p>
         </footer>
       </section>

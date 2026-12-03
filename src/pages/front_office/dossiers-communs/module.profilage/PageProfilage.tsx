@@ -39,7 +39,7 @@ const CustomTooltip = ({ active, payload }: any) => {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-white border border-gray-100 rounded-xl shadow-lg px-3 py-2 text-xs">
-      <p className="font-black text-gray-800">{payload[0].name}</p>
+      <p className="font-bold text-gray-800">{payload[0].name}</p>
       <p className="mt-0.5" style={{ color: payload[0].fill ?? payload[0].color }}>
         <span className="font-bold">{payload[0].value}</span> dossier{payload[0].value > 1 ? 's' : ''}
       </p>
@@ -57,9 +57,9 @@ const KpiCard = ({ label, value, sub, icon, color, bg }: {
       <span className={color}>{icon}</span>
     </div>
     <div>
-      <p className="text-2xl font-black text-gray-900 tabular-nums">{value}</p>
+      <p className="text-2xl font-bold text-gray-900 tabular-nums">{value}</p>
       <p className="text-xs font-semibold text-gray-400">{label}</p>
-      {sub && <p className="text-[10px] text-gray-300 mt-0.5">{sub}</p>}
+      {sub && <p className="text-2xs text-gray-300 mt-0.5">{sub}</p>}
     </div>
   </div>
 );
@@ -76,21 +76,21 @@ const ClientRow = ({ c, onClick }: { c: ClientProfilage; onClick: () => void }) 
       {/* Client */}
       <td className="px-5 py-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 text-xs font-black flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center shrink-0">
             {c.libelle?.[0]?.toUpperCase()}
           </div>
           <div>
             <p className="text-sm font-bold text-gray-800 group-hover:text-indigo-600 transition-colors">
               {c.nomComplet}
             </p>
-            <p className="text-[10px] text-gray-400 font-mono">{c.code}</p>
+            <p className="text-2xs text-gray-400 font-mono">{c.code}</p>
           </div>
         </div>
       </td>
 
       {/* Type */}
       <td className="px-5 py-3">
-        <span className={`inline-flex items-center gap-1.5 text-[11px] font-black px-2.5 py-1 rounded-full border ${ts.badge}`}>
+        <span className={`inline-flex items-center gap-1.5 text-2xs font-bold px-2.5 py-1 rounded-full border ${ts.badge}`}>
           <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ts.dot}`} />
           {c.typeClient}
         </span>
@@ -119,7 +119,7 @@ const ClientRow = ({ c, onClick }: { c: ClientProfilage; onClick: () => void }) 
 
       {/* Total */}
       <td className="px-5 py-3">
-        <span className="text-sm font-black text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">
+        <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">
           {c.modules.total}
         </span>
       </td>
@@ -213,8 +213,8 @@ const PageProfilage = () => {
                 <FiArrowLeft size={20} />
             </button>
             <div>
-                <h2 className="text-xl font-black text-gray-900">Profilage des clients</h2>
-                <p className="text-sm text-gray-400 font-medium italic mt-0.5">
+                <h2 className="text-xl font-bold text-gray-900">Profilage des clients</h2>
+                <p className="text-sm text-gray-400 mt-0.5">
                     Vue globale de l'activité par client
                 </p>
             </div>
@@ -267,7 +267,7 @@ const PageProfilage = () => {
               <div className="w-6 h-6 rounded-md bg-indigo-50 flex items-center justify-center">
                 <PieChartIcon size={12} className="text-indigo-600" />
               </div>
-              <p className="text-xs font-black text-gray-500 uppercase tracking-widest">
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">
                 Répartition globale
               </p>
             </div>
@@ -288,7 +288,7 @@ const PageProfilage = () => {
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: d.fill }} />
                     <span className="text-xs text-gray-500">{d.name}</span>
                   </div>
-                  <span className="text-xs font-black text-gray-700">{d.value}</span>
+                  <span className="text-xs font-bold text-gray-700">{d.value}</span>
                 </div>
               ))}
             </div>
@@ -300,13 +300,13 @@ const PageProfilage = () => {
               <div className="w-6 h-6 rounded-md bg-gray-50 flex items-center justify-center">
                 <BarChart3 size={12} className="text-gray-500" />
               </div>
-              <p className="text-xs font-black text-gray-500 uppercase tracking-widest">
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">
                 Comparatif clients
               </p>
               {/* Toggle bar / pie */}
               <div className="ml-auto flex items-center gap-1 bg-gray-100 rounded-xl p-1">
                 <button onClick={() => setChartView('bar')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-2xs font-bold transition-all ${
                     chartView === 'bar'
                       ? 'bg-white text-indigo-600 shadow-sm border border-gray-200'
                       : 'text-gray-400 hover:text-gray-600'
@@ -314,7 +314,7 @@ const PageProfilage = () => {
                   <TableIcon size={11} /> Barres
                 </button>
                 <button onClick={() => setChartView('pie')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-2xs font-bold transition-all ${
                     chartView === 'pie'
                       ? 'bg-white text-indigo-600 shadow-sm border border-gray-200'
                       : 'text-gray-400 hover:text-gray-600'
@@ -332,7 +332,7 @@ const PageProfilage = () => {
                   <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip content={<CustomTooltip />} />
                   <Legend iconSize={8} iconType="circle"
-                    formatter={v => <span className="text-[11px] font-semibold text-gray-500">{v}</span>} />
+                    formatter={v => <span className="text-2xs font-semibold text-gray-500">{v}</span>} />
                   {MODULE_CONFIG.map(m => (
                     <Bar key={m.key} dataKey={m.key} name={m.label} fill={m.color} radius={[3, 3, 0, 0]} maxBarSize={16} />
                   ))}
@@ -348,7 +348,7 @@ const PageProfilage = () => {
                     .filter(d => d.value > 0);
                   return (
                     <div key={c.clientBeneficiaireId} className="flex flex-col items-center gap-1">
-                      <p className="text-[11px] font-black text-gray-600 truncate max-w-full">{c.libelle}</p>
+                      <p className="text-2xs font-bold text-gray-600 truncate max-w-full">{c.libelle}</p>
                       <ResponsiveContainer width="100%" height={110}>
                         <PieChart>
                           <Pie data={pd} cx="50%" cy="50%" outerRadius={42} dataKey="value" labelLine={false}>
@@ -357,7 +357,7 @@ const PageProfilage = () => {
                           <Tooltip content={<CustomTooltip />} />
                         </PieChart>
                       </ResponsiveContainer>
-                      <p className="text-xs font-black text-indigo-600">{c.modules.total} dos.</p>
+                      <p className="text-xs font-bold text-indigo-600">{c.modules.total} dos.</p>
                     </div>
                   );
                 })}
@@ -401,7 +401,7 @@ const PageProfilage = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-blue-800 text-white uppercase text-[10px] font-black tracking-widest">
+                <tr className="bg-blue-800 text-white uppercase text-2xs font-bold tracking-wider">
                   <th className="px-5 py-4 text-left whitespace-nowrap">Client</th>
                   <th className="px-5 py-4 text-left whitespace-nowrap">Type</th>
                   {MODULE_CONFIG.map(m => (

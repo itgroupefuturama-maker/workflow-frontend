@@ -85,7 +85,7 @@ const SubmitVisaLigneModal = ({
   };
 
   const SectionTitle = ({ label }: { label: string }) => (
-    <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest pt-1">{label}</p>
+    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider pt-1">{label}</p>
   );
 
    return (
@@ -111,7 +111,7 @@ const SubmitVisaLigneModal = ({
           <label className="text-xs font-medium text-gray-500">PU Consulat ({devise})</label>
           <div className="rounded-xl px-3 py-2.5 text-sm font-mono bg-gray-50 border border-gray-100 text-gray-500 flex items-center justify-between">
             <span>{puConsulatDevise.toLocaleString('fr-FR')}</span>
-            <span className="text-[10px] text-gray-300">base</span>
+            <span className="text-2xs text-gray-300">base</span>
           </div>
         </div>
 
@@ -120,7 +120,7 @@ const SubmitVisaLigneModal = ({
           <label className="text-xs font-medium text-gray-500">PU Consulat (Ar)</label>
           <div className="rounded-xl px-3 py-2.5 text-sm font-mono bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center justify-between">
             <span>{soummissionPuConsilatAriary ? Number(soummissionPuConsilatAriary).toLocaleString('fr-FR') : '—'}</span>
-            <span className="text-[10px] text-gray-300 shrink-0">auto</span>
+            <span className="text-2xs text-gray-300 shrink-0">auto</span>
           </div>
         </div>
 
@@ -129,7 +129,7 @@ const SubmitVisaLigneModal = ({
           <label className="text-xs font-medium text-gray-500">PU Client (Ar)</label>
           <div className="rounded-xl px-3 py-2.5 text-sm font-mono bg-gray-50 border border-gray-100 text-gray-600 flex items-center justify-between">
             <span>{puClientAriary.toLocaleString('fr-FR')}</span>
-            <span className="text-[10px] text-gray-300">fixe</span>
+            <span className="text-2xs text-gray-300">fixe</span>
           </div>
         </div>
 
@@ -142,7 +142,7 @@ const SubmitVisaLigneModal = ({
               : 'bg-red-50 border-red-200 text-red-600'
           }`}>
             <span>{soummissionCommissionAriary ? Number(soummissionCommissionAriary).toLocaleString('fr-FR') : '—'}</span>
-            <span className="text-[10px] text-gray-300 shrink-0">auto</span>
+            <span className="text-2xs text-gray-300 shrink-0">auto</span>
           </div>
         </div>
       </div>

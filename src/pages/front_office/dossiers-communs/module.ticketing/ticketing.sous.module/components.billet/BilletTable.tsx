@@ -6,13 +6,20 @@ import OdooEnvoisStatus from './OdooEnvoisStatus';
 import { PassagersCell } from './PassagersCell';
 import { MiniaturePreuve } from '../../../../../../components/ui/Preuve';
 import HistoriquePiecesJointes from './HistoriquePiecesJointes';
+import ReprogrammationsLigne from './ReprogrammationsLigne';
+import AnnulationLigne from './AnnulationLigne';
+import FraisLigne from './FraisLigne';
+import { afficheFraisSeuls } from './utils/affichageLigne';
+import { etatCorrection } from './utils/correctionLigne';
 import {
   CLASSES_TON,
   estEnAttente,
+  motifRefusEmissionDirecte,
   estLectureSeule,
   estLigneFrais,
   estTerminee,
   libelleLigne,
+  libelleNature,
   peutAnnuler,
   peutReprogrammer,
   peutReserver,
@@ -20,19 +27,74 @@ import {
 } from './utils/billetStatuts';
 
 import { fmtDevise, fmtNombre } from '../../../../../../utils/format';
-import { AlertTriangle, Building2, Coins, History, Plane, Ticket, User } from 'lucide-react';
+import { AlertTriangle, Building2, Coins, History, Lock, Plane, ShieldCheck, Ticket, User } from 'lucide-react';
 import SelecteurVuesPrix from '../../prospection/SelecteurVuesPrix';
 import BarreGroupes from '../../prospection/BarreGroupes';
 import { useGroupesMasques } from '../../prospection/groupesMasques';
 import { CellulesBillet, EnTeteGroupeBillet, SousEnTetesBillet } from '../../prospection/ColonnesPrixBillet';
 import { aEmission, aResa, useVuesPrix } from '../../prospection/vuesPrix';
+import type { ControleCreditBillet } from './utils/creditBillet';
+import { texteBlocage } from './utils/creditBillet';
+import { Link } from 'react-router-dom';
+import { lienDemandeHotel, STATUT_DEMANDE_HOTEL, type StatutDemandeHotel } from '../../../../../../app/front_office/demandeHotel';
+import { estLigneBilletPackage, groupeDeLigne } from './utils/packageLigne';
+import { fmtPctCommission } from '../../../../../../app/front_office/packageTypes';
 
 // --- Sous-composant pour les cellules de prix (évite la répétition et les erreurs de rendu) ---
-const PriceCell = ({ value, isCurrency = false, className = "" }: { value: number, isCurrency?: boolean, className?: string }) => (
-  <td className={`px-4 py-3 text-right ${className}`}>
-    {isCurrency ? fmtDevise(value) : fmtNombre(value)}
-  </td>
-);
+// Lignes MODIFICATION / ANNULATION : seuls les frais s'affichent (barre sous la ligne), pas les prix
+// (FRONTEND_PROMPT_LIGNE_MODIFIEE_FRAIS.md). Fourni par ligne autour des cellules.
+const MasquerPrix = React.createContext(false);
+// Ligne d'un package avec un prix total : les prix client sont « Inclus » (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §4)
+const PrixInclus = React.createContext(false);
+
+const PriceCell = ({ value, isCurrency = false, className = "", client = false }: { value: number, isCurrency?: boolean, className?: string, client?: boolean }) => {
+  const masquer = React.useContext(MasquerPrix);
+  const inclus = React.useContext(PrixInclus) && client;
+  if (inclus && !masquer) {
+    return <td className="px-4 py-3 text-right text-2xs font-medium text-violet-700" title="Compris dans le prix total du package">Inclus</td>;
+  }
+  return (
+    <td className={`px-4 py-3 text-right ${masquer ? 'text-slate-300' : className}`}>
+      {masquer ? '—' : isCurrency ? fmtDevise(value) : fmtNombre(value)}
+    </td>
+  );
+};
+
+/** Somme de montants (billet + service + pénalité) ; undefined si aucun n'est renseigné */
+const somme = (...valeurs: (number | string | null | undefined)[]): number => {
+  const nombres = valeurs.filter((v) => v !== null && v !== undefined && v !== '').map(Number).filter((n) => !Number.isNaN(n));
+  return (nombres.length ? nombres.reduce((a, b) => a + b, 0) : undefined) as number;
+};
+
+/**
+ * Commission de la ligne de prospection, répartie billet / service.
+ * Le backend ne renvoie que le total : même taux sur billet, service et pénalité, donc on répartit
+ * au prorata des montants compagnie. Le total inclut la commission sur la pénalité.
+ */
+const commissionProspection = (p: {
+  commissionEnAriary?: number | null; montantBilletCompagnieAriary?: number | null;
+  montantServiceCompagnieAriary?: number | null; montantPenaliteCompagnieAriary?: number | null;
+} | null | undefined) => {
+  const total = Number(p?.commissionEnAriary) || 0;
+  const billet = Number(p?.montantBilletCompagnieAriary) || 0;
+  const service = Number(p?.montantServiceCompagnieAriary) || 0;
+  const cie = billet + service + (Number(p?.montantPenaliteCompagnieAriary) || 0);
+  return cie > 0
+    ? { billet: (total * billet) / cie, service: (total * service) / cie, total }
+    : { billet: total, service: 0, total };
+};
+
+/** Commission (billet / service / total) : « — » si absente ou nulle */
+const ComCell = ({ value, devise = false, total = false }: { value?: number | null; devise?: boolean; total?: boolean }) => {
+  const masquer = React.useContext(MasquerPrix);
+  if (masquer) return <td className="px-4 py-3 text-right text-slate-300">—</td>;
+  const v = value === null || value === undefined || Number(value) === 0 ? undefined : Number(value);
+  return (
+    <td className={`px-4 py-3 text-right tabular-nums text-green-700 ${total ? 'font-semibold' : ''}`}>
+      {v === undefined ? <span className="text-slate-300">—</span> : devise ? fmtDevise(v) : fmtNombre(v)}
+    </td>
+  );
+};
 
 interface BilletTableProps {
   loading?: boolean;
@@ -54,6 +116,15 @@ interface BilletTableProps {
   onShowEmission: () => void;
   onAnnulerReservation?: () => void;
   onAnnulerEmission?: () => void;
+  /** Utilisateur ADMIN : peut traiter les demandes de correction */
+  estAdmin?: boolean;
+  /** Limite de crédit Odoo : lignes bloquées et messages (utils/creditBillet.ts) */
+  creditBillet?: ControleCreditBillet;
+  /** Mode « Demander un hôtel » : un bouton radio par ligne pour choisir le vol */
+  selectionHotel?: { ligneId: string | null; onChoisir: (ligneId: string) => void };
+  /** Mode « Émission directe » : cases à cocher sur les lignes (numéros saisis, pas encore émises) */
+  selectionDirecte?: { coches: Set<string>; onBasculer: (ligneId: string) => void };
+  onTraiterDemande?: (ligne: BilletLigne) => void;
 }
 // ────────────────────────────────────────────────
 // Sous-composant pour afficher les services spécifiques
@@ -107,6 +178,11 @@ const BilletTable: React.FC<BilletTableProps> = ({
   onShowEmission,
   onAnnulerReservation,
   onAnnulerEmission,
+  estAdmin = false,
+  onTraiterDemande,
+  creditBillet,
+  selectionHotel,
+  selectionDirecte,
 }) => {
   const [sortOriginAsc, setSortOriginAsc] = useState(true);
   // Ligne dont on affiche l'historique des fichiers
@@ -178,7 +254,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
         {/* Titre + icône filtre */}
         <div className="border-b p-3 border-slate-300 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-[13px] font-semibold text-slate-800 flex items-center gap-2">
+            <h2 className="text-tableau font-semibold text-slate-800 flex items-center gap-2">
               Lignes du billet
             </h2>
             <button
@@ -188,7 +264,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
               >
               <FiFilter size={14} />
               <span>Origin Ligne</span>
-              <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+              <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-2xs font-bold transition-colors ${
                 sortOriginAsc
                   ? 'bg-blue-100 text-blue-700'
                   : 'bg-amber-100 text-amber-700'
@@ -210,6 +286,8 @@ const BilletTable: React.FC<BilletTableProps> = ({
               envoiEnCours={envoiOdooEnCours}
               onApprouver={onApprouver}
               onShowEmission={onShowEmission}
+              blocageVente={creditBillet?.blocageVente ?? null}
+              blocageEmission={creditBillet?.blocageEmission ?? null}
               onAnnulerReservation={onAnnulerReservation}
               onAnnulerEmission={onAnnulerEmission}
             />
@@ -237,19 +315,19 @@ const BilletTable: React.FC<BilletTableProps> = ({
             { key: 'mtCieAriary', label: 'Mt Cie Ar', icon: Building2 },
             { key: 'mtClientDevise', label: 'Mt Client Devise', icon: User },
             { key: 'mtClientAriary', label: 'Mt Client Ar', icon: User },
-            { key: 'mtResa', label: 'Mt Résa', icon: Ticket },
+            { key: 'mtResa', label: 'Totaux Ar', icon: Ticket },
             { key: 'commissions', label: 'Commissions', icon: Coins },
             { key: 'annulation', label: 'Conditions', icon: AlertTriangle },
           ]}
           masques={collapsedGroups}
           onChange={(m) => setCollapsedGroups(m as typeof collapsedGroups)}
           vues={[
-            { id: 'essentiel', label: 'Essentiel', title: 'Infos vol, montants client en ariary, commissions',
-              masques: ['puCieDevise', 'puCieAriary', 'puClientDevise', 'puClientAriary', 'mtCieDevise', 'mtCieAriary', 'mtClientDevise', 'mtResa', 'annulation'] },
+            { id: 'essentiel', label: 'Essentiel', title: 'Infos vol, montants client en ariary, totaux, commissions',
+              masques: ['puCieDevise', 'puCieAriary', 'puClientDevise', 'puClientAriary', 'mtCieDevise', 'mtCieAriary', 'mtClientDevise', 'annulation'] },
             { id: 'compagnie', label: 'Compagnie', title: 'Prix compagnie uniquement',
               masques: ['puClientDevise', 'puClientAriary', 'mtClientDevise', 'mtClientAriary'] },
             { id: 'client', label: 'Client', title: 'Prix client uniquement',
-              masques: ['puCieDevise', 'puCieAriary', 'mtCieDevise', 'mtCieAriary', 'mtResa'] },
+              masques: ['puCieDevise', 'puCieAriary', 'mtCieDevise', 'mtCieAriary'] },
             { id: 'tout', label: 'Tout', masques: [], title: 'Tous les groupes' },
           ]}
         />
@@ -260,6 +338,12 @@ const BilletTable: React.FC<BilletTableProps> = ({
               {/* Ligne 1 — groupes */}
               <tr className="border-b-2 border-slate-300">
                 {/* Colonnes fixes (rowSpan=2) */}
+                {selectionDirecte && (
+                  <th rowSpan={2} className="px-3 py-3 text-center font-semibold text-amber-800 uppercase bg-amber-50 w-16" title="Cochez les lignes à émettre directement">Directe</th>
+                )}
+                {selectionHotel && (
+                  <th rowSpan={2} className="px-3 py-3 text-center font-semibold text-emerald-800 uppercase bg-emerald-50 w-16" title="Choisissez la ligne du vol pour la demande d'hôtel">Hôtel</th>
+                )}
                 <th rowSpan={2} className="px-4 py-3 text-center font-semibold text-slate-700 uppercase bg-slate-100 w-12">N°</th>
                 <th rowSpan={2} className="px-4 py-3 text-left font-semibold text-slate-700 uppercase bg-slate-100 min-w-[130px]">N° Dos Ref</th>
                 <th rowSpan={2} className="px-4 py-3 text-left font-semibold text-slate-700 uppercase bg-slate-100">Origin Ligne</th>
@@ -411,12 +495,27 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 {!collapsedGroups.mtResa && (
                 <th
                   title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                  colSpan={3}
+                  colSpan={2}
                   onClick={() => toggleGroup('mtResa')}
                   className="px-4 py-2 text-center font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
                 >
                   <div className="flex items-center justify-center gap-2">
-                    <Ticket size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Mt Total CIE Prospection
+                    <Ticket size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Totaux Ar Prospection
+                    <span className="text-xs">✕</span>
+                  </div>
+                </th>
+                )}
+
+                {/* Groupe Commission Prospection (masqué avec le groupe « Commissions ») */}
+                {!collapsedGroups.commissions && (
+                <th
+                  title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                  colSpan={3}
+                  onClick={() => toggleGroup('commissions')}
+                  className="px-4 py-2 text-center font-bold text-white uppercase bg-green-700 border-x border-green-500 cursor-pointer hover:bg-green-600 transition-colors select-none"
+                >
+                  <div className="flex items-center justify-center gap-2">
+                    <Coins size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Commission Prospection
                     <span className="text-xs">✕</span>
                   </div>
                 </th>
@@ -551,12 +650,12 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 {!collapsedGroups.mtResa && (
                 <th
                   title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                  colSpan={3}
+                  colSpan={2}
                   onClick={() => toggleGroup('mtResa')}
                   className="px-4 py-2 text-center font-bold text-white uppercase bg-violet-700 border-x border-violet-500 cursor-pointer hover:bg-violet-600 transition-colors select-none"
                 >
                   <div className="flex items-center justify-center gap-2">
-                    <Ticket size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Mt Réservation Réservation
+                    <Ticket size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Totaux Ar Réservation
                     <span className="text-xs">✕</span>
                   </div>
                 </th>
@@ -573,7 +672,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 {!collapsedGroups.commissions && (
                 <th
                   title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                  colSpan={2}
+                  colSpan={6}
                   onClick={() => toggleGroup('commissions')}
                   className="px-4 py-2 text-center font-bold text-white uppercase bg-green-700 border-x border-green-500 cursor-pointer hover:bg-green-600 transition-colors select-none"
                 >
@@ -705,15 +804,22 @@ const BilletTable: React.FC<BilletTableProps> = ({
                   </>
                 )}
 
-                {/* Mt Réservation */}
+                {/* Totaux Ar : billet + service + pénalité */}
                 {!collapsedGroups.mtResa && (
                   <>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50">Billet</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50">Service</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50">Pénalité</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50" title="Total payé à la compagnie : billet + service + pénalité (Ar)">Total Cie</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50" title="Total facturé au client : billet + service + pénalité, taxe incluse (Ar)">Total client</th>
                   </>
                 )}
 
+                {/* Commission Prospection */}
+                {!collapsedGroups.commissions && (
+                  <>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50" title="Commission gagnée sur le billet (prix de prospection)">Billet Ar</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50" title="Commission gagnée sur le service (prix de prospection)">Service Ar</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50" title="Commission totale de la ligne : billet + service + pénalité">Total Ar</th>
+                  </>
+                )}
 
                 </>)}
 
@@ -792,12 +898,11 @@ const BilletTable: React.FC<BilletTableProps> = ({
                   </>
                 )}
 
-                {/* Mt Réservation */}
+                {/* Totaux Ar : billet + service + pénalité */}
                 {!collapsedGroups.mtResa && (
                   <>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-violet-800 bg-violet-50">Billet</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-violet-800 bg-violet-50">Service</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-violet-800 bg-violet-50">Pénalité</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-violet-800 bg-violet-50" title="Total payé à la compagnie : billet + service + pénalité (Ar)">Total Cie</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-violet-800 bg-violet-50" title="Total facturé au client : billet + service + pénalité, taxe incluse (Ar)">Total client</th>
                   </>
                 )}
 
@@ -808,8 +913,12 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 {/* Commissions */}
                 {!collapsedGroups.commissions && (
                   <>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50">Devise</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50">Ariary</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50">Billet</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50">Service</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50" title="Commission de résa : billet + service + pénalité">Total</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50">Billet Ar</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50">Service Ar</th>
+                    <th className="px-4 py-2 text-right text-xs font-semibold text-green-700 bg-green-50" title="Commission de résa : billet + service + pénalité">Total Ar</th>
                   </>
                 )}
 
@@ -835,18 +944,78 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 const terminee     = estTerminee(ligne);
                 const ligneFrais   = estLigneFrais(ligne);
                 const etatLigne    = libelleLigne(ligne);
+                const fraisSeuls   = afficheFraisSeuls(ligne);
+                const ligneDePackage = estLigneBilletPackage(ligne);
+                const groupePackage  = groupeDeLigne(ligne, billet);
 
                 return (
-                    <tr
-                      key={ligne.id}
-                      className={`transition-colors text-xs ${terminee || ligneFrais ? 'bg-slate-50 opacity-60' : 'hover:bg-slate-50/70'}`}
-                    >
+                  <React.Fragment key={ligne.id}>
+                    {/* Plus d'effet grisé / transparent sur les lignes annulées ou de frais : l'état est dans le badge */}
+                    <tr className={`transition-colors text-xs hover:bg-slate-50/70 ${fraisSeuls ? 'border-b-0' : ''}`}>
+                    <MasquerPrix.Provider value={fraisSeuls}>
+                    <PrixInclus.Provider value={!!groupePackage?.avecTotal}>
                       {/* Colonnes fixes */}
-                      <td className="px-4 py-3 text-center text-slate-500 font-medium">{index + 1}</td>
+                      {selectionDirecte && (() => {
+                        const refus = motifRefusEmissionDirecte(billet, ligne);
+                        const coche = selectionDirecte.coches.has(ligne.id);
+                        return (
+                          <td className={`px-3 py-3 text-center ${coche ? 'bg-amber-50' : ''}`} title={refus ?? (coche ? 'Émission directe' : 'Émission normale')}>
+                            <input type="checkbox" aria-label={`Émission directe pour la ligne ${ligne.referenceLine}`}
+                              checked={coche} disabled={!!refus}
+                              onChange={() => selectionDirecte.onBasculer(ligne.id)}
+                              className="h-4 w-4 cursor-pointer accent-amber-600 disabled:cursor-not-allowed disabled:opacity-30" />
+                          </td>
+                        );
+                      })()}
+                      {selectionHotel && (() => {
+                        const refus = terminee ? 'Ligne annulée ou remplacée' : estLigneFrais(ligne) ? "Ligne de frais d'annulation" : null;
+                        return (
+                          <td className={`px-3 py-3 text-center ${selectionHotel.ligneId === ligne.id ? 'bg-emerald-50' : ''}`} title={refus ?? 'Choisir cette ligne'}>
+                            <input type="radio" name="ligne-demande-hotel" aria-label={`Choisir la ligne ${ligne.referenceLine}`}
+                              checked={selectionHotel.ligneId === ligne.id} disabled={!!refus}
+                              onChange={() => selectionHotel.onChoisir(ligne.id)}
+                              className="h-4 w-4 cursor-pointer accent-emerald-600 disabled:cursor-not-allowed disabled:opacity-30" />
+                          </td>
+                        );
+                      })()}
+                      <td className={`px-4 py-3 text-center text-slate-500 font-medium ${ligneDePackage ? 'shadow-[inset_3px_0_0_#8b5cf6]' : ''}`}>{index + 1}</td>
                     <td className={`px-4 py-3 whitespace-nowrap font-mono text-xs font-semibold text-slate-800 ${terminee ? 'line-through' : ''}`}>
                       {ligne.numeroDosRef || p?.numeroDosRef || '—'}
                     </td>
-                      <td className={`px-4 py-3 text-xs text-slate-600 ${terminee ? 'line-through' : ''}`}>{ligne.referenceLine}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">
+                        <span className={terminee ? 'line-through' : ''}>{ligne.referenceLine}</span>
+                        {/* Ligne issue d'un package : rôle (remplace le passager attendu) + package */}
+                        {ligneDePackage && (
+                          <span className="mt-1 flex flex-wrap items-center gap-1">
+                            {fmtPctCommission(p?.commissionPct) && (
+                              <span className="inline-flex items-center rounded-full bg-violet-50 px-2 py-0.5 text-2xs font-medium tabular-nums text-violet-700 ring-1 ring-violet-200"
+                                title="% de commission propre à cette ligne du package">
+                                {fmtPctCommission(p?.commissionPct)}
+                              </span>
+                            )}
+                            {p?.role && (
+                              <span className="inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-2xs font-semibold text-violet-700"
+                                title={p?.qualiteAttendue ? `Qualité attendue : ${p.qualiteAttendue.libelle}` : undefined}>
+                                {p.role}
+                              </span>
+                            )}
+                            <span className="inline-flex items-center rounded-full border border-violet-200 bg-white px-2 py-0.5 text-2xs font-medium text-violet-700"
+                              title={groupePackage ? `Package ${groupePackage.code} · taux figé ${groupePackage.tauxEchange} Ar` : 'Package'}>
+                              📦 {groupePackage?.libelle ?? 'Package'}
+                            </span>
+                          </span>
+                        )}
+                        {/* Modification : changements + frais (surclassement, pénalité, service, commission) */}
+                        <ReprogrammationsLigne reprogrammations={ligne.reprogrammations} referenceLine={ligne.referenceLine} affichage={ligne.affichage} />
+                        {/* Annulation : pénalité + commission + taux (ligne de frais rattachée à la ligne annulée) */}
+                        {ligneFrais ? (
+                          <AnnulationLigne frais={ligne} surLigneFrais
+                            origineRef={sortedLignes.find((x) => x.id === ligne.origineLine)?.referenceLine} />
+                        ) : (
+                          <AnnulationLigne frais={sortedLignes.find((x) => estLigneFrais(x) && x.origineLine === ligne.id)}
+                            origineRef={ligne.referenceLine} />
+                        )}
+                      </td>
                       <td className="px-4 py-3 font-medium text-slate-800">{fournisseurLibelle}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{ligne.reservation || '—'}</td>
                       <td className="px-4 py-3 text-right font-medium">{ligne.prospectionLigne.tauxEchange || '—'}</td>
@@ -855,9 +1024,24 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full border font-semibold whitespace-nowrap ${CLASSES_TON[etatLigne.ton]}`}>
                           {etatLigne.texte}
                         </span>
-                        {ligneFrais && <p className="mt-1 text-[10px] text-slate-500">Frais d'annulation</p>}
+                        {/* Marquée « émission directe », pas encore émise (le libellé « À émettre (directe) » le dit déjà) */}
+                        {ligne.emissionDirecte && !terminee && ligne.etatOdoo !== 'VALIDE' && !etatLigne.texte.includes('directe') && (
+                          <span className="ml-1 inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-2xs font-semibold text-amber-700" title="Marquée en émission directe">Directe</span>
+                        )}
+                        {/* Envoyée pour la facture consolidée (disparaît si la ligne est corrigée) */}
+                        {ligne.consolidationEnvoyee && (
+                          <span className="ml-1 inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-2xs font-semibold text-indigo-700"
+                            title={[
+                              ligne.consolidationEnvoyeeAt && `Consolidée le ${new Date(ligne.consolidationEnvoyeeAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`,
+                              ligne.consolidationEnvoyeePar && `par ${[ligne.consolidationEnvoyeePar.prenom, ligne.consolidationEnvoyeePar.nom].filter(Boolean).join(' ')}`,
+                            ].filter(Boolean).join(' ') || 'Consolidée'}>
+                            Consolidée
+                          </span>
+                        )}
+                        {/* Nature de la ligne (ne change pas) : Initiale / Modification / Frais d'annulation */}
+                        {libelleNature(ligne) && <p className="mt-1 text-2xs text-slate-500">{libelleNature(ligne)}</p>}
                         {ligne.etatOdoo === 'REJETE' && ligne.motifRejet && (
-                          <p className="mt-1 text-[11px] text-red-600 text-left max-w-[220px]">
+                          <p className="mt-1 text-2xs text-red-600 text-left max-w-[220px]">
                             {ligne.motifRejet}
                             {ligne.rejeteAt && (
                               <span className="text-red-400"> — {new Date(ligne.rejeteAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
@@ -920,18 +1104,18 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           il a montantBilletClientDevise — à adapter selon votre modèle */}
                       {!collapsedGroups.puClientDevise && (
                         <>
-                          <PriceCell value={p?.montantBilletClientDevise} isCurrency className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantServiceClientDevise} isCurrency className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantPenaliteClientDevise} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantBilletClientDevise} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantServiceClientDevise} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantPenaliteClientDevise} isCurrency className="font-medium text-emerald-800" />
                         </>
                       )}
 
                       {/* PU Client Ariary - Prospection */}
                       {!collapsedGroups.puClientAriary && (
                         <>
-                          <PriceCell value={p?.montantBilletClientAriary} isCurrency className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantServiceClientAriary} isCurrency className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantPenaliteClientAriary} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantBilletClientAriary} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantServiceClientAriary} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantPenaliteClientAriary} isCurrency className="font-medium text-emerald-800" />
                         </>
                       )}
 
@@ -956,29 +1140,40 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {/* Mt Client Devise - Prospection */}
                       {!collapsedGroups.mtClientDevise && (
                         <>
-                          <PriceCell value={p?.montantBilletClientDevise} isCurrency className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantServiceClientDevise} isCurrency className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantPenaliteClientDevise} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantBilletClientDevise} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantServiceClientDevise} isCurrency className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantPenaliteClientDevise} isCurrency className="font-medium text-emerald-800" />
                         </>
                       )}
 
                       {/* Mt Client Ariary - Prospection */}
                       {!collapsedGroups.mtClientAriary && (
                         <>
-                          <PriceCell value={p?.montantBilletClientAriary} className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantServiceClientAriary} className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantPenaliteClientAriary} className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantBilletClientAriary} className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantServiceClientAriary} className="font-medium text-emerald-800" />
+                          <PriceCell client value={p?.montantPenaliteClientAriary} className="font-medium text-emerald-800" />
                         </>
                       )}
 
-                      {/* Mt Réservation - Prospection (commission + total) */}
+                      {/* Totaux Ar - Prospection */}
                       {!collapsedGroups.mtResa && (
                         <>
-                          <PriceCell value={p?.montantBilletCompagnieAriary} className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantServiceCompagnieAriary} className="font-medium text-emerald-800" />
-                          <PriceCell value={p?.montantPenaliteCompagnieAriary} className="font-medium text-emerald-800" />
+                          <PriceCell value={somme(p?.montantBilletCompagnieAriary, p?.montantServiceCompagnieAriary, p?.montantPenaliteCompagnieAriary)} className="font-semibold text-emerald-900" />
+                          <PriceCell client value={somme(p?.montantBilletClientAriary, p?.montantServiceClientAriary, p?.montantPenaliteClientAriary)} className="font-semibold text-emerald-900" />
                         </>
                       )}
+
+                      {/* Commission Prospection : billet / service / total */}
+                      {!collapsedGroups.commissions && (() => {
+                        const c = commissionProspection(p);
+                        return (
+                          <>
+                            <ComCell value={c.billet} />
+                            <ComCell value={c.service} />
+                            <ComCell value={c.total} total />
+                          </>
+                        );
+                      })()}
 
                       </>)}
 
@@ -1005,18 +1200,18 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {/* PU Client Devise */}
                       {!collapsedGroups.puClientDevise && (
                         <>
-                          <PriceCell value={ligne.puResaBilletClientDevise} isCurrency className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaServiceClientDevise} isCurrency className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaPenaliteClientDevise} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaBilletClientDevise} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaServiceClientDevise} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaPenaliteClientDevise} isCurrency className="font-medium text-violet-800" />
                         </>
                       )}
 
                       {/* PU Client Ariary */}
                       {!collapsedGroups.puClientAriary && (
                         <>
-                          <PriceCell value={ligne.puResaBilletClientAriary} isCurrency className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaServiceClientAriary} isCurrency className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaPenaliteClientAriary} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaBilletClientAriary} className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaServiceClientAriary} className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaPenaliteClientAriary} className="font-medium text-violet-800" />
                         </>
                       )}
 
@@ -1041,28 +1236,27 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {/* Mt Client Devise */}
                       {!collapsedGroups.mtClientDevise && (
                         <>
-                          <PriceCell value={ligne.puResaMontantBilletClientDevise} isCurrency className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaMontantServiceClientDevise} isCurrency className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaMontantPenaliteClientDevise} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaMontantBilletClientDevise} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaMontantServiceClientDevise} isCurrency className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaMontantPenaliteClientDevise} isCurrency className="font-medium text-violet-800" />
                         </>
                       )}
 
                       {/* Mt Client Ariary */}
                       {!collapsedGroups.mtClientAriary && (
                         <>
-                          <PriceCell value={ligne.puResaMontantBilletClientAriary} className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaMontantServiceClientAriary} className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaMontantPenaliteClientAriary} className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaMontantBilletClientAriary} className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaMontantServiceClientAriary} className="font-medium text-violet-800" />
+                          <PriceCell client value={ligne.puResaMontantPenaliteClientAriary} className="font-medium text-violet-800" />
                         </>
                       )}
                       
 
-                      {/* Mt Réservation */}
+                      {/* Totaux Ar - Résa */}
                       {!collapsedGroups.mtResa && (
                         <>
-                          <PriceCell value={ligne.puResaMontantBilletCompagnieAriary} className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaMontantServiceCompagnieAriary} className="font-medium text-violet-800" />
-                          <PriceCell value={ligne.puResaMontantPenaliteCompagnieAriary} className="font-medium text-violet-800" />
+                          <PriceCell value={somme(ligne.puResaMontantBilletCompagnieAriary, ligne.puResaMontantServiceCompagnieAriary, ligne.puResaMontantPenaliteCompagnieAriary)} className="font-semibold text-violet-900" />
+                          <PriceCell client value={somme(ligne.puResaMontantBilletClientAriary, ligne.puResaMontantServiceClientAriary, ligne.puResaMontantPenaliteClientAriary)} className="font-semibold text-violet-900" />
                         </>
                       )}
 
@@ -1071,14 +1265,18 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {/* Prix Émission */}
                       {afficher.EMISSION && (
                         <CellulesBillet vue="EMISSION" liee={{ principale: ligne, toutes: [ligne] }}
-                          collapsed={false} showPenalite tauxTaxe={p?.tauxTaxe} />
+                          collapsed={false} showPenalite tauxTaxe={p?.tauxTaxe} fraisSeuls={fraisSeuls} />
                       )}
 
                       {/* Commissions */}
                       {!collapsedGroups.commissions && (
                         <>
-                          <PriceCell value={ligne.resaCommissionEnDevise} className="font-medium text-green-700" />
-                          <PriceCell value={ligne.resaCommissionEnAriary} className="font-medium text-green-700" />
+                          <ComCell value={ligne.resaCommissionBilletEnDevise} devise />
+                          <ComCell value={ligne.resaCommissionServiceEnDevise} devise />
+                          <ComCell value={ligne.resaCommissionEnDevise} devise total />
+                          <ComCell value={ligne.resaCommissionBilletEnAriary} />
+                          <ComCell value={ligne.resaCommissionServiceEnAriary} />
+                          <ComCell value={ligne.resaCommissionEnAriary} total />
                         </>
                       )}
 
@@ -1109,26 +1307,26 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       <td className="px-4 py-3">
                         <div className="flex flex-row gap-3">
                           <div>
-                            <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">Devis client</p>
+                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Devis client</p>
                             <MiniaturePreuve chemin={prospectionEntete?.preuveClient} libelle="Preuve d'acceptation du devis" />
                           </div>
                           <div>
-                            <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">Accept. client</p>
+                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Accept. client</p>
                             <MiniaturePreuve chemin={ligne.preuveAcceptationClient} libelle="Preuve d'acceptation de la réservation" />
                           </div>
                           <div>
-                            <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">N° résa</p>
+                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">N° résa</p>
                             <MiniaturePreuve chemin={ligne.preuveResa} libelle="Capture du n° de réservation" />
                           </div>
                           <div>
-                            <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">Achat</p>
+                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Achat</p>
                             <MiniaturePreuve chemin={ligne.preuveAchat} libelle="Preuve d'achat (paiement à la compagnie)" />
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setHistoriqueLigne(ligne)}
-                          className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:underline"
+                          className="mt-1.5 inline-flex items-center gap-1 text-2xs font-medium text-slate-500 hover:text-slate-800 hover:underline"
                           title="Tous les fichiers de la ligne, y compris ceux qui ont été remplacés"
                         >
                           <History size={11} /> Historique des fichiers
@@ -1136,12 +1334,27 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       </td>
 
                       <td className="px-4 py-3 text-center min-w-[220px]">
+                        {ligne.demandeHotel && (
+                          <Link to={lienDemandeHotel(ligne.demandeHotel.id)}
+                            title={ligne.demandeHotel.assigneA ? `Agent hôtel : ${ligne.demandeHotel.assigneA.prenom} ${ligne.demandeHotel.assigneA.nom}` : "Voir la demande d'hôtel"}
+                            className={`mb-1.5 mr-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold ring-1 ring-inset hover:underline ${STATUT_DEMANDE_HOTEL[ligne.demandeHotel.statut as StatutDemandeHotel]?.badge ?? ''}`}>
+                            🏨 {STATUT_DEMANDE_HOTEL[ligne.demandeHotel.statut as StatutDemandeHotel]?.court ?? ligne.demandeHotel.statut}
+                          </Link>
+                        )}
+                        {creditBillet?.bloquees.has(ligne.id) && (
+                          <p className="mb-1.5 inline-flex cursor-help items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-2xs font-semibold text-red-700 ring-1 ring-inset ring-red-200"
+                            title={texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Réservation, vente et émission')}>
+                            ⛔ Limite de crédit dépassée
+                          </p>
+                        )}
                         <div className="flex items-center justify-center gap-2 flex-wrap">
 
                           {peutReserver(billet, ligne) && ligne.statut === 'CREER' && (
                             <button
                               onClick={() => handleOpenReservation(ligne)}
-                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-md text-xs font-semibold hover:bg-blue-600 hover:text-white transition-all active:scale-95"
+                              disabled={!!creditBillet?.bloquees.has(ligne.id)}
+                              title={creditBillet?.bloquees.has(ligne.id) ? texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Réservation') : undefined}
+                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-md text-xs font-semibold hover:bg-blue-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blue-50 disabled:hover:text-blue-700"
                             >
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -1165,18 +1378,45 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           {peutSaisirNumeros(billet, ligne) && (
                             <button
                               onClick={() => handleOpenEmission(ligne)}
-                              title="Saisir les numéros de billet compagnie"
-                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-xs font-semibold hover:bg-emerald-600 hover:text-white transition-all active:scale-95"
+                              disabled={!!creditBillet?.bloquees.has(ligne.id)}
+                              title={creditBillet?.bloquees.has(ligne.id) ? texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Achat') : 'Saisir les numéros de billet compagnie'}
+                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-xs font-semibold hover:bg-emerald-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-emerald-50 disabled:hover:text-emerald-700"
                             >
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5z" />
                               </svg>
-                              {ligne.statut === 'CLOTURER' ? 'Corriger les numéros' : 'Acheter'}
+                              {ligne.statut === 'CLOTURER'
+                                ? (etatCorrection(ligne, 'NUMEROS_BILLET', estAdmin).mode === 'DEMANDE'
+                                    ? <><Lock size={12} /> Demander une correction</>
+                                    : 'Corriger les numéros')
+                                : 'Acheter'}
                             </button>
                           )}
 
                           {/* FAIT : modal de choix (réservation / reprogrammation) ; CREER, CLOTURER : reprogrammation seule */}
-                          {peutReprogrammer(billet, ligne) && (
+                          {/* Ligne de package : annulation / modification en bloc de tout le package (lot 5) */}
+                          {ligneDePackage && peutReprogrammer(billet, ligne) && (
+                            <button
+                              type="button"
+                              onClick={() => handleModifier(ligne)}
+                              title={`Modifier tout le package${groupePackage ? ` « ${groupePackage.libelle} »` : ''} : vol, classes, passagers et frais`}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-600 hover:text-white active:scale-95"
+                            >
+                              Modifier le package
+                            </button>
+                          )}
+                          {ligneDePackage && peutAnnuler(billet, ligne) && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemove(ligne)}
+                              title={`Annuler tout le package${groupePackage ? ` « ${groupePackage.libelle} »` : ''} : toutes ses lignes et ses articles`}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white active:scale-95"
+                            >
+                              <FiX size={14} /> Annuler le package
+                            </button>
+                          )}
+
+                          {!ligneDePackage && peutReprogrammer(billet, ligne) && (
                             <button
                               onClick={() => handleModifier(ligne)}
                               className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white active:scale-95"
@@ -1188,7 +1428,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             </button>
                           )}
 
-                          {peutAnnuler(billet, ligne) && (
+                          {!ligneDePackage && peutAnnuler(billet, ligne) && (
                             <button
                               onClick={() => handleRemove(ligne)}
                               className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white active:scale-95"
@@ -1196,6 +1436,30 @@ const BilletTable: React.FC<BilletTableProps> = ({
                               <FiX size={14} />
                               Annuler
                             </button>
+                          )}
+
+                          {/* Demande de correction en attente : badge (agent) ou traitement (admin) */}
+                          {ligne.demandeCorrection?.statut === 'EN_ATTENTE' && !terminee && (
+                            estAdmin && onTraiterDemande ? (
+                              <button
+                                onClick={() => onTraiterDemande(ligne)}
+                                className="flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-all hover:bg-amber-100 active:scale-95"
+                                title={`Motif : ${ligne.demandeCorrection.motif}`}
+                              >
+                                <ShieldCheck size={13} /> Traiter la demande de correction
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700"
+                                title={`Motif : ${ligne.demandeCorrection.motif}`}>
+                                <Lock size={11} /> Correction demandée — en attente d'un administrateur
+                              </span>
+                            )
+                          )}
+                          {ligne.demandeCorrection?.statut === 'REFUSEE' && !terminee && (
+                            <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700"
+                              title={ligne.demandeCorrection.commentaireAdmin ?? ''}>
+                              Correction refusée
+                            </span>
                           )}
 
                           {estEnAttente(ligne) && !terminee && (
@@ -1209,7 +1473,18 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           )}
                         </div>
                       </td>
+                    </PrixInclus.Provider>
+                    </MasquerPrix.Provider>
                     </tr>
+                    {/* Ligne modifiée / annulation : prix inchangé + frais seuls */}
+                    {fraisSeuls && (
+                      <tr className="bg-slate-50/60">
+                        <td colSpan={99} className="px-4 pb-2.5 pt-0">
+                          <FraisLigne ligne={ligne} />
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </tbody>

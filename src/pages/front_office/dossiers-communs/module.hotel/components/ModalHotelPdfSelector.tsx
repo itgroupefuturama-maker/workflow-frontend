@@ -235,7 +235,7 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                 ))}
               </div>
               {audience === 'direction' && (
-                <p className="text-[10px] text-amber-600 mt-1">Inclut commissions et marges</p>
+                <p className="text-2xs text-amber-600 mt-1">Inclut commissions et marges</p>
               )}
             </div>
 
@@ -276,7 +276,7 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
             </div>
 
             {imageError && (
-              <p className="text-[10px] text-red-500 mb-2">{imageError}</p>
+              <p className="text-2xs text-red-500 mb-2">{imageError}</p>
             )}
 
             <div className="space-y-2">
@@ -312,13 +312,13 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                           <span className="text-xs text-neutral-400">• {bench.nuite} nuit(s)</span>
                           <span className="text-xs text-neutral-400">• {bench.ville}</span>
                           {images.length > 0 && (
-                            <span className="flex items-center gap-1 text-[10px] text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded">
+                            <span className="flex items-center gap-1 text-2xs text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded">
                               <FiImage size={10} /> {images.length}
                             </span>
                           )}
                         </div>
                         {isBenchChecked && (
-                          <p className="text-[10px] text-neutral-400 mt-0.5">
+                          <p className="text-2xs text-neutral-400 mt-0.5">
                             {selectedLignesCount} / {ligneIds.length} ligne(s)
                           </p>
                         )}
@@ -339,10 +339,10 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                         {/* ── Upload photos hôtel ── */}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide">
+                            <span className="text-2xs font-semibold text-neutral-500 uppercase tracking-wide">
                               Photos de l'hôtel
                             </span>
-                            <span className="text-[10px] text-neutral-400">
+                            <span className="text-2xs text-neutral-400">
                               {images.length} / {MAX_IMAGES_PER_BENCH}
                             </span>
                           </div>
@@ -356,7 +356,7 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                                 <button
                                   onClick={() => removeImage(bench.id, i)}
                                   className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60
-                                    text-white text-[10px] flex items-center justify-center leading-none
+                                    text-white text-2xs flex items-center justify-center leading-none
                                     opacity-0 group-hover:opacity-100 transition-opacity"
                                 >
                                   ×
@@ -383,12 +383,12 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                         {bench.benchmarkingLigne.length > 0 && (
                           <div>
                             <div className="flex items-center justify-between mb-1">
-                              <span className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide">
+                              <span className="text-2xs font-semibold text-neutral-500 uppercase tracking-wide">
                                 Lignes / Plateformes
                               </span>
                               <button
                                 onClick={() => toggleAllLignes(bench.id, ligneIds)}
-                                className="text-[10px] text-neutral-500 hover:text-neutral-800 underline"
+                                className="text-2xs text-neutral-500 hover:text-neutral-800 underline"
                               >
                                 {selectedLignesCount === ligneIds.length ? 'Tout désélectionner' : 'Tout sélectionner'}
                               </button>
@@ -420,26 +420,26 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                                       <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
                                           <span className="text-xs font-medium text-neutral-800">{ligne.hotel}</span>
-                                          <span className={`text-[10px]  px-1.5 py-0.5 rounded ${ligne.plateforme.nom === 'client' ? 'text-white bg-blue-400' : 'text-neutral-500 bg-neutral-100'}`}>
+                                          <span className={`text-2xs  px-1.5 py-0.5 rounded ${ligne.plateforme.nom === 'client' ? 'text-white bg-blue-400' : 'text-neutral-500 bg-neutral-100'}`}>
                                             {ligne.plateforme.nom}
                                           </span>
                                           {ligne.isBenchMark && (
-                                            <span className="text-[10px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">
+                                            <span className="text-2xs text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">
                                               ★ Benchmark
                                             </span>
                                           )}
                                           {ligne.isRefundable && (
-                                            <span className="text-[10px] text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
+                                            <span className="text-2xs text-green-600 bg-green-50 px-1.5 py-0.5 rounded">
                                               Remboursable
                                             </span>
                                           )}
                                         </div>
                                         <div className="flex items-center gap-3 mt-1">
-                                          <span className="text-[10px] text-neutral-500">
+                                          <span className="text-2xs text-neutral-500">
                                             {ligne.typeChambre.type} • {ligne.nombreChambre} ch.
                                           </span>
                                           {isLigneChecked && ligne.deviseHotel.length > 0 && (
-                                            <span className="text-[10px] text-neutral-400">
+                                            <span className="text-2xs text-neutral-400">
                                               {selectedDvCount} / {dvIds.length} devise(s)
                                             </span>
                                           )}
@@ -459,12 +459,12 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                                     {isLigneChecked && isLigneExpanded && ligne.deviseHotel.length > 0 && (
                                       <div className="border-t border-neutral-100 px-4 py-3 bg-neutral-50 rounded-b-lg space-y-1.5">
                                         <div className="flex items-center justify-between mb-1">
-                                          <span className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide">
+                                          <span className="text-2xs font-semibold text-neutral-500 uppercase tracking-wide">
                                             Devises
                                           </span>
                                           <button
                                             onClick={() => toggleAllDevises(ligne.id, dvIds)}
-                                            className="text-[10px] text-neutral-500 hover:text-neutral-800 underline"
+                                            className="text-2xs text-neutral-500 hover:text-neutral-800 underline"
                                           >
                                             {selectedDvCount === dvIds.length ? 'Tout désélectionner' : 'Tout sélectionner'}
                                           </button>
@@ -488,20 +488,20 @@ export const ModalHotelPdfSelector: React.FC<Props> = ({
                                                 onChange={() => toggleDevise(ligne.id, dv.id)}
                                                 className="w-3 h-3 rounded accent-neutral-800 cursor-pointer"
                                               />
-                                              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                                              <span className="text-2xs font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
                                                 {dv.devise.devise}
                                               </span>
                                               <div className="flex items-center gap-3 flex-wrap">
-                                                <span className="text-[10px] text-neutral-500">
+                                                <span className="text-2xs text-neutral-500">
                                                   Taux : {dv.tauxChange.toLocaleString('fr-FR')}
                                                 </span>
-                                                <span className="text-[10px] text-neutral-600">
+                                                <span className="text-2xs text-neutral-600">
                                                   {Number(dv.nuiteDevise).toLocaleString('fr-FR')} {dv.devise.devise} / nuit
                                                 </span>
-                                                <span className="text-[10px] text-neutral-600">
+                                                <span className="text-2xs text-neutral-600">
                                                   → {Number(dv.nuiteAriary).toLocaleString('fr-FR')} Ar / nuit
                                                 </span>
-                                                <span className="text-[10px] font-medium text-neutral-800">
+                                                <span className="text-2xs font-medium text-neutral-800">
                                                   Total : {dv.montantAriary.toLocaleString('fr-FR')} Ar
                                                 </span>
                                               </div>

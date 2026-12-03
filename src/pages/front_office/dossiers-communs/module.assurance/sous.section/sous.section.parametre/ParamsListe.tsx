@@ -86,7 +86,7 @@ const ParamsListe = () => {
                     <Td>
                       <div>
                         <p className="font-semibold text-slate-700 text-sm">{p.fournisseur.libelle}</p>
-                        <p className="text-[10px] font-mono text-slate-400 uppercase tracking-tighter">{p.fournisseur.code}</p>
+                        <p className="text-2xs font-mono text-slate-400 uppercase tracking-tighter">{p.fournisseur.code}</p>
                       </div>
                     </Td>
                     <Td>
@@ -96,7 +96,7 @@ const ParamsListe = () => {
                       </div>
                     </Td>
                     <Td><Badge status={p.status} /></Td>
-                    <Td className="text-right pr-6 text-[11px] font-medium text-slate-400 uppercase italic">
+                    <Td className="text-right pr-6 text-2xs font-medium text-slate-400 uppercase italic">
                       {fmtDate(p.createdAt)}
                     </Td>
                   </tr>
@@ -111,7 +111,7 @@ const ParamsListe = () => {
                           <section>
                             <header className="flex items-center gap-2 mb-3">
                               <FileText size={14} className="text-indigo-500" />
-                              <h4 className="text-[10px] font-black uppercase tracking-widest text-indigo-500">Documents Requis</h4>
+                              <h4 className="text-2xs font-bold uppercase tracking-wider text-indigo-500">Documents Requis</h4>
                               <div className="h-px flex-1 bg-indigo-100" />
                             </header>
                             <div className="flex flex-wrap gap-2">
@@ -119,8 +119,8 @@ const ParamsListe = () => {
                                 const doc = docs.find(d => d.id === dp.assuranceDocId);
                                 return (
                                   <div key={dp.id} className="flex flex-col p-2 bg-white border border-indigo-100 rounded-lg shadow-xs min-w-[140px]">
-                                    <span className="text-[11px] font-bold text-slate-800 leading-tight">{doc?.document || 'Doc. Inconnu'}</span>
-                                    <span className="text-[9px] font-mono text-indigo-400 uppercase">{doc?.codeDoc || '---'}</span>
+                                    <span className="text-2xs font-bold text-slate-800 leading-tight">{doc?.document || 'Doc. Inconnu'}</span>
+                                    <span className="text-2xs font-mono text-indigo-400 uppercase">{doc?.codeDoc || '---'}</span>
                                   </div>
                                 );
                               })}
@@ -131,18 +131,18 @@ const ParamsListe = () => {
                           <section>
                             <header className="flex items-center gap-2 mb-3">
                               <Layers size={14} className="text-amber-500" />
-                              <h4 className="text-[10px] font-black uppercase tracking-widest text-amber-500">Grille Tarifaire (Plein)</h4>
+                              <h4 className="text-2xs font-bold uppercase tracking-wider text-amber-500">Grille Tarifaire (Plein)</h4>
                               <div className="h-px flex-1 bg-amber-100" />
                             </header>
                             <div className="overflow-hidden bg-white border border-amber-100 rounded-xl">
-                              <table className="w-full text-[11px]">
-                                <thead className="bg-amber-50 text-amber-700 font-bold uppercase text-[9px]">
+                              <table className="w-full text-2xs">
+                                <thead className="bg-amber-50 text-amber-700 font-bold uppercase text-2xs">
                                   <tr>
                                     <th className="px-4 py-2">Durée (jours)</th>
                                     <th className="px-4 py-2">Devise</th>
                                     <th className="px-4 py-2 text-right">Net Assureur</th>
                                     <th className="px-4 py-2 text-right">Commission</th>
-                                    <th className="px-4 py-2 text-right bg-amber-100/50 text-amber-900 font-black italic">Total Client</th>
+                                    <th className="px-4 py-2 text-right bg-amber-100/50 text-amber-900 font-bold italic">Total Client</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-amber-50">
@@ -157,8 +157,8 @@ const ParamsListe = () => {
                                       <td className="px-4 py-2 text-right tabular-nums">{fmtNum(t.prixAssureurDevise)}</td>
                                       <td className="px-4 py-2 text-right tabular-nums font-semibold text-amber-600">{fmtNum(t.commissionDevise)}</td>
                                       <td className="px-4 py-2 text-right tabular-nums bg-indigo-50/30">
-                                        <div className="font-black text-indigo-700">{fmtNum(t.prixClientDevise)} {t.devise}</div>
-                                        <div className="text-[9px] text-slate-400">{fmtNum(t.prixClientAriary)} Ar</div>
+                                        <div className="font-bold text-indigo-700">{fmtNum(t.prixClientDevise)} {t.devise}</div>
+                                        <div className="text-2xs text-slate-400">{fmtNum(t.prixClientAriary)} Ar</div>
                                       </td>
                                     </tr>
                                   ))}
@@ -172,20 +172,20 @@ const ParamsListe = () => {
                             <section>
                               <header className="flex items-center gap-2 mb-3">
                                 <TrendingDown size={14} className="text-violet-500" />
-                                <h4 className="text-[10px] font-black uppercase tracking-widest text-violet-500">Conditions de Réduction</h4>
+                                <h4 className="text-2xs font-bold uppercase tracking-wider text-violet-500">Conditions de Réduction</h4>
                                 <div className="h-px flex-1 bg-violet-100" />
                               </header>
                               <div className="flex flex-wrap gap-4">
                                 {p.assuranceTarifReduit.map((t) => (
                                   <div key={t.id} className="flex items-center gap-3 p-3 bg-white border border-violet-100 rounded-xl shadow-xs">
                                     <div className="text-center px-2 py-1 bg-violet-50 rounded-lg">
-                                      <p className="text-[9px] font-bold text-violet-400 uppercase">Ages</p>
-                                      <p className="text-xs font-black text-violet-700">{t.borneInf} à {t.borneSup} Ans</p>
+                                      <p className="text-2xs font-bold text-violet-400 uppercase">Ages</p>
+                                      <p className="text-xs font-bold text-violet-700">{t.borneInf} à {t.borneSup} Ans</p>
                                     </div>
                                     <div className="h-8 w-px bg-slate-100" />
                                     <div>
-                                      <p className="text-[9px] font-bold text-slate-400 uppercase">Taux Appliqué</p>
-                                      <p className="text-sm font-black text-violet-600">{(t.tauxApplique * 100).toFixed(0)}%</p>
+                                      <p className="text-2xs font-bold text-slate-400 uppercase">Taux Appliqué</p>
+                                      <p className="text-sm font-bold text-violet-600">{(t.tauxApplique * 100).toFixed(0)}%</p>
                                     </div>
                                   </div>
                                 ))}
@@ -224,7 +224,7 @@ const ParamsListe = () => {
             <Input label="Date de mise en application" type="datetime-local" value={form.dateApplication} onChange={e => set('dateApplication', e.target.value)} required />
             
             {createError && (
-              <div className="p-3 bg-red-50 text-red-600 text-[11px] rounded-lg font-medium border border-red-100">
+              <div className="p-3 bg-red-50 text-red-600 text-2xs rounded-lg font-medium border border-red-100">
                 <AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />{createError}
               </div>
             )}

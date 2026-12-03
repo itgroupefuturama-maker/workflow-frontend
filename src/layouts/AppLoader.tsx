@@ -9,6 +9,7 @@ import { fetchPrivileges }          from "../app/back_office/privilegesSlice";
 import { fetchProfiles }            from "../app/back_office/profilesSlice";
 import { fetchAutorisations }       from "../app/back_office/autorisationsSlice";
 import { fetchUsers }               from "../app/back_office/usersSlice";
+import { useEstAdmin } from "../hooks/useEstAdmin";
 import { fetchTransactionTypes }    from "../app/back_office/transactionTypesSlice";
 import { fetchTransactions }        from "../app/back_office/transactionsSlice";
 import { fetchModules }             from "../app/back_office/modulesSlice";
@@ -56,6 +57,8 @@ export default function AppLoader({ children }: { children: React.ReactNode }) {
   
   // ← La clé : on attend que le token soit là
   const token = useSelector((state: RootState) => state.auth.token);
+  // GET /users est réservé aux administrateurs depuis le 03/12 (403 ADMIN_REQUIS sinon)
+  const estAdmin = useEstAdmin();
 
   useEffect(() => {
     if (!token) return; // ← rien ne part sans token
@@ -68,7 +71,7 @@ export default function AppLoader({ children }: { children: React.ReactNode }) {
     dispatch(fetchPrivileges());
     dispatch(fetchProfiles());
     dispatch(fetchAutorisations());
-    dispatch(fetchUsers());
+    if (estAdmin) dispatch(fetchUsers());
     dispatch(fetchTransactionTypes());
     dispatch(fetchTransactions());
     dispatch(fetchModules());
@@ -125,7 +128,7 @@ export default function AppLoader({ children }: { children: React.ReactNode }) {
     dispatch(fetchMessageParams());
     dispatch(fetchCadeauParams());
 
-  }, [dispatch, token]); // ← token en dépendance : refetch si reconnexion
+  }, [dispatch, token, estAdmin]); // ← token en dépendance : refetch si reconnexion
 
   return <>{children}</>;
 }

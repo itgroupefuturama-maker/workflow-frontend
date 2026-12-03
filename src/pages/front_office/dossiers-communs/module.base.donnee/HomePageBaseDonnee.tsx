@@ -205,7 +205,7 @@ const HomePageBaseDonnee = () => {
               className="pl-9 pr-4 py-2 text-xs border border-gray-200 rounded-lg bg-white w-56 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 transition placeholder:text-gray-300"
             />
             {/* Raccourci clavier décoratif */}
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-300 font-mono pointer-events-none">⌘K</span>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-gray-300 font-mono pointer-events-none">⌘K</span>
           </div>
         </div>
 
@@ -227,7 +227,7 @@ const HomePageBaseDonnee = () => {
                   { label: '' },
                 ].map(({ label, icon }) => (
                   <th key={label} className="px-5 py-3.5 text-left">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
+                    <span className="inline-flex items-center gap-1.5 text-2xs font-semibold text-gray-400 uppercase tracking-wider">
                       {label}
                       {icon && label && (
                         <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor" className="text-gray-300">
@@ -272,7 +272,7 @@ const HomePageBaseDonnee = () => {
                   </td>
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center shrink-0">
+                      <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-2xs font-bold flex items-center justify-center shrink-0">
                         {client.libelle?.[0]?.toUpperCase()}
                       </div>
                       <span className="text-sm font-semibold text-gray-800">{client.libelle}</span>

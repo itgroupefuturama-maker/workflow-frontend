@@ -33,6 +33,7 @@ const STATUT_LABELS: Record<string, string> = {
   FAIBLE: 'Faible',
   CRITIQUE: 'Critique',
   LAISSE_PASSER: 'Laissez-passer',
+  OCI: 'OCI (Inde)',
   TITRE_SEJOUR: 'Titre de séjour',
   MODIFIER: 'Modifié',
   ANNULER: 'Annulé',

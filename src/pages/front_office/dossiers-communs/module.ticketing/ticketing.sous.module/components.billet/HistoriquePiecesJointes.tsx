@@ -85,7 +85,7 @@ export default function HistoriquePiecesJointes({ ligneId, referenceLine, nomsPa
             <p className="px-5 py-8 text-center text-sm text-slate-400">Aucun fichier pour cette ligne</p>
           ) : (
             <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+              <thead className="sticky top-0 bg-slate-50 text-left text-2xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-2 font-semibold">Fichier</th>
                   <th className="px-4 py-2 font-semibold">Type</th>
@@ -106,7 +106,7 @@ export default function HistoriquePiecesJointes({ ligneId, referenceLine, nomsPa
                     <td className="px-4 py-2">
                       {LIBELLE_TYPE[pj.type] ?? pj.type}
                       {pj.billetId && nomsPassagers[pj.billetId] && (
-                        <span className="block text-[11px] text-slate-400">{nomsPassagers[pj.billetId]}</span>
+                        <span className="block text-2xs text-slate-400">{nomsPassagers[pj.billetId]}</span>
                       )}
                     </td>
                     <td className="px-4 py-2">{pj.creePar ? `${pj.creePar.prenom} ${pj.creePar.nom}` : '—'}</td>

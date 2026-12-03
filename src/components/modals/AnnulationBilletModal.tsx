@@ -22,13 +22,18 @@ interface Props {
   type: 'reservation' | 'emission';
   loading?: boolean;
   enteteId: string;
+  /** Commission appliquée de l'en-tête du billet (en %) : calculée sur la pénalité, plus de saisie */
+  commissionPct?: number;
 }
 
+// La commission n'est plus saisie (règle du 20/11) :
+//  - commission gagnée = commission déjà calculée sur la ligne annulée (elle est conservée) ;
+//  - commission sur la pénalité = commission appliquée de l'en-tête × pénalité totale.
 const TYPES: { value: AnnulType; label: string; desc: string }[] = [
-  { value: 'SIMPLE', label: 'Simple', desc: 'Condition seulement' },
-  { value: 'COM', label: 'Commission', desc: 'Commission uniquement' },
-  { value: 'PEN', label: 'Pénalité', desc: 'Pénalité uniquement' },
-  { value: 'COM_PEN', label: 'Commission + Pénalité', desc: 'Les deux frais' },
+  { value: 'SIMPLE', label: 'Simple', desc: 'Sans frais' },
+  { value: 'COM', label: 'Commission', desc: 'Commission gagnée sur la ligne' },
+  { value: 'PEN', label: 'Pénalité', desc: 'Pénalité + sa commission' },
+  { value: 'COM_PEN', label: 'Commission + Pénalité', desc: 'Commission gagnée + pénalité + sa commission' },
 ];
 
 // Conditions fréquentes : un clic pré-remplit le texte, modifiable ensuite
@@ -58,6 +63,7 @@ export default function AnnulationBilletModal({
   onSubmit,
   lignes,
   loading = false,
+  commissionPct = 0,
 }: Props) {
   const dispatch = useDispatch<AppDispatch>();
 
@@ -67,7 +73,6 @@ export default function AnnulationBilletModal({
 
   const [typeAnnul, setTypeAnnul] = useState<AnnulType>('SIMPLE');
   const [raison, setRaison] = useState('');
-  const [resaCommDevise, setResaCommDevise] = useState(0);
   const [penalitePu, setPenalitePu] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
 
@@ -106,18 +111,30 @@ export default function AnnulationBilletModal({
   const fmtAr = (n: number) => `${n.toLocaleString('fr-FR')} Ar`;
   const fmtDev = (n: number) =>
     Number(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const resaCommAriary = toAriary(resaCommDevise);
   // Nombre de passagers de la ligne sélectionnée : le montant total de pénalité = PU × nb pax
   const nbPaxDe = (ligneId: string) => {
-    const n = Number((lignes?.find((l) => l.id === ligneId) as any)?.prospectionLigne?.nombre);
+    // Même base que le backend : nombre de passagers de la ligne billet (repli : ligne de prospection)
+    const l = lignes?.find((x) => x.id === ligneId) as any;
+    const n = Number(l?.nombre) || Number(l?.prospectionLigne?.nombre);
     return n > 0 ? n : 1;
   };
   const nbPax = nbPaxDe(selectedLigneId);
   const penaliteMontant = Math.round((Number(penalitePu) || 0) * nbPax * 100) / 100;
   const penaliteAriary = toAriary(penaliteMontant);
+  const pct = Number(commissionPct) || 0;
+  // Commission gagnée sur la ligne annulée (conservée) : celle de la réservation, sinon celle de l'émission
+  const ligneChoisie = lignes?.find((l) => l.id === selectedLigneId);
+  const commissionGagneeDevise = Number(ligneChoisie?.resaCommissionEnDevise) || Number(ligneChoisie?.emissionCommissionEnDevise) || 0;
 
   const avecCommission = typeAnnul === 'COM' || typeAnnul === 'COM_PEN';
   const avecPenalite = typeAnnul === 'PEN' || typeAnnul === 'COM_PEN';
+  // Commission sur la pénalité = % de l'en-tête × pénalité totale (PU × nb pax), arrondie à 2 décimales
+  const commissionPenaliteDevise = avecPenalite ? Math.round(penaliteMontant * pct) / 100 : 0;
+  const commissionLigneDevise = avecCommission ? commissionGagneeDevise : 0;
+  // Commission envoyée = commission gagnée (COM, COM_PEN) + commission sur la pénalité (PEN, COM_PEN)
+  const resaCommDevise = Math.round((commissionLigneDevise + commissionPenaliteDevise) * 100) / 100;
+  const resaCommAriary = toAriary(resaCommDevise);
+  const avecFraisCommission = resaCommDevise > 0 || avecCommission || avecPenalite;
   const conditionObligatoire = typeAnnul !== 'PEN';
 
   // Garde très tôt
@@ -164,9 +181,13 @@ export default function AnnulationBilletModal({
       conditionAnnul: raison.trim(),
     };
 
-    if (avecCommission) {
+    if (avecCommission || avecPenalite) {
+      // Total des commissions (gagnée + sur pénalité), calculé ici et pris tel quel par le backend
       payload.resaCommissionEnDevise = Number(resaCommDevise);
       payload.resaCommissionEnAriary = Number(resaCommAriary);
+      // Détail (traçabilité) : voir BACKEND_ANNULATION_COMMISSION.md
+      payload.commissionLigneEnDevise = commissionLigneDevise;
+      payload.commissionPenaliteEnDevise = commissionPenaliteDevise;
     }
 
     if (avecPenalite) {
@@ -408,31 +429,6 @@ export default function AnnulationBilletModal({
                   <p className={hintCls}>Initialisé avec le taux de réservation de la ligne.</p>
                 </div>
 
-                {avecCommission && (
-                  <SubBlock title="Commission de réservation">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <div>
-                        <label htmlFor="annul-comm" className={labelCls}>Commission (devise)</label>
-                        <input
-                          id="annul-comm"
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={resaCommDevise}
-                          onChange={(e) => setResaCommDevise(Number(e.target.value))}
-                          className={`${inputCls} tabular-nums`}
-                        />
-                      </div>
-                      <div>
-                        <span className={labelCls}>
-                          Commission (Ariary) <span className="font-normal text-slate-400">· calculé</span>
-                        </span>
-                        <div className={readonlyCls}>{fmtAr(resaCommAriary)}</div>
-                      </div>
-                    </div>
-                  </SubBlock>
-                )}
-
                 {avecPenalite && (
                   <SubBlock title="Pénalité d'annulation">
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -462,6 +458,34 @@ export default function AnnulationBilletModal({
                         <div className={readonlyCls}>{fmtAr(penaliteAriary)}</div>
                       </div>
                     </div>
+                  </SubBlock>
+                )}
+
+                {avecFraisCommission && (avecCommission || avecPenalite) && (
+                  <SubBlock title="Commission (calculée)">
+                    <div className="overflow-hidden rounded-md border border-slate-200 text-sm">
+                      {avecCommission && (
+                        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-2">
+                          <span className="text-slate-700">Commission gagnée sur la ligne <span className="text-xs text-slate-400">(conservée)</span></span>
+                          <span className="tabular-nums text-slate-800">{fmtDev(commissionLigneDevise)} · {fmtAr(toAriary(commissionLigneDevise))}</span>
+                        </div>
+                      )}
+                      {avecPenalite && (
+                        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-2">
+                          <span className="text-slate-700">
+                            Commission sur la pénalité <span className="text-xs text-slate-400">({pct.toLocaleString('fr-FR')} % × {fmtDev(penaliteMontant)})</span>
+                          </span>
+                          <span className="tabular-nums text-slate-800">{fmtDev(commissionPenaliteDevise)} · {fmtAr(toAriary(commissionPenaliteDevise))}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-3 bg-slate-50 px-3 py-2 font-semibold">
+                        <span className="text-slate-900">Commission totale</span>
+                        <span className="tabular-nums text-slate-900">{fmtDev(resaCommDevise)} · {fmtAr(resaCommAriary)}</span>
+                      </div>
+                    </div>
+                    <p className={hintCls}>
+                      Pas de saisie : commission déjà calculée sur la ligne{avecPenalite ? ` et commission de l'en-tête (${pct.toLocaleString('fr-FR')} %) sur la pénalité de ${nbPax} pax` : ''}.
+                    </p>
                   </SubBlock>
                 )}
 
@@ -504,9 +528,14 @@ export default function AnnulationBilletModal({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {avecCommission && (
+                        {(avecCommission || avecPenalite) && (
                           <tr>
-                            <td className="px-3 py-2.5 text-slate-800">Commission de réservation</td>
+                            <td className="px-3 py-2.5 text-slate-800">
+                              Commission
+                              <span className="ml-1 text-xs text-slate-400">
+                                ({[avecCommission && 'gagnée sur la ligne', avecPenalite && `${pct.toLocaleString('fr-FR')} % de la pénalité`].filter(Boolean).join(' + ')})
+                              </span>
+                            </td>
                             <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{fmtDev(resaCommDevise)}</td>
                             <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(resaCommAriary)}</td>
                           </tr>
@@ -521,6 +550,16 @@ export default function AnnulationBilletModal({
                             <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(penaliteAriary)}</td>
                           </tr>
                         )}
+                        {/* La commission de l'en-tête ne s'applique plus : le client paie pénalité + commission saisie */}
+                        <tr className="bg-slate-50">
+                          <td className="px-3 py-2.5 font-semibold text-slate-900">Total à facturer au client</td>
+                          <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900">
+                            {fmtDev((Number(resaCommDevise) || 0) + (avecPenalite ? Number(penaliteMontant) || 0 : 0))}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900">
+                            {fmtAr((Number(resaCommAriary) || 0) + (avecPenalite ? Number(penaliteAriary) || 0 : 0))}
+                          </td>
+                        </tr>
                       </tbody>
                     </table>
                   </div>

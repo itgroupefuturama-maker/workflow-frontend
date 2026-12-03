@@ -1,6 +1,8 @@
 // src/components/modals/ItineraireModal.tsx
-import { useEffect, useMemo, useState } from 'react';
+// Création / modification d'un itinéraire (géré dans l'application, plus par Odoo — FRONTEND_PROMPT_ITINERAIRES.md).
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { FiX } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../../app/store';
 import { fetchPays } from '../../app/front_office/parametre_ticketing/paysSlice';
 import {
@@ -9,8 +11,8 @@ import {
   fetchVillesByPays,
   type Itineraire,
 } from '../../app/front_office/parametre_ticketing/itineraireSlice';
-import Button from '../ui/Button';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { toast } from '../Toast/toast';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -21,241 +23,207 @@ interface ItineraireModalProps {
   editingItineraire: Itineraire | null;
 }
 
-export default function ItineraireModal({ isOpen, onClose, onSaved, editingItineraire }: ItineraireModalProps) {
+const champCls =
+  'h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none placeholder:text-slate-300 focus:ring-2 focus:ring-slate-200 disabled:bg-slate-50 disabled:text-slate-400';
+
+/** Contenu monté à chaque ouverture : l'état part de l'itinéraire édité (ou vide) sans effet de synchronisation */
+function ContenuItineraire({ onClose, onSaved, editingItineraire }: Omit<ItineraireModalProps, 'isOpen'>) {
   const dispatch = useAppDispatch();
   const isEdit = !!editingItineraire;
 
   const { items: paysList, loading: paysLoading } = useSelector((state: RootState) => state.pays);
-  const { villesByPaysId, villesLoading, creating, updating, error: reduxError } = useSelector(
-    (state: RootState) => state.itineraire
-  );
+  const { villesByPaysId, villesLoading, creating, updating } = useSelector((state: RootState) => state.itineraire);
 
-  const [paysDepartId, setPaysDepartId] = useState('');
-  const [villeDepartId, setVilleDepartId] = useState('');
-  const [paysArriveeId, setPaysArriveeId] = useState('');
-  const [villeArriveeId, setVilleArriveeId] = useState('');
-  const [libelle, setLibelle] = useState('');
-  const [statut, setStatut] = useState<'ACTIF' | 'INACTIF'>('ACTIF');
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [paysDepartId, setPaysDepartId] = useState(editingItineraire?.paysDepartId ?? '');
+  const [villeDepartId, setVilleDepartId] = useState(editingItineraire?.villeDepartId ?? '');
+  const [paysArriveeId, setPaysArriveeId] = useState(editingItineraire?.paysArriveeId ?? '');
+  const [villeArriveeId, setVilleArriveeId] = useState(editingItineraire?.villeArriveeId ?? '');
+  const [libelle, setLibelle] = useState(editingItineraire?.libelle ?? '');
+  const [statut, setStatut] = useState<'ACTIF' | 'INACTIF'>(editingItineraire?.statut ?? 'ACTIF');
+  const [avecRetour, setAvecRetour] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const saving = creating || updating;
 
-  // Pays chargés une fois à l'ouverture si besoin
+  // Chargements : une seule demande par ouverture (pas de boucle si la liste reste vide)
+  const demande = useRef(false);
   useEffect(() => {
-    if (isOpen && paysList.length === 0 && !paysLoading) {
-      dispatch(fetchPays());
-    }
-  }, [isOpen, paysList.length, paysLoading, dispatch]);
-
-  // Pré-remplissage en édition (et chargement des villes des 2 pays concernés)
-  useEffect(() => {
-    if (!isOpen) return;
-    setLocalError(null);
-
+    if (demande.current) return;
+    demande.current = true;
+    if (paysList.length === 0) dispatch(fetchPays());
     if (editingItineraire) {
-      setPaysDepartId(editingItineraire.paysDepartId);
-      setVilleDepartId(editingItineraire.villeDepartId);
-      setPaysArriveeId(editingItineraire.paysArriveeId);
-      setVilleArriveeId(editingItineraire.villeArriveeId);
-      setLibelle(editingItineraire.libelle);
-      setStatut(editingItineraire.statut);
-      if (!villesByPaysId[editingItineraire.paysDepartId]) {
-        dispatch(fetchVillesByPays(editingItineraire.paysDepartId));
-      }
-      if (!villesByPaysId[editingItineraire.paysArriveeId]) {
-        dispatch(fetchVillesByPays(editingItineraire.paysArriveeId));
-      }
-    } else {
-      setPaysDepartId('');
-      setVilleDepartId('');
-      setPaysArriveeId('');
-      setVilleArriveeId('');
-      setLibelle('');
-      setStatut('ACTIF');
+      if (!villesByPaysId[editingItineraire.paysDepartId]) dispatch(fetchVillesByPays(editingItineraire.paysDepartId));
+      if (!villesByPaysId[editingItineraire.paysArriveeId]) dispatch(fetchVillesByPays(editingItineraire.paysArriveeId));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingItineraire]);
+  }, [dispatch, editingItineraire, paysList.length, villesByPaysId]);
 
-  const villesDepart = useMemo(() => villesByPaysId[paysDepartId] ?? [], [villesByPaysId, paysDepartId]);
-  const villesArrivee = useMemo(() => villesByPaysId[paysArriveeId] ?? [], [villesByPaysId, paysArriveeId]);
+  const fermer = () => { if (!saving) onClose(); };
+  useEscapeKey(true, fermer);
 
-  const handlePaysDepartChange = (value: string) => {
-    setPaysDepartId(value);
-    setVilleDepartId('');
-    setLocalError(null);
+  const paysTries = useMemo(() => [...paysList].sort((a, b) => a.pays.localeCompare(b.pays, 'fr')), [paysList]);
+  const villesDepart = villesByPaysId[paysDepartId] ?? [];
+  const villesArrivee = villesByPaysId[paysArriveeId] ?? [];
+  const nomVilleDepart = villesDepart.find((v) => v.id === villeDepartId)?.ville;
+  const nomVilleArrivee = villesArrivee.find((v) => v.id === villeArriveeId)?.ville;
+  const libelleAuto = nomVilleDepart && nomVilleArrivee ? `${nomVilleDepart} - ${nomVilleArrivee}` : '';
+  const villesModifiees = isEdit && (villeDepartId !== editingItineraire!.villeDepartId || villeArriveeId !== editingItineraire!.villeArriveeId);
+
+  const choisirPays = (sens: 'depart' | 'arrivee', value: string) => {
+    if (sens === 'depart') { setPaysDepartId(value); setVilleDepartId(''); }
+    else { setPaysArriveeId(value); setVilleArriveeId(''); }
+    setError(null);
     if (value && !villesByPaysId[value]) dispatch(fetchVillesByPays(value));
   };
-
-  const handlePaysArriveeChange = (value: string) => {
-    setPaysArriveeId(value);
-    setVilleArriveeId('');
-    setLocalError(null);
-    if (value && !villesByPaysId[value]) dispatch(fetchVillesByPays(value));
-  };
-
-  useEscapeKey(isOpen, onClose);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLocalError(null);
+    if (!villeDepartId || !villeArriveeId) { setError("Veuillez choisir une ville de départ et une ville d'arrivée."); return; }
+    if (villeDepartId === villeArriveeId) { setError("Le départ et l'arrivée doivent être différents."); return; }
 
-    if (!villeDepartId || !villeArriveeId) {
-      setLocalError('Veuillez sélectionner une ville de départ et une ville d\'arrivée.');
+    const base = { villeDepartId, villeArriveeId, libelle: libelle.trim() || undefined, statut };
+
+    if (isEdit) {
+      const res = await dispatch(updateItineraire({ id: editingItineraire!.id, ...base }));
+      if (updateItineraire.fulfilled.match(res)) {
+        toast.success('Itinéraire modifié');
+        onSaved(); onClose();
+      } else {
+        // 409 si les villes changent alors que l'itinéraire est déjà utilisé par une ligne
+        setError((res.payload as string) || "Erreur lors de la modification de l'itinéraire");
+      }
       return;
     }
-    if (villeDepartId === villeArriveeId) {
-      setLocalError('Le départ et l\'arrivée doivent être différents.');
-      return;
-    }
 
-    const payload = {
-      villeDepartId,
-      villeArriveeId,
-      libelle: libelle.trim() || undefined,
-      statut,
-    };
-
-    const resultAction = isEdit
-      ? await dispatch(updateItineraire({ id: editingItineraire!.id, ...payload }))
-      : await dispatch(createItineraire(payload));
-
-    const succeeded = isEdit
-      ? updateItineraire.fulfilled.match(resultAction)
-      : createItineraire.fulfilled.match(resultAction);
-
-    if (succeeded) {
-      onSaved();
-      onClose();
+    const res = await dispatch(createItineraire({ ...base, avecRetour }));
+    if (createItineraire.fulfilled.match(res)) {
+      const cree = res.payload;
+      if (avecRetour && cree.retour) toast.success(`Aller ${cree.code} et retour ${cree.retour.code} créés`);
+      else if (avecRetour) toast.success(`Aller ${cree.code ?? ''} créé — le retour existait déjà`);
+      else toast.success(`Itinéraire ${cree.code ?? ''} créé`);
+      onSaved(); onClose();
     } else {
-      setLocalError((resultAction as any).payload as string);
+      // 409 doublon (« L'itinéraire "A → B" existe déjà (IT-n) »), 400 départ = arrivée
+      setError((res.payload as string) || "Erreur lors de la création de l'itinéraire");
     }
   };
 
+  const selectVille = (value: string, onChange: (v: string) => void, paysId: string, villes: { id: string; ville: string }[]) => (
+    <select value={value} onChange={(e) => { onChange(e.target.value); setError(null); }} className={champCls} disabled={!paysId} required>
+      <option value="">{!paysId ? "Choisir d'abord le pays" : villesLoading && villes.length === 0 ? 'Chargement…' : '— Sélectionner —'}</option>
+      {villes.map((v) => <option key={v.id} value={v.id}>{v.ville}</option>)}
+    </select>
+  );
+  const selectPays = (value: string, sens: 'depart' | 'arrivee') => (
+    <select value={value} onChange={(e) => choisirPays(sens, e.target.value)} className={champCls} required>
+      <option value="">{paysLoading && paysList.length === 0 ? 'Chargement…' : '— Sélectionner —'}</option>
+      {paysTries.map((p) => <option key={p.id} value={p.id}>{p.pays}</option>)}
+    </select>
+  );
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
-        <h2 className="text-xl font-bold mb-1">{isEdit ? "Modifier l'itinéraire" : 'Nouvel itinéraire'}</h2>
-        {isEdit && (
-          <p className="text-xs text-slate-400 mb-5">
-            Changer les villes est refusé si cet itinéraire est déjà utilisé par une ligne — il faudra le
-            désactiver et en créer un nouveau.
-          </p>
-        )}
-        {!isEdit && <div className="mb-5" />}
-
-        {(localError || reduxError) && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4 text-sm">
-            {localError || reduxError}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Pays de départ *</label>
-              <select
-                value={paysDepartId}
-                onChange={(e) => handlePaysDepartChange(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              >
-                <option value="">-- Sélectionner --</option>
-                {paysList.map((p) => (
-                  <option key={p.id} value={p.id}>{p.pays}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Ville de départ *</label>
-              <select
-                value={villeDepartId}
-                onChange={(e) => { setVilleDepartId(e.target.value); setLocalError(null); }}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
-                disabled={!paysDepartId}
-                required
-              >
-                <option value="">
-                  {!paysDepartId ? 'Choisir un pays d\'abord' : villesLoading ? 'Chargement...' : '-- Sélectionner --'}
-                </option>
-                {villesDepart.map((v) => (
-                  <option key={v.id} value={v.id}>{v.ville}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Pays d'arrivée *</label>
-              <select
-                value={paysArriveeId}
-                onChange={(e) => handlePaysArriveeChange(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              >
-                <option value="">-- Sélectionner --</option>
-                {paysList.map((p) => (
-                  <option key={p.id} value={p.id}>{p.pays}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Ville d'arrivée *</label>
-              <select
-                value={villeArriveeId}
-                onChange={(e) => { setVilleArriveeId(e.target.value); setLocalError(null); }}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
-                disabled={!paysArriveeId}
-                required
-              >
-                <option value="">
-                  {!paysArriveeId ? 'Choisir un pays d\'abord' : villesLoading ? 'Chargement...' : '-- Sélectionner --'}
-                </option>
-                {villesArrivee.map((v) => (
-                  <option key={v.id} value={v.id}>{v.ville}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={fermer}>
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Libellé <span className="text-slate-400 font-normal">(facultatif — auto-généré sinon)</span>
-            </label>
-            <input
-              type="text"
-              value={libelle}
-              onChange={(e) => setLibelle(e.target.value)}
-              placeholder="ex: Antananarivo - Paris"
-              className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <h2 className="text-base font-semibold text-slate-900">
+              {isEdit ? `Modifier l'itinéraire ${editingItineraire!.code}` : 'Nouvel itinéraire'}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {isEdit ? "Les villes ne peuvent plus changer si l'itinéraire est utilisé par une ligne : désactivez-le et créez-en un autre."
+                : 'Trajet proposé dans la saisie des lignes (pays et villes créés par Odoo).'}
+            </p>
+          </div>
+          <button type="button" onClick={fermer} aria-label="Fermer"
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-800">
+            <FiX size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+          <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+            {error && <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2.5 text-tableau text-red-700">{error}</div>}
+
+            <div>
+              <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">Départ</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">Pays <span className="text-red-500">*</span></label>
+                  {selectPays(paysDepartId, 'depart')}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">Ville <span className="text-red-500">*</span></label>
+                  {selectVille(villeDepartId, setVilleDepartId, paysDepartId, villesDepart)}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">Arrivée</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">Pays <span className="text-red-500">*</span></label>
+                  {selectPays(paysArriveeId, 'arrivee')}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">Ville <span className="text-red-500">*</span></label>
+                  {selectVille(villeArriveeId, setVilleArriveeId, paysArriveeId, villesArrivee)}
+                </div>
+              </div>
+              {villeDepartId && villeDepartId === villeArriveeId && (
+                <p className="mt-1 text-2xs text-amber-700">Le départ et l'arrivée doivent être différents.</p>
+              )}
+              {villesModifiees && (
+                <p className="mt-1 text-2xs text-amber-700">Changement de villes : refusé si l'itinéraire est déjà utilisé par une ligne.</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-[1fr_140px] gap-3 border-t border-slate-100 pt-4">
+              <div>
+                <label className="mb-1 block text-xs text-slate-500">Libellé <span className="text-slate-400">(facultatif)</span></label>
+                <input type="text" value={libelle} onChange={(e) => setLibelle(e.target.value)}
+                  placeholder={libelleAuto || 'Ex. : Antananarivo - Paris'} className={champCls} />
+                {!libelle.trim() && libelleAuto && <p className="mt-1 text-2xs text-slate-400">Sera enregistré : « {libelleAuto} »</p>}
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-500">Statut</label>
+                <select value={statut} onChange={(e) => setStatut(e.target.value as 'ACTIF' | 'INACTIF')} className={champCls}>
+                  <option value="ACTIF">Actif</option>
+                  <option value="INACTIF">Inactif</option>
+                </select>
+              </div>
+            </div>
+
+            {!isEdit && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-slate-50 px-3 py-2.5 ring-1 ring-inset ring-slate-200">
+                <input type="checkbox" checked={avecRetour} onChange={(e) => setAvecRetour(e.target.checked)} className="mt-0.5 accent-slate-900" />
+                <span className="text-tableau text-slate-700">
+                  Créer aussi le retour
+                  <span className="block text-xs text-slate-500">
+                    {libelleAuto ? `« ${nomVilleArrivee} - ${nomVilleDepart} »` : 'Ville d\'arrivée → ville de départ'}, ignoré s'il existe déjà.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Statut</label>
-            <select
-              value={statut}
-              onChange={(e) => setStatut(e.target.value as 'ACTIF' | 'INACTIF')}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="ACTIF">Actif</option>
-              <option value="INACTIF">Inactif</option>
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+          <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+            <button type="button" onClick={fermer} disabled={saving}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
               Annuler
-            </Button>
-            <Button type="submit" variant="primary" disabled={saving}>
-              {saving && <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />}
-              Enregistrer
-            </Button>
+            </button>
+            <button type="submit" disabled={saving}
+              className="flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+              {saving && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />}
+              {isEdit ? 'Enregistrer' : avecRetour ? 'Créer aller et retour' : 'Créer'}
+            </button>
           </div>
         </form>
       </div>
     </div>
   );
+}
+
+export default function ItineraireModal({ isOpen, ...props }: ItineraireModalProps) {
+  if (!isOpen) return null;
+  return <ContenuItineraire key={props.editingItineraire?.id ?? 'nouveau'} {...props} />;
 }

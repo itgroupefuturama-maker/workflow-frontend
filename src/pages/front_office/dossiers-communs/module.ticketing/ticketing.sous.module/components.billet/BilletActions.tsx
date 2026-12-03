@@ -16,6 +16,9 @@ interface BilletActionsProps {
   envoiEnCours?: 'VENTE' | 'ACHAT' | null;
   onApprouver: (billetId: string) => void;
   onShowEmission: () => void;
+  /** Limite de crédit dépassée : messages de blocage (null = autorisé) */
+  blocageVente?: string | null;
+  blocageEmission?: string | null;
   onAnnulerReservation?: () => void;     // ← nouveau
   onAnnulerEmission?: () => void;        // ← nouveau
 }
@@ -71,13 +74,16 @@ export const BilletActions = ({
   envoiEnCours = null,
   onApprouver,
   onShowEmission,
+  blocageVente = null,
+  blocageEmission = null,
 }: BilletActionsProps) => {
   // Statut et etatOdoo calculés par le backend : le front ne fait qu'afficher l'état
   const etatDossier = libelleDossier(billet);
   const resume = texteResumeLignes(billet?.resumeLignes);
 
-  const motifApprouver = motifBlocageApprouver(billet, lignes);
-  const motifEmettre = motifBlocageEmettre(billet, lignes);
+  // Règles du dossier d'abord, puis la limite de crédit du client
+  const motifApprouver = motifBlocageApprouver(billet, lignes) ?? blocageVente;
+  const motifEmettre = motifBlocageEmettre(billet, lignes) ?? blocageEmission;
 
   return (
     <div className="flex flex-wrap gap-2 justify-end items-center">
@@ -86,7 +92,7 @@ export const BilletActions = ({
           {etatDossier.texte}
           {billet?.etatOdoo === 'REJETE' && <span className="font-medium">· À corriger</span>}
         </span>
-        {resume && <span className="text-[11px] text-slate-500">{resume}</span>}
+        {resume && <span className="text-2xs text-slate-500">{resume}</span>}
       </div>
 
       {/* Dossier annulé : aucun bouton. Facturer / Régler : déclenchés par Odoo, pas de bouton */}
@@ -111,6 +117,7 @@ export const BilletActions = ({
             disabled={envoiEnCours !== null || !!motifEmettre}
             motif={motifEmettre}
           />
+
         </>
       )}
     </div>

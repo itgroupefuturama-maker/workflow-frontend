@@ -103,7 +103,7 @@ const ProspectionTab = ({ prestationId }: Props) => {
                 }`}
               >
                 Liste des Prospections
-                <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
+                <span className={`ml-2 px-1.5 py-0.5 rounded-md text-2xs ${
                   activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'
                 }`}>
                   {prospections.length}
@@ -193,7 +193,7 @@ const ProspectionTab = ({ prestationId }: Props) => {
                             <p className="font-bold text-gray-800 text-sm">
                               {entete.prestation.numeroDos}
                             </p>
-                            <span className="font-mono text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-0.5 rounded-md font-bold">
+                            <span className="font-mono text-2xs bg-white border border-gray-200 text-gray-700 px-2 py-0.5 rounded-md font-bold">
                               {entete.consulat.libelle}
                             </span>
                           </div>
@@ -242,7 +242,7 @@ const ProspectionTab = ({ prestationId }: Props) => {
                           "
                         >
                           Voir détail 
-                          <span className="text-[10px] ml-0.5 opacity-80">→</span>
+                          <span className="text-2xs ml-0.5 opacity-80">→</span>
                         </button>
                       </div>
                     </div>
@@ -261,7 +261,7 @@ const ProspectionTab = ({ prestationId }: Props) => {
                               {[
                                 'Nb', 'Départ', 'Retour', 'État visa', 'PU consulat (Ar)', 'PU client (Ar)', 'Devise', 'Taux'
                               ].map(h => (
-                                <th key={h} className="px-4 py-2.5 text-left text-[10px] font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">
+                                <th key={h} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider text-gray-400 whitespace-nowrap">
                                   {h}
                                 </th>
                               ))}
@@ -347,7 +347,7 @@ const ProspectionTab = ({ prestationId }: Props) => {
           submitDisabled={!prestationId || !selectedConsulatId}
         >
           <div>
-            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-widest mb-2">
+            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
               Consulat <span className="text-red-500">*</span>
             </label>
             <select

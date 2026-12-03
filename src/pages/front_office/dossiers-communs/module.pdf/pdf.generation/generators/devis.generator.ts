@@ -1,504 +1,738 @@
 import jsPDF from 'jspdf';
-import type { DevisListItem, DevisLigne } from '../types/devis.types';
+import type { DevisListItem, DevisLigne, DevisExigence } from '../types/devis.types';
 import type { PdfDesign, PdfAudience } from '../types/pdf-design.types';
-import {
-  Cursor, checkPage, drawWatermark, drawSeparator, drawSectionTitle,
-  drawHeader, drawTable, drawKeyValues, drawFooter, fmt,
-  MARGIN, CONTENT_W, setColor,
-} from '../lib/pdf-base';
+import { drawWatermark, fmt } from '../lib/pdf-base';
+import { adresseUneLigne, agence, contactUneLigne } from '../../../../../../app/parametresAgence';
 
-// ─── Sanitize pour jsPDF (helvetica = Latin-1 uniquement) ────────────
+// ---------------------------------------------------------------------
+// DEVIS PDF - mise en page unique, deux audiences :
+//   - client    : itineraire, prix clair, conditions, signature
+//   - direction : + synthese financiere, commissions (% / devise / Ar),
+//                 detail achat compagnie vs vente client par vol
+// Les couleurs, le logo, le cachet et les textes viennent du PdfDesign.
+// ---------------------------------------------------------------------
+
+type RGB = [number, number, number];
+type Align = 'left' | 'center' | 'right';
+type Cell = string | string[];
+
+const PW = 210;
+const PH = 297;
+const M = 14;
+const CW = PW - 2 * M;
+const BOTTOM = PH - 20; // zone reservee au pied de page
+
+const C: Record<
+  'ink' | 'text' | 'muted' | 'light' | 'line' | 'soft' | 'white' | 'sub'
+  | 'green' | 'greenBg' | 'red' | 'amber' | 'amberBg',
+  RGB
+> = {
+  ink:     [15, 23, 42],
+  text:    [51, 65, 85],
+  muted:   [100, 116, 139],
+  light:   [148, 163, 184],
+  line:    [226, 232, 240],
+  soft:    [248, 250, 252],
+  white:   [255, 255, 255],
+  sub:     [203, 213, 225],
+  green:   [4, 120, 87],
+  greenBg: [236, 253, 245],
+  red:     [185, 28, 28],
+  amber:   [180, 83, 9],
+  amberBg: [255, 251, 235],
+};
+
+// Identité de l'agence lue au moment de la génération (Paramètres de l'application, en base)
+const AGENCE = {
+  get nom() { return agence().nomCommercial; },
+  get slogan() { return agence().slogan || `Agence de voyages - ${agence().pays ?? 'Madagascar'}`; },
+  get adresse() { return adresseUneLigne(); },
+  get contact() { return contactUneLigne(agence(), 1, '  |  '); },
+};
+
+// --- Texte : helvetica = Latin-1 uniquement --------------------------
 function sanitize(s: string): string {
   return s
-    .replace(/→/g, '>').replace(/←/g, '<').replace(/↔/g, '<>')
-    .replace(/⇒/g, '=>').replace(/⇐/g, '<=')
-    .replace(/–/g, '-').replace(/—/g, '-')
-    .replace(/«/g, '"').replace(/»/g, '"')
-    .replace(/\u201C/g, '"').replace(/\u201D/g, '"')
-    .replace(/\u00A0/g, ' ').replace(/\u202F/g, ' ')
-    .replace(/·/g, '.').replace(/•/g, '-')
-    .replace(/×/g, 'x').replace(/÷/g, '/');
+    .replace(/\u2192/g, '>').replace(/\u2190/g, '<').replace(/\u2194/g, '<>')
+    .replace(/\u21D2/g, '=>').replace(/\u21D0/g, '<=')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D\u00AB\u00BB]/g, '"')
+    .replace(/[\u00A0\u202F]/g, ' ')
+    .replace(/\u00B7/g, '|').replace(/\u2022/g, '-').replace(/\u2026/g, '...')
+    .replace(/\u00D7/g, 'x').replace(/\u00F7/g, '/')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[^\u0000-\u00FF]/g, '');
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// FONCTIONS PRIVÉES — STYLE EMIRATES
-// ─────────────────────────────────────────────────────────────────────
+const t = (v: unknown, fb = '-'): string =>
+  v === null || v === undefined || v === '' ? fb : sanitize(String(v));
+const num = (v: unknown): number => {
+  const x = Number(v);
+  return Number.isFinite(x) ? x : 0;
+};
+const ar = (v: unknown) => fmt.ariary(Math.round(num(v)));
+const dev = (v: unknown, devise?: string | null) =>
+  `${fmt.number(num(v), 2)}${devise ? ` ${t(devise, '')}` : ''}`;
+const pct = (v: unknown) => `${fmt.number(num(v), 2)} %`;
+const label = (s: unknown): string => {
+  const x = t(s, '');
+  if (!x) return '-';
+  const clean = x.replace(/_/g, ' ').toLowerCase();
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+};
 
-function drawEmiMeta(
-  doc: jsPDF,
-  cur: Cursor,
-  devis: DevisListItem,
-  design: PdfDesign,
-) {
-  const ent = devis.prospectionEntete;
-  const items = [
-    { label: 'Ref. Devis',  value: sanitize(devis.reference) },
-    { label: 'Fournisseur', value: sanitize(ent?.fournisseur?.libelle ?? '-') },
-    { label: 'Type de vol', value: sanitize(fmt.replace_(ent?.typeVol ?? '-')) },
-  ];
+function validDate(iso?: string | null): Date | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+const longDate = (iso?: string | null) => {
+  const d = validDate(iso);
+  return d
+    ? sanitize(d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }))
+    : '-';
+};
+const shortDate = (iso?: string | null) => (validDate(iso) ? fmt.date(iso as string) : '-');
+const hour = (iso?: string | null) => {
+  const d = validDate(iso);
+  return d ? sanitize(d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : '--:--';
+};
 
-  const bandH = 18;
-  doc.setFillColor(...design.colors.headerBg);
-  doc.rect(MARGIN - 2, cur.y, CONTENT_W + 4, bandH, 'F');
-
-  const colW = CONTENT_W / items.length;
-  items.forEach((item, i) => {
-    const x = MARGIN + i * colW;
-    doc.setFontSize(5.5);
-    doc.setFont('helvetica', 'normal');
-    setColor(doc, [160, 170, 200], 'text');
-    doc.text(item.label.toUpperCase(), x + 2, cur.y + 5);
-    doc.setFontSize(7.5);
-    doc.setFont('helvetica', 'bold');
-    setColor(doc, [255, 255, 255], 'text');
-    doc.text(item.value, x + 2, cur.y + 13);
-  });
-  cur.move(bandH + 6);
+// --- Primitives de dessin --------------------------------------------
+interface Ctx {
+  doc: jsPDF;
+  y: number;
+  design: PdfDesign;
+  logo?: string;
+  ref: string;
+  direction: boolean;
 }
 
-// ─── Exigences de voyage — placées EN HAUT, juste après les métas ────
-function drawEmiExigences(
-  doc: jsPDF,
-  cur: Cursor,
-  lignes: DevisLigne[],
-  design: PdfDesign,
-) {
-  const seen = new Set<string>();
-  const exigences: Array<{ type: string; description: string; perimetre: string }> = [];
+const fillC = (doc: jsPDF, c: RGB) => doc.setFillColor(c[0], c[1], c[2]);
+const drawC = (doc: jsPDF, c: RGB) => doc.setDrawColor(c[0], c[1], c[2]);
+const textC = (doc: jsPDF, c: RGB) => doc.setTextColor(c[0], c[1], c[2]);
+function font(doc: jsPDF, size: number, style: 'normal' | 'bold' = 'normal', color: RGB = C.text) {
+  doc.setFont('helvetica', style);
+  doc.setFontSize(size);
+  textC(doc, color);
+}
+function fit(doc: jsPDF, s: string, w: number): string {
+  if (doc.getTextWidth(s) <= w) return s;
+  let r = s;
+  while (r.length > 1 && doc.getTextWidth(`${r}...`) > w) r = r.slice(0, -1);
+  return `${r}...`;
+}
+const primary = (ctx: Ctx): RGB => ctx.design.colors.headerBg;
+const accent = (ctx: Ctx): RGB => ctx.design.colors.accentLine;
 
-  lignes.forEach(l => {
-    (l.destinationVoyage?.pays?.paysVoyage ?? []).forEach(pv => {
-      const e = pv.exigenceVoyage;
-      if (!e) return;
-      const key = `${e.type}|${e.description}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        exigences.push({
-          type:        sanitize(e.type ?? '-'),
-          description: sanitize(e.description ?? '-'),
-          perimetre:   sanitize(e.perimetre ?? '-'),
-        });
-      }
-    });
-  });
-
-  if (exigences.length === 0) return;
-
-  checkPage(doc, cur, 14 + exigences.length * 7, design);
-
-  // ── Titre sobre ───────────────────────────────────────────────────
-  setColor(doc, design.colors.accentLine, 'fill');
-  doc.rect(MARGIN, cur.y - 1, 2, 9, 'F');
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, design.colors.accentLine, 'text');
-  doc.text('EXIGENCES DE VOYAGE', MARGIN + 5, cur.y + 6);
-
-  // Badge IMPORTANT inline
-  doc.setFillColor(0, 140, 210);
-  doc.rect(MARGIN + 58, cur.y + 1, 20, 6, 'F');
-  doc.setFontSize(5.5);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [255, 255, 255], 'text');
-  doc.text('IMPORTANT', MARGIN + 59, cur.y + 5.5);
-
-  cur.move(13);
-
-  // ── Liste simple une ligne par exigence ───────────────────────────
-  exigences.forEach(e => {
-    checkPage(doc, cur, 7, design);
-
-    // Blue dot before type
-    doc.setFillColor(0, 140, 210);
-    doc.circle(MARGIN + 1.5, cur.y - 0.5, 1.2, 'F');
-
-    // Type en gras
-    doc.setFontSize(7);
-    doc.setFont('helvetica', 'bold');
-    setColor(doc, [50, 50, 60], 'text');
-    doc.text(e.type, MARGIN + 5, cur.y);
-
-    // Description à la suite
-    doc.setFont('helvetica', 'normal');
-    setColor(doc, [80, 80, 90], 'text');
-    doc.text(e.description, MARGIN + 42, cur.y);
-
-    // Périmètre aligné à droite
-    doc.setFontSize(6.5);
-    setColor(doc, [160, 160, 170], 'text');
-    doc.text(e.perimetre, MARGIN + CONTENT_W, cur.y, { align: 'right' });
-
-    cur.move(7);
-  });
-
-  cur.move(4);
-  drawSeparator(doc, cur);
+function drawMiniHeader(ctx: Ctx) {
+  const { doc } = ctx;
+  fillC(doc, primary(ctx));
+  doc.rect(0, 0, PW, 14, 'F');
+  fillC(doc, accent(ctx));
+  doc.rect(0, 14, PW, 0.8, 'F');
+  font(doc, 10, 'bold', C.white);
+  doc.text(AGENCE.nom, M, 9);
+  font(doc, 8, 'normal', C.sub);
+  doc.text(
+    `Devis N° ${ctx.ref}${ctx.direction ? '  |  USAGE INTERNE' : ''}  (suite)`,
+    PW - M, 9, { align: 'right' },
+  );
+  ctx.y = 22;
 }
 
-// ─── Services disponibles ─────────────────────────────────────────────
-function drawEmiServices(
-  doc: jsPDF,
-  cur: Cursor,
-  lignes: DevisLigne[],
-  design: PdfDesign,
-) {
-  const seen = new Set<string>();
-  const services: Array<{ libelle: string; valeur: string }> = [];
-
-  lignes.forEach(l => {
-    (l.serviceProspectionLigne ?? []).forEach(s => {
-      if (s.valeur === 'false') return;
-      const key = s.serviceSpecifique?.code ?? s.serviceSpecifique?.libelle ?? '';
-      if (!seen.has(key)) {
-        seen.add(key);
-        services.push({
-          libelle: sanitize(s.serviceSpecifique?.libelle ?? '-'),
-          valeur:  s.valeur === 'true' ? 'Inclus' : sanitize(s.valeur),
-        });
-      }
-    });
-  });
-
-  if (services.length === 0) return;
-
-  checkPage(doc, cur, 14 + 8, design);
-
-  // ── Titre sobre ───────────────────────────────────────────────────
-  setColor(doc, design.colors.accentLine, 'fill');
-  doc.rect(MARGIN, cur.y - 1, 2, 9, 'F');
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, design.colors.accentLine, 'text');
-  doc.text('SERVICES INCLUS', MARGIN + 5, cur.y + 6);
-  cur.move(13);
-
-  // ── Tous les services sur une seule ligne séparés par des virgules ─
-  const libellesJoints = services
-    .map(s => s.valeur === 'Inclus'
-      ? s.libelle
-      : `${s.libelle} (${s.valeur})`
-    )
-    .join('  .  ');
-
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [80, 80, 90], 'text');
-  doc.text('Inclus : ', MARGIN + 2, cur.y);
-
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [50, 50, 60], 'text');
-  const lines = doc.splitTextToSize(libellesJoints, CONTENT_W - 18);
-  doc.text(lines, MARGIN + 16, cur.y);
-
-  cur.move(lines.length * 5 + 4);
-  drawSeparator(doc, cur);
+/** Saute de page si la hauteur demandee ne tient pas. Retourne true si saut. */
+function ensure(ctx: Ctx, h: number): boolean {
+  if (ctx.y + h <= BOTTOM) return false;
+  ctx.doc.addPage();
+  drawWatermark(ctx.doc, ctx.design);
+  drawMiniHeader(ctx);
+  return true;
 }
 
-// ─── Un segment de vol + son tarif associé ───────────────────────────
-function drawEmiSegmentWithFare(
-  doc: jsPDF,
-  cur: Cursor,
-  l: DevisLigne,
-  idx: number,
-  total: number,
-  design: PdfDesign,
-) {
-  checkPage(doc, cur, 70, design);
-
-  const accentLine = design.colors.accentLine as [number, number, number];
-
-  // ── Label section ─────────────────────────────────────────────────
-  setColor(doc, accentLine, 'fill');
-  doc.rect(MARGIN, cur.y - 1, 2, 9, 'F');
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, accentLine, 'text');
-  doc.text(`DEVIS DU VOL ${idx + 1} / ${total}`, MARGIN + 5, cur.y + 6);
-
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [160, 160, 160], 'text');
-  doc.text(sanitize(l.itineraire ?? ''), MARGIN + 35, cur.y + 6);
-  cur.move(13);
-
-  // ── Split itinéraire ─────────────────────────────────────────────
-  const raw    = l.itineraire ?? '';
-  const parts  = raw.includes('\u2192') ? raw.split('\u2192') : raw.split('-');
-  const codeD  = sanitize(parts[0]?.trim() ?? '-');
-  const codeA  = sanitize(parts[1]?.trim() ?? '-');
-
-  // ── Calcul hauteur totale du bloc ────────────────────────────────
-  const iataH  = 26;
-  const metaH  = 13;
-  const fareH  = 16;
-  const totalH = iataH + metaH + fareH;
-
-  // ═══════════════════════════════════════════════════════════════
-  // BORDURE UNIQUE autour de tout le bloc
-  // ═══════════════════════════════════════════════════════════════
-  const blockY = cur.y;
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(218, 220, 226);
-  doc.setLineWidth(0.4);
-  doc.rect(MARGIN - 2, blockY, CONTENT_W + 4, totalH, 'FD');
-
-  // ── ZONE 1 : IATA + horaires ──────────────────────────────────
-  // Départ gauche
-  doc.setFontSize(16);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [26, 39, 68], 'text');
-  doc.text(codeD, MARGIN + 2, cur.y + 10);
-
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [120, 120, 130], 'text');
-  doc.text(fmt.time(l.dateHeureDepart), MARGIN + 2, cur.y + 16);
-  doc.text(fmt.date(l.dateHeureDepart), MARGIN + 2, cur.y + 21);
-
-  // Arrivée droite
-  doc.setFontSize(16);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [26, 39, 68], 'text');
-  doc.text(codeA, MARGIN + CONTENT_W, cur.y + 10, { align: 'right' });
-
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [120, 120, 130], 'text');
-  doc.text(l.dateHeureArrive ? fmt.time(l.dateHeureArrive) : '-', MARGIN + CONTENT_W, cur.y + 16, { align: 'right' });
-  doc.text(l.dateHeureArrive ? fmt.date(l.dateHeureArrive) : '-', MARGIN + CONTENT_W, cur.y + 21, { align: 'right' });
-
-  // Ligne pointillée centrale
-  const midX  = MARGIN + CONTENT_W / 2;
-  const lineY = cur.y + 11;
-  const x1    = MARGIN + 26;
-  const x2    = MARGIN + CONTENT_W - 26;
-
-  doc.setDrawColor(205, 207, 215);
-  doc.setLineWidth(0.3);
-  doc.setLineDashPattern([1.5, 1.5], 0);
-  doc.line(x1, lineY, x2, lineY);
-  doc.setLineDashPattern([], 0);
-
-  // Numéro vol + durée au centre
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [26, 39, 68], 'text');
-  doc.text(sanitize(l.numeroVol ?? '-'), midX, cur.y + 8, { align: 'center' });
-
-  doc.setFontSize(6);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [150, 150, 160], 'text');
-  doc.text(sanitize(l.dureeVol ?? '-'), midX, cur.y + 14, { align: 'center' });
-
-  if (l.dureeEscale && l.dureeEscale !== '0' && l.dureeEscale !== '') {
-    doc.setFontSize(5.5);
-    setColor(doc, [0, 140, 210], 'text');
-    doc.text(sanitize(`Escale : ${l.dureeEscale}`), midX, cur.y + 19, { align: 'center' });
+function section(ctx: Ctx, title: string, hint?: string) {
+  ensure(ctx, 30);
+  const { doc } = ctx;
+  fillC(doc, accent(ctx));
+  doc.rect(M, ctx.y, 1.4, 5.5, 'F');
+  font(doc, 11, 'bold', C.ink);
+  doc.text(title, M + 4, ctx.y + 4.4);
+  if (hint) {
+    font(doc, 7.5, 'normal', C.muted);
+    doc.text(hint, PW - M, ctx.y + 4.4, { align: 'right' });
   }
-
-  cur.move(iataH);
-
-  // ── Séparateur horizontal entre zones ────────────────────────────
-  doc.setDrawColor(218, 220, 226);
-  doc.setLineWidth(0.2);
-  doc.line(MARGIN - 2, cur.y, MARGIN + CONTENT_W + 2, cur.y);
-
-  // ── ZONE 2 : Métas sur fond gris très pâle ───────────────────────
-  doc.setFillColor(246, 247, 249);
-  doc.rect(MARGIN - 2, cur.y, CONTENT_W + 4, metaH, 'F');
-
-  const metas = [
-    { label: 'AVION',          value: sanitize(l.avion ?? '-') },
-    { label: 'CLASSE',         value: sanitize(l.classe ?? '-') },
-    { label: 'PASSAGERS',      value: sanitize(`${l.nombre ?? 1} ${fmt.replace_(l.typePassager ?? '')}`) },
-    { label: 'DESTINATION',    value: sanitize(l.destinationVoyage?.pays?.pays ?? l.destinationVoyage?.ville ?? '-') },
-    { label: 'AEROPORT DEP.',  value: sanitize(l.aeroportDepart ?? '-') },
-    { label: 'AEROPORT ARR.',  value: sanitize(l.aeroportArrivee ?? '-') },
-  ];
-  const mw = CONTENT_W / metas.length;
-  metas.forEach((m, i) => {
-    const mx = MARGIN + i * mw;
-
-    // Séparateurs verticaux entre colonnes
-    if (i > 0) {
-      doc.setDrawColor(218, 220, 226);
-      doc.setLineWidth(0.2);
-      doc.line(mx, cur.y + 2, mx, cur.y + metaH - 2);
-    }
-
-    doc.setFontSize(5.5);
-    doc.setFont('helvetica', 'normal');
-    setColor(doc, [160, 160, 170], 'text');
-    doc.text(m.label, mx + 3, cur.y + 4);
-
-    doc.setFontSize(7.5);
-    doc.setFont('helvetica', 'bold');
-    setColor(doc, [26, 39, 68], 'text');
-    doc.text(m.value, mx + 3, cur.y + 10);
-  });
-
-  cur.move(metaH);
-
-  // ── Séparateur horizontal ─────────────────────────────────────────
-  doc.setDrawColor(218, 220, 226);
-  doc.setLineWidth(0.2);
-  doc.line(MARGIN - 2, cur.y, MARGIN + CONTENT_W + 2, cur.y);
-
-  // ── ZONE 3 : Tarif sur fond gris très pâle ───────────────────────
-  doc.setFillColor(244, 246, 250);
-  doc.rect(MARGIN - 2, cur.y, CONTENT_W + 4, fareH, 'F');
-
-  const totalLigne = (l.montantBilletClientAriary ?? 0) + (l.montantServiceClientAriary ?? 0);
-
-  // Billet gauche
-  doc.setFontSize(6);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [140, 140, 150], 'text');
-  doc.text('Billet', MARGIN + 3, cur.y + 5);
-
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [26, 39, 68], 'text');
-  doc.text(fmt.ariary(l.montantBilletClientAriary ?? 0), MARGIN + 3, cur.y + 11);
-
-  // Séparateur vertical
-  doc.setDrawColor(218, 220, 226);
-  doc.setLineWidth(0.2);
-  doc.line(midX - 10, cur.y + 2, midX - 10, cur.y + fareH - 2);
-
-  // Taxes centre
-  doc.setFontSize(6);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [140, 140, 150], 'text');
-  doc.text('Taxes et services', midX, cur.y + 5, { align: 'center' });
-
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [26, 39, 68], 'text');
-  doc.text(fmt.ariary(l.montantServiceClientAriary ?? 0), midX, cur.y + 11, { align: 'center' });
-
-  // Séparateur vertical
-  doc.setDrawColor(218, 220, 226);
-  doc.setLineWidth(0.2);
-  doc.line(midX + 30, cur.y + 2, midX + 30, cur.y + fareH - 2);
-
-  // Sous-total droite
-  doc.setFontSize(6);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [140, 140, 150], 'text');
-  doc.text('SOUS-TOTAL', MARGIN + CONTENT_W - 2, cur.y + 5, { align: 'right' });
-
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [26, 39, 68], 'text');
-  doc.text(fmt.ariary(totalLigne), MARGIN + CONTENT_W - 2, cur.y + 12, { align: 'right' });
-
-  cur.move(fareH);
-
-  // ── Re-dessine la bordure extérieure par-dessus pour la netteté ──
-  doc.setFillColor(0, 0, 0, 0);
-  doc.setDrawColor(218, 220, 226);
-  doc.setLineWidth(0.4);
-  doc.rect(MARGIN - 2, blockY, CONTENT_W + 4, totalH, 'D');
-
-  drawSeparator(doc, cur);
+  ctx.y += 9;
 }
 
-// ─── Total général final ──────────────────────────────────────────────
-function drawEmiTotal(
-  doc: jsPDF,
-  cur: Cursor,
-  devis: DevisListItem,
-  design: PdfDesign,
-) {
-  checkPage(doc, cur, 16, design);
+// --- En-tete principal -----------------------------------------------
+function drawMainHeader(ctx: Ctx, title: string, dateEmission: string) {
+  const { doc } = ctx;
+  const H = 32;
+  fillC(doc, primary(ctx));
+  doc.rect(0, 0, PW, H, 'F');
+  fillC(doc, accent(ctx));
+  doc.rect(0, H, PW, 1.2, 'F');
 
-  doc.setFillColor(...design.colors.headerBg);
-  doc.rect(MARGIN - 2, cur.y, CONTENT_W + 4, 14, 'F');
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'normal');
-  setColor(doc, [160, 170, 200], 'text');
-  doc.text('TOTAL GENERAL TTC', MARGIN + 3, cur.y + 9);
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  setColor(doc, [255, 255, 255], 'text');
-  doc.text(fmt.ariary(devis.totalGeneral), MARGIN + CONTENT_W, cur.y + 9, { align: 'right' });
-  cur.move(20);
-}
-
-// ─── Footer Emirates ─────────────────────────────────────────────────
-function drawEmiFooter(
-  doc: jsPDF,
-  cur: Cursor,
-  devis: DevisListItem,
-  design: PdfDesign,
-  stamp?: string,
-) {
-  const PAGE_H = 297;
-  const PAGE_W = 210;
-
-  checkPage(doc, cur, 30, design);
-
-  if (stamp) {
-    const stampSize = 36;
+  let x = M;
+  if (ctx.logo) {
     try {
-      const format = stamp.startsWith('data:image/png') ? 'PNG'
-        : stamp.startsWith('data:image/jpeg') || stamp.startsWith('data:image/jpg') ? 'JPEG'
-        : 'PNG';
-      doc.addImage(stamp, format, PAGE_W - MARGIN - stampSize, cur.y, stampSize, stampSize);
-    } catch (e) {
-      console.warn('Cachet non charge :', e);
+      fillC(doc, C.white);
+      doc.roundedRect(M, 6, 20, 20, 2, 2, 'F');
+      doc.addImage(ctx.logo, 'PNG', M + 1, 7, 18, 18);
+      x = M + 25;
+    } catch {
+      x = M;
     }
-    cur.move(stampSize + 4);
+  }
+  font(doc, 14, 'bold', C.white);
+  doc.text(AGENCE.nom, x, 12.5);
+  font(doc, 7.5, 'normal', C.sub);
+  doc.text(t(ctx.design.staticTexts?.headerSubtitle, AGENCE.slogan), x, 17.5);
+  doc.text(AGENCE.adresse, x, 22);
+  doc.text(AGENCE.contact, x, 26.5);
+
+  font(doc, 20, 'bold', C.white);
+  doc.text(title, PW - M, 14, { align: 'right' });
+  font(doc, 9, 'bold', C.white);
+  doc.text(`N° ${ctx.ref}`, PW - M, 20.5, { align: 'right' });
+  font(doc, 7.5, 'normal', C.sub);
+  doc.text(`Émis le ${dateEmission}`, PW - M, 25.5, { align: 'right' });
+
+  ctx.y = H + 1.2;
+  if (ctx.direction) {
+    fillC(doc, C.red);
+    doc.rect(0, ctx.y, PW, 7, 'F');
+    font(doc, 7.5, 'bold', C.white);
+    doc.text(
+      'DOCUMENT INTERNE DIRECTION  |  CONFIDENTIEL - NE PAS TRANSMETTRE AU CLIENT',
+      PW / 2, ctx.y + 4.7, { align: 'center' },
+    );
+    ctx.y += 7;
+  }
+  ctx.y += 7;
+}
+
+// --- Cartes d'informations -------------------------------------------
+interface KV { k: string; v: string; strong?: boolean; color?: RGB }
+interface CardGroup { title: string; rows: KV[]; tone?: 'default' | 'green' }
+
+function cards(ctx: Ctx, groups: CardGroup[]) {
+  const { doc } = ctx;
+  const gap = 4;
+  const w = (CW - gap * (groups.length - 1)) / groups.length;
+  const rowH = 5.4;
+  const h = 10 + Math.max(...groups.map(g => g.rows.length)) * rowH;
+  ensure(ctx, h + 4);
+  const y = ctx.y;
+  groups.forEach((g, i) => {
+    const x = M + i * (w + gap);
+    const green = g.tone === 'green';
+    fillC(doc, green ? C.greenBg : C.soft);
+    drawC(doc, green ? [167, 243, 208] : C.line);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(x, y, w, h, 2, 2, 'FD');
+    font(doc, 7, 'bold', green ? C.green : C.muted);
+    doc.text(g.title.toUpperCase(), x + 4, y + 6);
+    g.rows.forEach((r, j) => {
+      const ry = y + 11.8 + j * rowH;
+      font(doc, 7.5, 'normal', C.muted);
+      doc.text(r.k, x + 4, ry);
+      const lw = doc.getTextWidth(r.k);
+      font(doc, 8, r.strong ? 'bold' : 'normal', r.color ?? C.ink);
+      doc.text(fit(doc, r.v, w - 10 - lw), x + w - 4, ry, { align: 'right' });
+    });
+  });
+  ctx.y += h + 7;
+}
+
+// --- Tableau generique -----------------------------------------------
+interface Col { label: string; w: number; align?: Align }
+interface TableOpts { foot?: Cell[]; size?: number; boldCols?: number[]; headBg?: RGB }
+
+function cellText(doc: jsPDF, s: string, x: number, w: number, y: number, align: Align = 'left') {
+  const pad = 2.2;
+  if (align === 'right') doc.text(s, x + w - pad, y, { align: 'right' });
+  else if (align === 'center') doc.text(s, x + w / 2, y, { align: 'center' });
+  else doc.text(s, x + pad, y);
+}
+
+function table(ctx: Ctx, cols: Col[], rows: Cell[][], opts: TableOpts = {}) {
+  const { doc } = ctx;
+  const size = opts.size ?? 7.8;
+  const pad = 2.2;
+  const asc = size * 0.3528;
+  const lh = asc * 1.3;
+
+  const head = () => {
+    const hh = 7.5;
+    fillC(doc, opts.headBg ?? primary(ctx));
+    doc.rect(M, ctx.y, CW, hh, 'F');
+    font(doc, 7, 'bold', C.white);
+    let x = M;
+    cols.forEach(c => {
+      cellText(doc, fit(doc, c.label, c.w - 3), x, c.w, ctx.y + 4.9, c.align);
+      x += c.w;
+    });
+    ctx.y += hh;
+  };
+
+  ensure(ctx, 7.5 + 12);
+  head();
+  rows.forEach((r, ri) => {
+    const lines = r.map(c => (Array.isArray(c) ? c : [c]));
+    const n = Math.max(1, ...lines.map(l => l.length));
+    const hRow = pad * 2 + asc + (n - 1) * lh + 0.6;
+    if (ensure(ctx, hRow)) head();
+    if (ri % 2 === 1) {
+      fillC(doc, C.soft);
+      doc.rect(M, ctx.y, CW, hRow, 'F');
+    }
+    let x = M;
+    lines.forEach((ls, ci) => {
+      const col = cols[ci];
+      ls.forEach((s, li) => {
+        const first = li === 0;
+        font(
+          doc,
+          first ? size : size - 1,
+          first && opts.boldCols?.includes(ci) ? 'bold' : 'normal',
+          first ? C.ink : C.muted,
+        );
+        cellText(doc, fit(doc, s, col.w - 4.4), x, col.w, ctx.y + pad + asc + li * lh, col.align);
+      });
+      x += col.w;
+    });
+    drawC(doc, C.line);
+    doc.setLineWidth(0.2);
+    doc.line(M, ctx.y + hRow, M + CW, ctx.y + hRow);
+    ctx.y += hRow;
+  });
+
+  if (opts.foot) {
+    const hf = 8;
+    ensure(ctx, hf);
+    fillC(doc, [241, 245, 249]);
+    doc.rect(M, ctx.y, CW, hf, 'F');
+    drawC(doc, C.light);
+    doc.setLineWidth(0.3);
+    doc.line(M, ctx.y, M + CW, ctx.y);
+    let x = M;
+    opts.foot.forEach((c, ci) => {
+      const s = Array.isArray(c) ? c[0] : c;
+      font(doc, size, 'bold', C.ink);
+      cellText(doc, fit(doc, s, cols[ci].w - 4.4), x, cols[ci].w, ctx.y + 5.2, cols[ci].align);
+      x += cols[ci].w;
+    });
+    ctx.y += hf;
+  }
+  ctx.y += 5;
+}
+
+// --- Pastilles -------------------------------------------------------
+interface Chip { text: string; tone: 'green' | 'neutral' | 'amber' }
+function chips(ctx: Ctx, list: Chip[]) {
+  const { doc } = ctx;
+  const h = 6;
+  ensure(ctx, h + 3);
+  let x = M;
+  list.forEach(c => {
+    font(doc, 7.3, 'bold', c.tone === 'green' ? C.green : c.tone === 'amber' ? C.amber : C.text);
+    const w = Math.min(doc.getTextWidth(c.text) + 6, CW);
+    if (x + w > M + CW) {
+      x = M;
+      ctx.y += h + 2;
+      ensure(ctx, h + 3);
+    }
+    fillC(doc, c.tone === 'green' ? C.greenBg : c.tone === 'amber' ? C.amberBg : [241, 245, 249]);
+    doc.roundedRect(x, ctx.y, w, h, 3, 3, 'F');
+    doc.text(fit(doc, c.text, w - 6), x + 3, ctx.y + 4.1);
+    x += w + 2.5;
+  });
+  ctx.y += h + 6;
+}
+
+// --- Donnees d'une ligne ---------------------------------------------
+function airport(l: DevisLigne, side: 'dep' | 'arr'): { code: string; name: string } {
+  const raw = side === 'dep' ? l.aeroportDepart : l.aeroportArrivee;
+  const parts = (l.itineraire ?? '').split(/\s*(?:->|>|\/|–|—|-)\s*/).filter(Boolean);
+  const fromItin = side === 'dep' ? parts[0] : parts[parts.length - 1];
+  const m = (raw ?? '').match(/\b([A-Z]{3})\b/);
+  const code = t(m ? m[1] : (fromItin ?? raw), '---');
+  const name = t(raw ?? fromItin, '');
+  return { code, name: name === code ? '' : name };
+}
+
+const pax = (l: DevisLigne) => `${num(l.nombre) || 1} x ${label(l.typePassager)}`;
+const trajet = (l: DevisLigne) => `${airport(l, 'dep').code} > ${airport(l, 'arr').code}`;
+const venteAr = (l: DevisLigne) =>
+  num(l.montantBilletClientAriary) + num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary);
+const achatAr = (l: DevisLigne) =>
+  num(l.montantBilletCompagnieAriary) + num(l.montantServiceCompagnieAriary) + num(l.montantPenaliteCompagnieAriary);
+const enDevise = (ariary: unknown, l: DevisLigne) =>
+  num(l.tauxEchange) > 0 ? num(ariary) / num(l.tauxEchange) : 0;
+
+// --- Carte d'un vol --------------------------------------------------
+function flightCard(ctx: Ctx, l: DevisLigne, i: number, n: number) {
+  const { doc } = ctx;
+  const h = 37;
+  ensure(ctx, h + 4);
+  const y = ctx.y;
+
+  fillC(doc, C.white);
+  doc.roundedRect(M, y, CW, h, 2, 2, 'F');
+  fillC(doc, C.soft);
+  doc.rect(M + 0.3, y + 0.3, CW - 0.6, 8.4, 'F');
+
+  // Bandeau : n de vol, classe, appareil, passagers
+  fillC(doc, primary(ctx));
+  doc.roundedRect(M + 4, y + 2, 17, 4.8, 1, 1, 'F');
+  font(doc, 6.5, 'bold', C.white);
+  doc.text(n > 1 ? `VOL ${i + 1}/${n}` : 'VOL', M + 12.5, y + 5.3, { align: 'center' });
+  font(doc, 8.5, 'bold', C.ink);
+  const vol = t(l.numeroVol);
+  doc.text(vol, M + 24, y + 5.6);
+  const wVol = doc.getTextWidth(vol);
+  font(doc, 7.5, 'normal', C.muted);
+  const det = [`Classe ${label(l.classe)}`, l.avion ? `Appareil ${t(l.avion)}` : '']
+    .filter(Boolean).join('   |   ');
+  doc.text(fit(doc, `   |   ${det}`, 95), M + 24 + wVol, y + 5.6);
+  font(doc, 8, 'bold', C.ink);
+  doc.text(pax(l), PW - M - 4, y + 5.6, { align: 'right' });
+
+  // Corps : depart / trajet / arrivee
+  const dep = airport(l, 'dep');
+  const arr = airport(l, 'arr');
+  const by = y + 19;
+  const big = (code: string) => (code.length <= 4 ? 17 : 12);
+
+  font(doc, big(dep.code), 'bold', C.ink);
+  doc.text(fit(doc, dep.code, 55), M + 6, by + 1);
+  font(doc, 7, 'normal', C.muted);
+  if (dep.name) doc.text(fit(doc, dep.name, 55), M + 6, by + 6);
+  font(doc, 8, 'bold', C.text);
+  doc.text(`${hour(l.dateHeureDepart)}   ${longDate(l.dateHeureDepart)}`, M + 6, by + 11.5);
+
+  font(doc, big(arr.code), 'bold', C.ink);
+  doc.text(fit(doc, arr.code, 55), PW - M - 6, by + 1, { align: 'right' });
+  font(doc, 7, 'normal', C.muted);
+  if (arr.name) doc.text(fit(doc, arr.name, 55), PW - M - 6, by + 6, { align: 'right' });
+  font(doc, 8, 'bold', C.text);
+  doc.text(`${hour(l.dateHeureArrive)}   ${longDate(l.dateHeureArrive)}`, PW - M - 6, by + 11.5, { align: 'right' });
+
+  const x1 = M + 66;
+  const x2 = PW - M - 66;
+  const mx = (x1 + x2) / 2;
+  drawC(doc, C.light);
+  doc.setLineWidth(0.3);
+  doc.setLineDashPattern([1, 1], 0);
+  doc.line(x1, by - 1, x2, by - 1);
+  doc.setLineDashPattern([], 0);
+  fillC(doc, accent(ctx));
+  doc.circle(x1, by - 1, 0.9, 'F');
+  doc.circle(x2, by - 1, 0.9, 'F');
+  fillC(doc, primary(ctx));
+  doc.triangle(mx - 2.2, by - 2.8, mx - 2.2, by + 0.8, mx + 2.4, by - 1, 'F');
+  font(doc, 7, 'normal', C.muted);
+  doc.text(l.dureeVol ? `Durée ${t(l.dureeVol)}` : 'Durée -', mx, by - 4.5, { align: 'center' });
+  doc.text(l.dureeEscale ? `Escale ${t(l.dureeEscale)}` : 'Vol direct', mx, by + 4.5, { align: 'center' });
+
+  drawC(doc, C.line);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(M, y, CW, h, 2, 2, 'S');
+  ctx.y += h + 4;
+}
+
+// --- Bande total -----------------------------------------------------
+function totalBand(ctx: Ctx, title: string, sub: string, amount: string) {
+  const { doc } = ctx;
+  ensure(ctx, 21);
+  fillC(doc, primary(ctx));
+  doc.roundedRect(M, ctx.y, CW, 16, 2, 2, 'F');
+  font(doc, 10, 'bold', C.white);
+  doc.text(title, M + 6, ctx.y + 7);
+  font(doc, 7, 'normal', C.sub);
+  doc.text(sub, M + 6, ctx.y + 12);
+  font(doc, 16, 'bold', C.white);
+  doc.text(amount, PW - M - 6, ctx.y + 10.5, { align: 'right' });
+  ctx.y += 21;
+}
+
+function note(ctx: Ctx, text: string, tone: 'muted' | 'amber' = 'muted') {
+  const { doc } = ctx;
+  font(doc, 7.3, 'normal', tone === 'amber' ? C.amber : C.muted);
+  const lines = doc.splitTextToSize(text, CW - (tone === 'amber' ? 8 : 0)) as string[];
+  const h = lines.length * 3.4 + (tone === 'amber' ? 4 : 0);
+  ensure(ctx, h + 2);
+  font(doc, 7.3, 'normal', tone === 'amber' ? C.amber : C.muted);
+  if (tone === 'amber') {
+    fillC(doc, C.amberBg);
+    doc.roundedRect(M, ctx.y - 1, CW, h, 1.5, 1.5, 'F');
+    doc.text(lines, M + 4, ctx.y + 2.6);
+  } else {
+    doc.text(lines, M, ctx.y + 2);
+  }
+  ctx.y += h + 3;
+}
+
+// --- Tuiles KPI (direction) ------------------------------------------
+interface Kpi { label: string; value: string; sub?: string; tone?: 'green' | 'default' }
+function kpis(ctx: Ctx, list: Kpi[]) {
+  const { doc } = ctx;
+  const gap = 3;
+  const w = (CW - gap * (list.length - 1)) / list.length;
+  const h = 21;
+  ensure(ctx, h + 4);
+  list.forEach((k, i) => {
+    const x = M + i * (w + gap);
+    const green = k.tone === 'green';
+    fillC(doc, green ? C.greenBg : C.soft);
+    drawC(doc, green ? [167, 243, 208] : C.line);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(x, ctx.y, w, h, 2, 2, 'FD');
+    font(doc, 6.6, 'bold', green ? C.green : C.muted);
+    doc.text(k.label.toUpperCase(), x + 3.5, ctx.y + 5.5);
+    font(doc, 11, 'bold', green ? C.green : C.ink);
+    doc.text(fit(doc, k.value, w - 7), x + 3.5, ctx.y + 12.5);
+    if (k.sub) {
+      font(doc, 6.6, 'normal', C.muted);
+      doc.text(fit(doc, k.sub, w - 7), x + 3.5, ctx.y + 17.5);
+    }
+  });
+  ctx.y += h + 6;
+}
+
+// --- Exigences -------------------------------------------------------
+function collectExigences(devis: DevisListItem, lignes: DevisLigne[]): DevisExigence[] {
+  const all: DevisExigence[] = [...(devis.data?.exigencesVoyage ?? [])];
+  lignes.forEach(l =>
+    (l.destinationVoyage?.pays?.paysVoyage ?? []).forEach(pv => {
+      if (pv?.exigenceVoyage) all.push(pv.exigenceVoyage);
+    }),
+  );
+  const seen = new Set<string>();
+  return all.filter(e => {
+    const key = e.id ?? `${e.type}|${e.description}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function drawExigences(ctx: Ctx, list: DevisExigence[]) {
+  const { doc } = ctx;
+  list.forEach(e => {
+    font(doc, 7.8, 'normal', C.text);
+    const lines = doc.splitTextToSize(t(e.description, ''), CW - 10) as string[];
+    const h = 5 + lines.length * 3.6 + 2;
+    ensure(ctx, h);
+    fillC(doc, accent(ctx));
+    doc.rect(M + 1, ctx.y + 0.6, 1.8, 1.8, 'F');
+    font(doc, 8, 'bold', C.ink);
+    doc.text(label(e.type), M + 6, ctx.y + 2.4);
+    if (e.perimetre) {
+      font(doc, 7, 'normal', C.muted);
+      doc.text(label(e.perimetre), PW - M, ctx.y + 2.4, { align: 'right' });
+    }
+    font(doc, 7.8, 'normal', C.text);
+    doc.text(lines, M + 6, ctx.y + 6.4);
+    ctx.y += h;
+  });
+  ctx.y += 3;
+}
+
+// --- Signatures ------------------------------------------------------
+function signatures(ctx: Ctx, stamp?: string) {
+  const { doc } = ctx;
+  const h = 34;
+  ensure(ctx, h + 4);
+  const w = (CW - 6) / 2;
+  const boxes = [
+    { title: ctx.direction ? 'Visa de la Direction' : 'Bon pour accord - Client', sub: 'Date, nom et signature' },
+    { title: `Pour ${AGENCE.nom}`, sub: 'Cachet et signature' },
+  ];
+  boxes.forEach((b, i) => {
+    const x = M + i * (w + 6);
+    drawC(doc, C.line);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(x, ctx.y, w, h, 2, 2, 'S');
+    font(doc, 8, 'bold', C.ink);
+    doc.text(b.title, x + 4, ctx.y + 6);
+    font(doc, 7, 'normal', C.muted);
+    doc.text(b.sub, x + 4, ctx.y + 10.5);
+    if (i === 1 && stamp) {
+      try {
+        doc.addImage(stamp, 'PNG', x + w - 34, ctx.y + 8, 30, 24);
+      } catch { /* cachet illisible : cadre laisse vide */ }
+    }
+  });
+  ctx.y += h + 4;
+}
+
+// --- Pied de page sur toutes les pages -------------------------------
+function footers(ctx: Ctx, ligne2: string) {
+  const { doc } = ctx;
+  const n = doc.getNumberOfPages();
+  for (let p = 1; p <= n; p++) {
+    doc.setPage(p);
+    drawC(doc, C.line);
+    doc.setLineWidth(0.3);
+    doc.line(M, PH - 15, PW - M, PH - 15);
+    font(doc, 7, 'bold', C.text);
+    doc.text(AGENCE.nom, M, PH - 10.5);
+    const wn = doc.getTextWidth(AGENCE.nom);
+    font(doc, 7, 'normal', C.muted);
+    doc.text(`  |  ${AGENCE.contact}`, M + wn, PH - 10.5);
+    font(doc, 6.5, 'normal', ctx.direction ? C.red : C.light);
+    doc.text(fit(doc, ligne2, CW - 25), M, PH - 6.5);
+    font(doc, 7, 'bold', C.muted);
+    doc.text(`Page ${p} / ${n}`, PW - M, PH - 10.5, { align: 'right' });
+  }
+}
+
+// --- Sections direction ----------------------------------------------
+function sectionsDirection(
+  ctx: Ctx,
+  lignes: DevisLigne[],
+  tot: { achat: number; vente: number; com: number; comAppl: number; comProp: number },
+) {
+  const { doc } = ctx;
+  const marge = tot.vente - tot.achat;
+
+  section(ctx, 'Synthèse financière', 'Usage interne');
+  kpis(ctx, [
+    { label: 'Achat compagnie', value: ar(tot.achat), sub: 'Prix compagnie (billet + services)' },
+    { label: 'Vente client', value: ar(tot.vente), sub: 'Montant facturé au client' },
+    { label: 'Commission totale', value: ar(tot.com), sub: `Taux appliqué ${pct(tot.comAppl)}`, tone: 'green' },
+    {
+      label: 'Marge brute',
+      value: ar(marge),
+      sub: tot.vente > 0 ? `${fmt.number((marge / tot.vente) * 100, 2)} % du montant client` : 'Vente - achat',
+    },
+  ]);
+  if (tot.comProp && tot.comAppl && tot.comProp !== tot.comAppl) {
+    note(
+      ctx,
+      `Attention : la commission appliquée (${pct(tot.comAppl)}) est différente de la commission proposée (${pct(tot.comProp)}).`,
+      'amber',
+    );
   }
 
-  doc.setDrawColor(0, 140, 210);
-  doc.setLineWidth(0.8);
-  doc.line(MARGIN - 2, cur.y, MARGIN + CONTENT_W + 2, cur.y);
-  cur.move(5);
-
-  const legal = sanitize(
-    design.staticTexts?.footerLegal
-      ?? `Ref. ${devis.reference} - ${fmt.replace_(devis.statut)} - Genere le ${fmt.date(new Date().toISOString())}`
+  section(ctx, 'Commission par vol', `Taux appliqué ${pct(tot.comAppl)}`);
+  table(
+    ctx,
+    [
+      { label: '#', w: 8, align: 'center' },
+      { label: 'Vol / trajet', w: 42 },
+      { label: 'Base (achat billet)', w: 34, align: 'right' },
+      { label: 'Taux', w: 18, align: 'right' },
+      { label: 'Commission devise', w: 28, align: 'right' },
+      { label: 'Commission Ar', w: 30, align: 'right' },
+      { label: 'Part', w: 22, align: 'right' },
+    ],
+    lignes.map((l, i) => {
+      const base = num(l.montantBilletCompagnieDevise) || enDevise(l.montantBilletCompagnieAriary, l);
+      return [
+        String(i + 1),
+        [t(l.numeroVol), trajet(l)],
+        [dev(base, l.devise), ar(l.montantBilletCompagnieAriary)],
+        pct(tot.comAppl),
+        dev(l.commissionEnDevise, l.devise),
+        ar(l.commissionEnAriary),
+        tot.com > 0 ? pct((num(l.commissionEnAriary) / tot.com) * 100) : '-',
+      ];
+    }),
+    {
+      boldCols: [5],
+      foot: [
+        '', 'Total commission',
+        ar(lignes.reduce((s, l) => s + num(l.montantBilletCompagnieAriary), 0)),
+        pct(tot.comAppl), '', ar(tot.com), tot.com > 0 ? '100 %' : '-',
+      ],
+    },
   );
 
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'italic');
-  setColor(doc, [130, 130, 130], 'text');
-  const legalLines = doc.splitTextToSize(legal, CONTENT_W);
-  doc.text(legalLines, MARGIN, cur.y);
-  cur.move(legalLines.length * 4 + 3);
-
-  if (design.staticTexts?.footerContact) {
-    doc.setFontSize(7);
-    doc.setFont('helvetica', 'normal');
-    setColor(doc, [160, 160, 160], 'text');
+  section(ctx, 'Achat compagnie / vente client par vol');
+  lignes.forEach((l, i) => {
+    ensure(ctx, 45);
+    font(doc, 8.5, 'bold', C.ink);
     doc.text(
-      sanitize(design.staticTexts.footerContact),
-      MARGIN + CONTENT_W / 2,
-      cur.y,
-      { align: 'center' },
+      fit(doc, `Vol ${i + 1}  -  ${t(l.numeroVol)}   |   ${trajet(l)}   |   ${pax(l)}`, CW * 0.62),
+      M, ctx.y + 3,
     );
-    cur.move(6);
-  }
+    font(doc, 7.5, 'normal', C.muted);
+    doc.text(
+      `${t(l.devise)}  |  1 ${t(l.devise)} = ${fmt.number(num(l.tauxEchange), 2)} Ar`,
+      PW - M, ctx.y + 3, { align: 'right' },
+    );
+    ctx.y += 6;
 
-  const n = (doc as any).internal.getNumberOfPages();
-  for (let i = 1; i <= n; i++) {
-    doc.setPage(i);
-    doc.setFontSize(7);
-    doc.setFont('helvetica', 'normal');
-    setColor(doc, [180, 180, 180], 'text');
-    doc.text(`Page ${i} / ${n}`, PAGE_W - MARGIN, PAGE_H - 5, { align: 'right' });
-    doc.setFontSize(6.5);
-    setColor(doc, [200, 200, 200], 'text');
-    doc.text(sanitize(devis.reference), MARGIN, PAGE_H - 5);
-  }
+    const poste = (
+      nom: string, pu: unknown, achatDev: unknown, achatAriary: unknown, venteDev: unknown, venteAriary: unknown,
+    ): Cell[] => [
+      nom,
+      dev(pu),
+      dev(num(achatDev) || enDevise(achatAriary, l)),
+      ar(achatAriary),
+      dev(venteDev),
+      ar(venteAriary),
+      ar(num(venteAriary) - num(achatAriary)),
+    ];
+    const rows: Cell[][] = [
+      poste('Billet', l.puBilletCompagnieDevise, l.montantBilletCompagnieDevise, l.montantBilletCompagnieAriary,
+        l.montantBilletClientDevise, l.montantBilletClientAriary),
+      poste('Services', l.puServiceCompagnieDevise, l.montantServiceCompagnieDevise, l.montantServiceCompagnieAriary,
+        l.montantServiceClientDevise, l.montantServiceClientAriary),
+    ];
+    if (num(l.puPenaliteCompagnieDevise) || num(l.montantPenaliteClientAriary) || num(l.montantPenaliteCompagnieAriary)) {
+      rows.push(poste('Pénalité', l.puPenaliteCompagnieDevise, l.montantPenaliteCompagnieDevise,
+        l.montantPenaliteCompagnieAriary, l.montantPenaliteClientDevise, l.montantPenaliteClientAriary));
+    }
+    const achatDevTot =
+      (num(l.montantBilletCompagnieDevise) || enDevise(l.montantBilletCompagnieAriary, l))
+      + (num(l.montantServiceCompagnieDevise) || enDevise(l.montantServiceCompagnieAriary, l))
+      + (num(l.montantPenaliteCompagnieDevise) || enDevise(l.montantPenaliteCompagnieAriary, l));
+    const venteDevTot =
+      num(l.montantBilletClientDevise) + num(l.montantServiceClientDevise) + num(l.montantPenaliteClientDevise);
+    table(
+      ctx,
+      [
+        { label: 'Poste', w: 28 },
+        { label: 'PU Cie (devise)', w: 24, align: 'right' },
+        { label: 'Achat (devise)', w: 25, align: 'right' },
+        { label: 'Achat Cie (Ar)', w: 28, align: 'right' },
+        { label: 'Vente (devise)', w: 25, align: 'right' },
+        { label: 'Vente client (Ar)', w: 28, align: 'right' },
+        { label: 'Écart (Ar)', w: 24, align: 'right' },
+      ],
+      rows,
+      {
+        size: 7.5,
+        headBg: C.text,
+        foot: ['Total', '', dev(achatDevTot), ar(achatAr(l)), dev(venteDevTot), ar(venteAr(l)), ar(venteAr(l) - achatAr(l))],
+      },
+    );
+    ctx.y -= 2;
+    const liste: Chip[] = [
+      {
+        text: `Commission ${pct(tot.comAppl)} : ${dev(l.commissionEnDevise, l.devise)} = ${ar(l.commissionEnAriary)}`,
+        tone: 'green',
+      },
+    ];
+    if (num(l.tauxTaxe) || num(l.montantTaxeAriary)) {
+      liste.push({
+        text: `Taxe ${pct(l.tauxTaxe)} : ${dev(l.montantTaxeDevise, l.devise)} = ${ar(l.montantTaxeAriary)}`,
+        tone: 'neutral',
+      });
+    }
+    if (l.modePaiement) liste.push({ text: `Paiement : ${label(l.modePaiement)}`, tone: 'neutral' });
+    chips(ctx, liste);
+  });
 }
 
-// ─────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------
 // EXPORT PRINCIPAL
-// ─────────────────────────────────────────────────────────────────────
-
+// ---------------------------------------------------------------------
 export function generateDevisPdf(
   devis: DevisListItem,
   design: PdfDesign,
@@ -508,271 +742,195 @@ export function generateDevisPdf(
   filename?: string,
   options?: { returnDoc?: boolean },
 ) {
-  const doc       = new jsPDF({ unit: 'mm', format: 'a4' });
-  const cur       = new Cursor();
-  const ent       = devis.prospectionEntete;
-  const lignes    = devis.prospectionLigne?.length
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const direction = audience === 'direction';
+  const ent = devis.prospectionEntete ?? devis.data?.entete;
+  const lignes: DevisLigne[] = devis.prospectionLigne?.length
     ? devis.prospectionLigne
     : devis.data?.lignes ?? [];
-  const exigences  = devis.data?.exigencesVoyage ?? [];
-  const isDirection = audience === 'direction';
-  const isEmirates  = design.id === 'emirates';
+  const ctx: Ctx = { doc, y: 0, design, logo, ref: t(devis.reference), direction };
+  const texts = design.staticTexts ?? {};
 
+  // --- Calculs ---------------------------------------------------------
+  const totalVente = lignes.reduce((s, l) => s + venteAr(l), 0);
+  const totalClient = num(devis.totalGeneral) || totalVente;
+  const totalAchat = lignes.reduce((s, l) => s + achatAr(l), 0);
+  const totalCom = lignes.reduce((s, l) => s + num(l.commissionEnAriary), 0);
+  const comAppl = num(ent?.commissionAppliquer);
+  const comProp = num(ent?.commissionPropose);
+  const nbPax = Math.max(0, ...lignes.map(l => num(l.nombre)));
+  const devises = Array.from(
+    new Map(lignes.filter(l => l.devise).map(l => [`${l.devise}|${l.tauxEchange}`, l])).values(),
+  );
+
+  // Durée de validité : Paramètres de l'application (validiteDevisJours)
+  const jours = agence().validiteDevisJours;
+  const validiteTxt = `${jours} jours à compter de la date d'émission`;
+  const emis = validDate(devis.createdAt);
+  const valableJusqu =
+    emis && jours > 0 ? fmt.date(new Date(emis.getTime() + jours * 86400000).toISOString()) : '-';
+
+  // --- Page 1 : en-tete + cartes ---------------------------------------
   drawWatermark(doc, design);
+  drawMainHeader(ctx, direction ? 'DEVIS INTERNE' : 'DEVIS', shortDate(devis.createdAt));
 
-  // ── Header commun ─────────────────────────────────────────────────
-  const docTitle = isDirection ? 'DEVIS - USAGE INTERNE' : 'DEVIS DE VOYAGE';
-  drawHeader(doc, cur, docTitle, design, logo);
-
-  // ── Métas / Références ────────────────────────────────────────────
-  if (isEmirates) {
-    drawEmiMeta(doc, cur, devis, design);
-
-    // ── EXIGENCES EN HAUT — importantes, visibles dès la 1ère page ──
-    drawEmiExigences(doc, cur, lignes, design);
-
-    // ── SERVICES INCLUS — juste après les exigences ──────────────────
-    drawEmiServices(doc, cur, lignes, design);
-
-  } else {
-    const baseRefs = [
-      { label: 'N° Dossier',  value: sanitize(ent?.numeroEntete ?? devis.data?.entete?.numeroEntete ?? '-') },
-      { label: 'N° Devis',    value: sanitize(devis.reference) },
-      { label: 'Date',        value: fmt.date(devis.createdAt) },
-      { label: 'Fournisseur', value: sanitize(ent?.fournisseur?.libelle ?? '-') },
-      { label: 'Type vol',    value: sanitize(fmt.replace_(ent?.typeVol ?? '-')) },
-      { label: 'Statut',      value: sanitize(fmt.replace_(devis.statut)) },
-    ];
-    const directionRefs = [
-      { label: 'Commission proposee',  value: `${ent?.commissionPropose ?? '-'} %` },
-      { label: 'Commission appliquee', value: `${ent?.commissionAppliquer ?? '-'} %` },
-      { label: 'Mode paiement',        value: sanitize(lignes[0] ? fmt.replace_(lignes[0].modePaiement ?? '-') : '-') },
-    ];
-    drawKeyValues(doc, cur, isDirection ? [...baseRefs, ...directionRefs] : baseRefs);
-    drawSeparator(doc, cur);
-  }
-
-  // ── Itinéraire + Tarif par vol (Emirates) ────────────────────────
-  if (lignes.length > 0) {
-    if (isEmirates) {
-      // Chaque vol a son tarif juste en dessous
-      lignes.forEach((l, i) =>
-        drawEmiSegmentWithFare(doc, cur, l, i, lignes.length, design)
-      );
-
-      // Total général après tous les vols
-      drawEmiTotal(doc, cur, devis, design);
-
-    } else {
-      // ── Thèmes classiques : itinéraire en tableau ─────────────────
-      drawSectionTitle(doc, cur, 'ITINERAIRE', design);
-      drawTable(doc, cur, design,
-        [
-          { label: 'Ref.',       width: 22 },
-          { label: 'Vol',        width: 18 },
-          { label: 'Itineraire', width: 38 },
-          { label: 'Avion',      width: 18 },
-          { label: 'Passager',   width: 16 },
-          { label: 'Date',       width: 20 },
-          { label: 'Depart',     width: 12 },
-          { label: 'Arrivee',    width: 12 },
-          { label: 'Duree',      width: 12 },
-          { label: 'Dest.',      width: 16 },
+  const refs: CardGroup = {
+    title: 'Références',
+    rows: [
+      { k: 'N° devis', v: t(devis.reference), strong: true },
+      { k: "Date d'émission", v: shortDate(devis.createdAt) },
+      { k: 'N° dossier', v: t(ent?.prestation?.numeroDos ?? ent?.numeroEntete) },
+      ...(direction ? [{ k: 'Statut', v: label(devis.statut) }] : []),
+    ],
+  };
+  const voyage: CardGroup = {
+    title: 'Voyage',
+    rows: [
+      { k: 'Compagnie', v: t(ent?.fournisseur?.libelle), strong: true },
+      { k: 'Type de vol', v: label(ent?.typeVol) },
+      { k: 'Vols', v: String(lignes.length) },
+      { k: 'Passagers', v: nbPax ? String(nbPax) : '-' },
+    ],
+  };
+  const troisieme: CardGroup = direction
+    ? {
+        title: 'Commission',
+        tone: 'green',
+        rows: [
+          { k: 'Proposée', v: pct(comProp) },
+          { k: 'Appliquée', v: pct(comAppl), strong: true, color: C.green },
+          { k: 'Total', v: ar(totalCom), strong: true, color: C.green },
+          { k: 'Paiement', v: label(lignes[0]?.modePaiement) },
         ],
-        lignes.map(l => [
-          sanitize(l.numeroDosRef ?? '-'),
-          sanitize(l.numeroVol ?? '-'),
-          sanitize(l.itineraire ?? '-'),
-          sanitize(l.avion ?? '-'),
-          sanitize(`${l.nombre ?? 1} ${l.typePassager ?? '-'}`),
-          fmt.date(l.dateHeureDepart),
-          fmt.time(l.dateHeureDepart),
-          l.dateHeureArrive ? fmt.time(l.dateHeureArrive) : '-',
-          sanitize(l.dureeVol ?? '-'),
-          sanitize(l.destinationVoyage?.pays?.pays ?? l.destinationVoyage?.ville ?? '-'),
-        ]),
-      );
-
-      // ── Tarification ─────────────────────────────────────────────
-      if (isDirection) {
-        drawSectionTitle(doc, cur, 'TARIFICATION DETAILLEE', design);
-        drawTable(doc, cur, design,
-          [
-            { label: 'Classe',        width: 16 },
-            { label: 'Devise',        width: 12 },
-            { label: 'Taux',          width: 14 },
-            { label: 'PU Cie Billet', width: 22 },
-            { label: 'PU Cie Serv.',  width: 22 },
-            { label: 'PU Cli Billet', width: 22 },
-            { label: 'PU Cli Serv.',  width: 22 },
-            { label: 'Commission',    width: 22 },
-            { label: 'Total Cli Ar',  width: 22, align: 'right' },
-          ],
-          lignes.map(l => [
-            sanitize(l.classe ?? '-'),
-            sanitize(l.devise ?? '-'),
-            fmt.number(l.tauxEchange ?? 0, 0),
-            fmt.number(l.puBilletCompagnieDevise ?? 0),
-            fmt.number(l.puServiceCompagnieDevise ?? 0),
-            fmt.number(l.montantBilletClientDevise ?? 0),
-            fmt.number(l.montantServiceClientDevise ?? 0),
-            `${fmt.number(l.commissionEnDevise ?? 0)} ${sanitize(l.devise ?? '')}`,
-            fmt.ariary(l.montantBilletClientAriary + l.montantServiceClientAriary),
-          ]),
-        );
-
-        drawSectionTitle(doc, cur, 'RECAPITULATIF COMPAGNIE vs CLIENT', design);
-        drawTable(doc, cur, design,
-          [
-            { label: 'Ligne',         width: 28 },
-            { label: 'Mt Cie Billet', width: 30 },
-            { label: 'Mt Cie Serv.',  width: 30 },
-            { label: 'Mt Cli Billet', width: 30 },
-            { label: 'Mt Cli Serv.',  width: 30 },
-            { label: 'Marge Ar',      width: 26, align: 'right' },
-          ],
-          lignes.map(l => {
-            const margeBillet  = (l.montantBilletClientAriary  ?? 0) - (l.montantBilletCompagnieAriary  ?? 0);
-            const margeService = (l.montantServiceClientAriary ?? 0) - (l.montantServiceCompagnieAriary ?? 0);
-            return [
-              sanitize(l.numeroDosRef ?? '-'),
-              fmt.ariary(l.montantBilletCompagnieAriary ?? 0),
-              fmt.ariary(l.montantServiceCompagnieAriary ?? 0),
-              fmt.ariary(l.montantBilletClientAriary ?? 0),
-              fmt.ariary(l.montantServiceClientAriary ?? 0),
-              fmt.ariary(margeBillet + margeService),
-            ];
-          }),
-        );
-
-        const totalCommission = lignes.reduce((sum, l) => sum + (l.commissionEnAriary ?? 0), 0);
-        const totalMarge = lignes.reduce((sum, l) => {
-          const margeBillet  = (l.montantBilletClientAriary  ?? 0) - (l.montantBilletCompagnieAriary  ?? 0);
-          const margeService = (l.montantServiceClientAriary ?? 0) - (l.montantServiceCompagnieAriary ?? 0);
-          return sum + margeBillet + margeService;
-        }, 0);
-
-        drawSectionTitle(doc, cur, 'SYNTHESE FINANCIERE', design);
-        drawKeyValues(doc, cur, [
-          { label: 'Total commission',  value: fmt.ariary(totalCommission) },
-          { label: 'Marge totale',      value: fmt.ariary(totalMarge) },
-          { label: 'Total facturation', value: fmt.ariary(devis.totalGeneral) },
-        ]);
-        drawSeparator(doc, cur);
-
-      } else {
-        drawSectionTitle(doc, cur, 'CONDITIONS TARIFAIRES', design);
-        drawTable(doc, cur, design,
-          [
-            { label: 'Classe',       width: 20 },
-            { label: 'Type',         width: 16 },
-            { label: 'Nb',           width: 10 },
-            { label: 'Devise',       width: 14 },
-            { label: 'Taux',         width: 16 },
-            { label: 'PU Billet',    width: 22 },
-            { label: 'PU Service',   width: 22 },
-            { label: 'Mt Billet Ar', width: 28, align: 'right' },
-            { label: 'Mt Serv. Ar',  width: 26, align: 'right' },
-          ],
-          lignes.map(l => [
-            sanitize(l.classe ?? '-'),
-            sanitize(l.typePassager ?? '-'),
-            String(l.nombre ?? 1),
-            sanitize(l.devise ?? '-'),
-            fmt.number(l.tauxEchange ?? 0, 0),
-            fmt.number(l.puBilletCompagnieDevise ?? 0),
-            fmt.number(l.puServiceCompagnieDevise ?? 0),
-            fmt.ariary(l.montantBilletClientAriary ?? 0),
-            fmt.ariary(l.montantServiceClientAriary ?? 0),
-          ]),
-        );
       }
-    }
-  }
-
-  // ── Services (thèmes classiques, client uniquement) ───────────────
-  if (!isEmirates && !isDirection) {
-    const services = lignes[0]?.serviceProspectionLigne ?? [];
-    if (services.length > 0) {
-      drawSectionTitle(doc, cur, 'SERVICES', design);
-      checkPage(doc, cur, 24, design);
-      const colW = CONTENT_W / Math.min(services.length, 9);
-      doc.setFontSize(7.5);
-      services.forEach((s, i) => {
-        const cx         = MARGIN + i * colW;
-        const isOui      = s.valeur === 'true';
-        const valDisplay = s.valeur === 'true' ? 'Oui'
-          : s.valeur === 'false' ? 'Non'
-          : sanitize(s.valeur);
-        doc.setFont('helvetica', 'normal');
-        setColor(doc, [90, 90, 90], 'text');
-        doc.text(sanitize(s.serviceSpecifique?.libelle ?? '-'), cx, cur.y);
-        setColor(
-          doc,
-          isOui ? [34, 130, 84] : s.valeur === 'false' ? [180, 30, 30] : [80, 80, 180],
-          'text',
-        );
-        doc.setFont('helvetica', 'bold');
-        doc.text(valDisplay, cx, cur.y + 7);
-      });
-      cur.move(18);
-      drawSeparator(doc, cur);
-    }
-  }
-
-  // ── Services direction (thèmes classiques uniquement) ─────────────
-  if (!isEmirates && isDirection) {
-    const allServices = lignes.flatMap(l =>
-      (l.serviceProspectionLigne ?? []).map(s => ({
-        ligne:   sanitize(l.numeroDosRef ?? '-'),
-        libelle: sanitize(s.serviceSpecifique?.libelle ?? '-'),
-        type:    sanitize(s.serviceSpecifique?.type ?? '-'),
-        valeur:  s.valeur === 'true' ? 'Oui' : s.valeur === 'false' ? 'Non' : sanitize(s.valeur),
-      })),
-    );
-    if (allServices.length > 0) {
-      drawSectionTitle(doc, cur, 'DETAIL DES SERVICES', design);
-      drawTable(doc, cur, design,
-        [
-          { label: 'Ligne',   width: 30 },
-          { label: 'Service', width: 60 },
-          { label: 'Type',    width: 40 },
-          { label: 'Valeur',  width: 44 },
+    : {
+        title: t(texts.validityLabel, 'Validité du devis'),
+        rows: [
+          { k: 'Durée', v: jours > 0 ? `${jours} jours` : validiteTxt },
+          { k: "Valable jusqu'au", v: valableJusqu, strong: true },
+          { k: 'Montant total', v: ar(totalClient), strong: true },
         ],
-        allServices.map(s => [s.ligne, s.libelle, s.type, s.valeur]),
+      };
+  cards(ctx, [refs, voyage, troisieme]);
+
+  // --- Itineraire ------------------------------------------------------
+  if (lignes.length) {
+    section(ctx, 'Votre itinéraire', `${lignes.length} vol${lignes.length > 1 ? 's' : ''}`);
+    lignes.forEach((l, i) => flightCard(ctx, l, i, lignes.length));
+    ctx.y += 2;
+
+    // --- Detail du prix (client et direction) --------------------------
+    section(ctx, 'Détail du prix', 'Montants en Ariary (Ar)');
+    table(
+      ctx,
+      [
+        { label: '#', w: 8, align: 'center' },
+        { label: 'Vol / trajet', w: 52 },
+        { label: 'Passagers', w: 28 },
+        { label: 'Billet', w: 30, align: 'right' },
+        { label: 'Services', w: 30, align: 'right' },
+        { label: 'Total', w: 34, align: 'right' },
+      ],
+      lignes.map((l, i) => [
+        String(i + 1),
+        [t(l.numeroVol), `${trajet(l)}  |  ${shortDate(l.dateHeureDepart)}`],
+        pax(l),
+        ar(l.montantBilletClientAriary),
+        ar(num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary)),
+        ar(venteAr(l)),
+      ]),
+      {
+        boldCols: [1, 5],
+        foot: [
+          '', 'Total', '',
+          ar(lignes.reduce((s, l) => s + num(l.montantBilletClientAriary), 0)),
+          ar(lignes.reduce((s, l) => s + num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary), 0)),
+          ar(totalVente),
+        ],
+      },
+    );
+    totalBand(
+      ctx,
+      direction ? 'TOTAL FACTURÉ AU CLIENT' : 'MONTANT TOTAL À PAYER',
+      'Billets et frais de service inclus, en Ariary',
+      ar(totalClient),
+    );
+    if (devises.length) {
+      note(
+        ctx,
+        `Taux de change appliqué : ${devises
+          .map(l => `1 ${t(l.devise)} = ${fmt.number(num(l.tauxEchange), 2)} Ar`)
+          .join('  |  ')}. Les montants en Ariary peuvent évoluer avec le taux de change jusqu'à l'émission du billet.`,
       );
     }
+    ctx.y += 2;
+
+    if (direction) {
+      sectionsDirection(ctx, lignes, {
+        achat: totalAchat, vente: totalVente, com: totalCom, comAppl, comProp,
+      });
+    }
   }
 
-  // ── Exigences (thèmes classiques, client uniquement) ──────────────
-  if (!isEmirates && !isDirection && exigences.length > 0) {
-    drawSectionTitle(doc, cur, 'EXIGENCES DE VOYAGEssss', design);
-    doc.setFontSize(7.5);
-    exigences.forEach(e => {
-      checkPage(doc, cur, 7, design);
-      doc.setFont('helvetica', 'bold');
-      setColor(doc, [30, 30, 30], 'text');
-      doc.text(sanitize(e.type), MARGIN, cur.y);
-      doc.setFont('helvetica', 'normal');
-      setColor(doc, [60, 60, 60], 'text');
-      doc.text(sanitize(e.description), MARGIN + 42, cur.y);
-      doc.text(sanitize(e.perimetre), MARGIN + 120, cur.y);
-      cur.move(7);
-    });
-    cur.move(6);
+  // --- Services inclus -------------------------------------------------
+  const services: Cell[][] = lignes.flatMap((l, i) =>
+    (l.serviceProspectionLigne ?? []).map(s => {
+      const v = t(s.valeur, '-');
+      return [
+        `Vol ${i + 1} - ${t(l.numeroVol)}`,
+        t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code),
+        label(s.serviceSpecifique?.type ?? s.serviceSpecifique?.typeService),
+        v === 'true' ? 'Oui' : v === 'false' ? 'Non' : v,
+      ];
+    }),
+  );
+  if (services.length) {
+    section(ctx, 'Services inclus');
+    table(
+      ctx,
+      [
+        { label: 'Vol', w: 36 },
+        { label: 'Service', w: 70 },
+        { label: 'Type', w: 38 },
+        { label: 'Valeur', w: 38 },
+      ],
+      services,
+      { headBg: C.text },
+    );
   }
 
-  // ── Footer ────────────────────────────────────────────────────────
-  if (isEmirates) {
-    drawEmiFooter(doc, cur, devis, design, stamp);
-  } else {
-    const totalLabel = isDirection ? 'TOTAL FACTURATION :' : 'TOTAL GENERAL :';
-    const note = isDirection
-      ? `Document confidentiel - Usage interne uniquement - ${fmt.date(new Date().toISOString())}`
-      : `Ref. ${sanitize(devis.reference)} - ${sanitize(fmt.replace_(devis.statut))} - Genere le ${fmt.date(new Date().toISOString())}`;
-    drawFooter(doc, cur, totalLabel, fmt.ariary(devis.totalGeneral), note, design, stamp);
+  // --- Exigences de voyage ---------------------------------------------
+  const exigences = collectExigences(devis, lignes);
+  if (exigences.length) {
+    section(ctx, 'Exigences de voyage', 'À préparer avant le départ');
+    drawExigences(ctx, exigences);
   }
+
+  // --- Conditions ------------------------------------------------------
+  const conditions: string[] = [];
+  lignes.forEach((l, i) => {
+    if (l.conditionModif) conditions.push(`Vol ${i + 1} - Modification : ${t(l.conditionModif)}`);
+    if (l.conditionAnnul) conditions.push(`Vol ${i + 1} - Annulation : ${t(l.conditionAnnul)}`);
+  });
+  conditions.push(
+    `${t(texts.validityLabel, 'Validité du devis')} : ${validiteTxt}${valableJusqu !== '-' ? ` (jusqu'au ${valableJusqu})` : ''}.`,
+  );
+  conditions.push(
+    t(texts.footerLegal, "Devis établi sous réserve de disponibilité. Tarifs susceptibles de modification jusqu'à émission du billet."),
+  );
+  section(ctx, 'Conditions');
+  conditions.forEach(c => note(ctx, `-  ${c}`));
+  ctx.y += 3;
+
+  signatures(ctx, stamp);
+
+  footers(
+    ctx,
+    direction
+      ? `Document confidentiel - usage interne direction - généré le ${fmt.date(new Date().toISOString())}`
+      : `Devis N° ${ctx.ref} - ${t(texts.footerLegal, 'Sous réserve de disponibilité')}`,
+  );
 
   if (options?.returnDoc) return doc;
-  doc.save(filename ?? `${devis.reference}${isDirection ? '_direction' : ''}.pdf`);
+  doc.save(filename ?? `${devis.reference}${direction ? '_direction' : ''}.pdf`);
 }

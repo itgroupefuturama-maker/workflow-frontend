@@ -55,8 +55,8 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
   return (
     <div ref={ref} className={`relative inline-flex ${className}`}>
       <div
-        className={`flex items-stretch rounded-xl bg-white shadow-sm ring-1 ${
-          isAnnule ? 'ring-red-200' : 'ring-slate-200/70'
+        className={`flex items-stretch rounded-xl bg-slate-200 ring-1 ${
+          isAnnule ? 'ring-red-200' : 'ring-slate-300'
         }`}
       >
         {/* Client facturé + code */}
@@ -65,13 +65,13 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
             <Building2 size={16} aria-hidden="true" />
           </div>
           <div className="min-w-0 leading-tight">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Client facturé</p>
+            <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Client facturé</p>
             <div className="flex items-center gap-1.5">
               <span className="max-w-[220px] truncate text-sm font-bold text-slate-900" title={client?.libelle}>
                 {client?.libelle ?? '—'}
               </span>
               {client?.code && (
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                <span className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 font-mono text-2xs font-semibold text-slate-600">
                   <Hash size={10} aria-hidden="true" />
                   {client.code}
                 </span>
@@ -81,8 +81,8 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
         </div>
 
         {/* Crédit */}
-        <div className="flex flex-col justify-center border-l border-slate-100 px-4 py-1.5 leading-tight">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Crédit</p>
+        <div className="flex flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight">
+          <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Crédit</p>
           <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700">
             <CreditCard size={13} aria-hidden="true" />
             {fmtCredit(client?.creditdefault)}
@@ -105,8 +105,8 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
           aria-expanded={open}
           aria-label="Afficher plus d'informations sur le dossier"
           title="Plus d'infos"
-          className={`flex items-center gap-1 rounded-r-xl border-l border-slate-100 px-3 text-xs font-medium transition-colors ${
-            open ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+          className={`flex items-center gap-1 rounded-r-xl border-l border-slate-300 px-3 text-xs font-medium transition-colors ${
+            open ? 'bg-slate-300 text-slate-900' : 'text-slate-600 hover:bg-slate-300 hover:text-slate-900'
           }`}
         >
           {dossierActif.numero != null && <span className="hidden xl:inline">Dossier n° {dossierActif.numero}</span>}
@@ -121,7 +121,7 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
           aria-label="Détails du dossier"
           className="absolute right-0 top-full z-40 mt-2 w-80 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10"
         >
-          <div className="border-b border-slate-100 px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          <div className="border-b border-slate-100 px-4 py-2.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
             Détails du dossier
           </div>
 

@@ -1,386 +1,384 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+// « Paramètres de l'application » : réglages réels de l'agence, stockés en base et communs à tous les postes
+// (GET / PUT /parametres-agence — réponse backend 2026-12-02_PARAMETRES_AGENCE_REPONSE.md).
+// Remplace l'ancienne page factice (typographie, thème, langue… jamais appliqués) et l'ancienne page
+// « Paramètres PDF » (logo, cachet et design gardés dans le navigateur de chaque poste).
+// Lecture pour tous ; modification réservée aux administrateurs (le serveur renvoie 403 ADMIN_REQUIS sinon).
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  FiArrowLeft, FiSearch, FiType, FiLayout, FiSliders,
-  FiBell, FiGlobe, FiEye,
+  FiBell, FiBriefcase, FiCheck, FiFileText, FiImage, FiLoader, FiLock, FiPlus, FiRotateCcw,
+  FiSave, FiSettings, FiShield, FiTrash2, FiUpload, FiX,
 } from 'react-icons/fi';
+import { PageAdmin, BoutonAdmin, ChampAdmin, MessageAdmin, inputAdmin, textareaAdmin } from '../../../../components/admin';
+import {
+  POSITIONS_NOTIFICATION, envoyerImageAgence, modifierParametresAgence, nomModifiePar, retirerImageAgence,
+  urlFichierAgence, useParametresAgence, chargerParametresAgence,
+  type ModificationAgence, type ParametresAgence, type PositionNotification,
+} from '../../../../app/parametresAgence';
+import { PDF_DESIGNS } from '../module.pdf/pdf.generation/config/pdf-designs';
+import { useEstAdmin } from '../../../../hooks/useEstAdmin';
+import { toast } from '../../../../components/Toast/toast';
+import { messageErreurApi } from '../../../../components/modals/commissionEntete';
 
-// ── Types ──────────────────────────────────────────────────────────────────
-
-type SettingType = 'toggle' | 'select' | 'range' | 'color';
-
-interface SettingItem {
-  id: string;
-  label: string;
-  desc: string;
-  type: SettingType;
-  value: any;
-  options?: { label: string; value: string }[];
-  min?: number;
-  max?: number;
-  unit?: string;
-}
-
-interface SettingGroup {
-  key: string;
-  label: string;
-  desc: string;
-  icon: React.ElementType;
-  iconColor: string;
-  iconBg: string;
-  settings: SettingItem[];
-}
-
-// ── Données statiques ──────────────────────────────────────────────────────
-
-const INITIAL_GROUPS: SettingGroup[] = [
-  {
-    key: 'typography',
-    label: 'Typographie',
-    desc: 'Tailles et styles des textes dans l\'application.',
-    icon: FiType,
-    iconColor: 'text-violet-600',
-    iconBg: 'bg-violet-50',
-    settings: [
-      { id: 'font_titre1',  label: 'Titre 1',      desc: 'Taille des titres principaux (H1)',         type: 'range',  value: 32, min: 24, max: 48, unit: 'px' },
-      { id: 'font_titre2',  label: 'Titre 2',      desc: 'Taille des titres de section (H2)',         type: 'range',  value: 24, min: 18, max: 36, unit: 'px' },
-      { id: 'font_titre3',  label: 'Titre 3',      desc: 'Taille des sous-titres (H3)',               type: 'range',  value: 18, min: 14, max: 28, unit: 'px' },
-      { id: 'font_body',    label: 'Description',  desc: 'Taille du texte courant et descriptions',  type: 'range',  value: 14, min: 12, max: 18, unit: 'px' },
-      { id: 'font_family',  label: 'Police',       desc: 'Police de caractères globale',             type: 'select', value: 'inter',
-        options: [
-          { label: 'Inter',       value: 'inter'      },
-          { label: 'Roboto',      value: 'roboto'     },
-          { label: 'Poppins',     value: 'poppins'    },
-          { label: 'DM Sans',     value: 'dm_sans'    },
-          { label: 'Nunito',      value: 'nunito'     },
-        ]
-      },
-    ],
-  },
-  {
-    key: 'layout',
-    label: 'Mise en page',
-    desc: 'Comportement de la navigation et de la structure de l\'interface.',
-    icon: FiLayout,
-    iconColor: 'text-blue-600',
-    iconBg: 'bg-blue-50',
-    settings: [
-      { id: 'sidebar_default', label: 'Sidebar étendue par défaut',  desc: 'Ouvre la barre latérale en mode agrandi au démarrage',    type: 'toggle', value: true  },
-      { id: 'sidebar_hover',   label: 'Expansion au survol',         desc: 'Étend automatiquement la sidebar quand la souris passe dessus', type: 'toggle', value: false },
-      { id: 'sticky_header',   label: 'En-tête fixe',                desc: 'Maintient l\'en-tête visible lors du défilement',         type: 'toggle', value: true  },
-      { id: 'content_width',   label: 'Largeur du contenu',          desc: 'Largeur maximale de la zone de contenu principal',        type: 'select', value: '1400px',
-        options: [
-          { label: 'Compact (1200px)',  value: '1200px' },
-          { label: 'Normal (1400px)',   value: '1400px' },
-          { label: 'Large (1600px)',    value: '1600px' },
-          { label: 'Plein écran',       value: '100%'   },
-        ]
-      },
-      { id: 'density',         label: 'Densité d\'affichage',        desc: 'Espacement général entre les éléments de l\'interface',   type: 'select', value: 'normal',
-        options: [
-          { label: 'Compact',  value: 'compact' },
-          { label: 'Normal',   value: 'normal'  },
-          { label: 'Aéré',     value: 'spacious'},
-        ]
-      },
-    ],
-  },
-  {
-    key: 'appearance',
-    label: 'Apparence',
-    desc: 'Thème, couleurs et préférences visuelles.',
-    icon: FiEye,
-    iconColor: 'text-amber-600',
-    iconBg: 'bg-amber-50',
-    settings: [
-      { id: 'theme',          label: 'Thème',                desc: 'Apparence générale de l\'interface',              type: 'select', value: 'light',
-        options: [
-          { label: 'Clair',      value: 'light'  },
-          { label: 'Sombre',     value: 'dark'   },
-          { label: 'Automatique (système)', value: 'auto' },
-        ]
-      },
-      { id: 'primary_color',  label: 'Couleur principale',   desc: 'Couleur d\'accentuation principale',              type: 'color',  value: '#6366f1' },
-      { id: 'border_radius',  label: 'Arrondi des coins',    desc: 'Rayon de bordure des cartes et boutons',          type: 'range',  value: 12, min: 0, max: 24, unit: 'px' },
-      { id: 'animations',     label: 'Animations',           desc: 'Active les transitions et animations de l\'UI',   type: 'toggle', value: true  },
-      { id: 'compact_cards',  label: 'Cartes compactes',     desc: 'Réduit le padding interne des cartes',            type: 'toggle', value: false },
-    ],
-  },
-  {
-    key: 'notifications',
-    label: 'Notifications',
-    desc: 'Contrôle des alertes et messages système.',
-    icon: FiBell,
-    iconColor: 'text-rose-600',
-    iconBg: 'bg-rose-50',
-    settings: [
-      { id: 'notif_success',  label: 'Notifications de succès',   desc: 'Affiche un toast lors d\'une action réussie',        type: 'toggle', value: true  },
-      { id: 'notif_error',    label: 'Notifications d\'erreur',   desc: 'Affiche une alerte en cas d\'erreur',                type: 'toggle', value: true  },
-      { id: 'notif_duration', label: 'Durée d\'affichage',        desc: 'Temps d\'affichage des notifications (en secondes)', type: 'range',  value: 4, min: 2, max: 10, unit: 's' },
-      { id: 'notif_position', label: 'Position',                  desc: 'Emplacement des notifications à l\'écran',           type: 'select', value: 'top-right',
-        options: [
-          { label: 'Haut droite',   value: 'top-right'    },
-          { label: 'Haut gauche',   value: 'top-left'     },
-          { label: 'Bas droite',    value: 'bottom-right' },
-          { label: 'Bas gauche',    value: 'bottom-left'  },
-          { label: 'Centré haut',   value: 'top-center'   },
-        ]
-      },
-    ],
-  },
-  {
-    key: 'regional',
-    label: 'Régional & Langue',
-    desc: 'Langue, fuseau horaire et format des données.',
-    icon: FiGlobe,
-    iconColor: 'text-emerald-600',
-    iconBg: 'bg-emerald-50',
-    settings: [
-      { id: 'language',    label: 'Langue',           desc: 'Langue de l\'interface utilisateur',           type: 'select', value: 'fr',
-        options: [
-          { label: 'Français',  value: 'fr' },
-          { label: 'Anglais',   value: 'en' },
-          { label: 'Malgache',  value: 'mg' },
-        ]
-      },
-      { id: 'timezone',    label: 'Fuseau horaire',   desc: 'Fuseau horaire utilisé pour les dates',        type: 'select', value: 'Indian/Antananarivo',
-        options: [
-          { label: 'Antananarivo (UTC+3)', value: 'Indian/Antananarivo' },
-          { label: 'Paris (UTC+1/+2)',     value: 'Europe/Paris'        },
-          { label: 'UTC',                  value: 'UTC'                 },
-        ]
-      },
-      { id: 'date_format', label: 'Format de date',   desc: 'Affichage des dates dans l\'application',     type: 'select', value: 'dd/MM/yyyy',
-        options: [
-          { label: 'JJ/MM/AAAA', value: 'dd/MM/yyyy' },
-          { label: 'MM/JJ/AAAA', value: 'MM/dd/yyyy' },
-          { label: 'AAAA-MM-JJ', value: 'yyyy-MM-dd' },
-        ]
-      },
-      { id: 'currency',    label: 'Devise',           desc: 'Devise affichée dans les montants',            type: 'select', value: 'MGA',
-        options: [
-          { label: 'Ariary (MGA)', value: 'MGA' },
-          { label: 'Euro (EUR)',   value: 'EUR' },
-          { label: 'Dollar (USD)', value: 'USD' },
-        ]
-      },
-    ],
-  },
-  {
-    key: 'advanced',
-    label: 'Avancé',
-    desc: 'Options techniques et comportements système.',
-    icon: FiSliders,
-    iconColor: 'text-gray-600',
-    iconBg: 'bg-gray-100',
-    settings: [
-      { id: 'debug_mode',      label: 'Mode débogage',          desc: 'Affiche des informations techniques dans la console',   type: 'toggle', value: false },
-      { id: 'cache_duration',  label: 'Durée du cache',         desc: 'Durée de conservation des données en cache (minutes)', type: 'range',  value: 30, min: 5, max: 120, unit: 'min' },
-      { id: 'pagination_size', label: 'Taille de pagination',   desc: 'Nombre d\'éléments par page dans les listes',           type: 'select', value: '25',
-        options: [
-          { label: '10 éléments',  value: '10'  },
-          { label: '25 éléments',  value: '25'  },
-          { label: '50 éléments',  value: '50'  },
-          { label: '100 éléments', value: '100' },
-        ]
-      },
-      { id: 'auto_save',       label: 'Sauvegarde automatique', desc: 'Enregistre automatiquement les formulaires en cours',   type: 'toggle', value: true  },
-      { id: 'session_timeout', label: 'Expiration de session',  desc: 'Déconnexion automatique après inactivité (minutes)',    type: 'range',  value: 60, min: 15, max: 480, unit: 'min' },
-    ],
-  },
+type Onglet = 'identite' | 'legal' | 'documents' | 'notifications';
+const ONGLETS: { id: Onglet; libelle: string; desc: string; icone: ReactNode }[] = [
+  { id: 'identite', libelle: 'Identité de l’agence', desc: 'Nom, adresse, contacts', icone: <FiBriefcase size={15} /> },
+  { id: 'legal', libelle: 'Références légales', desc: 'IATA, NIF, STAT, mentions', icone: <FiShield size={15} /> },
+  { id: 'documents', libelle: 'Documents PDF', desc: 'Logo, cachet, design, validité', icone: <FiFileText size={15} /> },
+  { id: 'notifications', libelle: 'Notifications', desc: 'Durée et position', icone: <FiBell size={15} /> },
 ];
+const estOnglet = (v: string | null): v is Onglet => ONGLETS.some((o) => o.id === v);
 
-// ── Composants de contrôle ─────────────────────────────────────────────────
+// Champs texte du formulaire (téléphones et nombres à part)
+const CHAMPS_TEXTE = [
+  'nomCommercial', 'raisonSociale', 'slogan', 'adresse', 'ville', 'pays', 'email', 'siteWeb',
+  'numeroIata', 'codeAgence', 'nif', 'stat', 'rcs', 'mentionsLegales', 'modelePdfParDefaut',
+] as const;
+type ChampTexte = typeof CHAMPS_TEXTE[number];
 
-function ToggleControl({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      onClick={() => onChange(!value)}
-      className={`relative w-11 h-6 rounded-full transition-colors duration-200 focus:outline-none ${value ? 'bg-indigo-500' : 'bg-gray-200'}`}
-    >
-      <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${value ? 'translate-x-5' : 'translate-x-0'}`} />
-    </button>
-  );
+interface Brouillon {
+  texte: Record<ChampTexte, string>;
+  telephones: string[];
+  validiteDevisJours: string;
+  notificationDureeS: string;
+  notificationPosition: PositionNotification;
 }
 
-function SelectControl({ value, options, onChange }: { value: string; options: { label: string; value: string }[]; onChange: (v: string) => void }) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:border-transparent transition min-w-[160px]"
-    >
-      {options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
-  );
+const versBrouillon = (p: ParametresAgence): Brouillon => ({
+  texte: Object.fromEntries(CHAMPS_TEXTE.map((c) => [c, (p[c] as string | null) ?? ''])) as Record<ChampTexte, string>,
+  telephones: p.telephones.length ? [...p.telephones] : [''],
+  validiteDevisJours: String(p.validiteDevisJours),
+  notificationDureeS: String(Math.round(p.notificationDureeMs / 100) / 10),
+  notificationPosition: p.notificationPosition,
+});
+
+/** Champs modifiés uniquement (PUT partiel) ; erreurs de saisie bloquantes */
+function differences(p: ParametresAgence, b: Brouillon): { modif: ModificationAgence; erreurs: string[] } {
+  const modif: Record<string, unknown> = {};
+  const erreurs: string[] = [];
+  for (const c of CHAMPS_TEXTE) {
+    const v = b.texte[c].trim();
+    if (v !== ((p[c] as string | null) ?? '')) modif[c] = v || null;
+  }
+  if (!b.texte.nomCommercial.trim()) erreurs.push('Le nom commercial est obligatoire.');
+  if (b.texte.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.texte.email.trim())) erreurs.push('Adresse e-mail invalide.');
+  const tels = b.telephones.map((t) => t.trim()).filter(Boolean);
+  if (tels.join('|') !== p.telephones.join('|')) modif.telephones = tels;
+  const jours = Number(b.validiteDevisJours);
+  if (!Number.isInteger(jours) || jours < 1 || jours > 365) erreurs.push('Validité des devis : un nombre entier de 1 à 365 jours.');
+  else if (jours !== p.validiteDevisJours) modif.validiteDevisJours = jours;
+  const ms = Math.round(Number(b.notificationDureeS.replace(',', '.')) * 1000);
+  if (!Number.isFinite(ms) || ms < 1000 || ms > 60000) erreurs.push('Durée des notifications : de 1 à 60 secondes.');
+  else if (ms !== p.notificationDureeMs) modif.notificationDureeMs = ms;
+  if (b.notificationPosition !== p.notificationPosition) modif.notificationPosition = b.notificationPosition;
+  return { modif: modif as ModificationAgence, erreurs };
 }
 
-function RangeControl({ value, min, max, unit, onChange }: { value: number; min: number; max: number; unit?: string; onChange: (v: number) => void }) {
+const fmtDateHeure = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : null;
+
+// ─── Bloc de section ────────────────────────────────────────────────────────
+function Section({ titre, desc, children }: { titre: string; desc?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 min-w-[200px]">
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="flex-1 h-1.5 accent-indigo-500 cursor-pointer"
-      />
-      <span className="text-sm font-medium text-indigo-600 min-w-[52px] text-right tabular-nums">
-        {value}{unit}
-      </span>
-    </div>
-  );
-}
-
-function ColorControl({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="flex items-center gap-2">
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-8 h-8 rounded-lg border border-gray-200 cursor-pointer p-0.5 bg-white"
-      />
-      <span className="text-xs font-mono text-gray-500">{value}</span>
-    </div>
-  );
-}
-
-// ── Page principale ────────────────────────────────────────────────────────
-
-export default function ParametresPage() {
-  const navigate = useNavigate();
-  const [groups, setGroups] = useState<SettingGroup[]>(INITIAL_GROUPS);
-  const [search, setSearch] = useState('');
-
-  const updateValue = (groupKey: string, settingId: string, newValue: any) => {
-    setGroups(prev => prev.map(g =>
-      g.key !== groupKey ? g : {
-        ...g,
-        settings: g.settings.map(s => s.id !== settingId ? s : { ...s, value: newValue }),
-      }
-    ));
-  };
-
-  const query = search.toLowerCase().trim();
-  const filtered = groups
-    .map(g => ({
-      ...g,
-      settings: query
-        ? g.settings.filter(s => s.label.toLowerCase().includes(query) || s.desc.toLowerCase().includes(query))
-        : g.settings,
-    }))
-    .filter(g => g.settings.length > 0);
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate('/')}
-              className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-            >
-              <FiArrowLeft size={18} />
-            </button>
-            <div>
-              <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">Système</p>
-              <h1 className="text-base font-semibold text-gray-800 mt-0.5">Paramètres</h1>
-            </div>
-          </div>
-          <div className="flex-1 max-w-sm mx-8">
-            <div className="relative">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-300" size={15} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher un paramètre..."
-                className="w-full bg-gray-50 border border-gray-200 rounded-lg py-2 pl-9 pr-4 text-sm text-gray-700 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-300 focus:border-transparent transition"
-              />
-            </div>
-          </div>
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <header className="flex items-center gap-2 border-b border-slate-100 bg-linear-to-r from-ciel-clair/70 to-white px-4 py-2.5">
+        <span className="h-3.5 w-0.5 rounded-full bg-ciel" aria-hidden="true" />
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-marine">{titre}</h2>
+          {desc && <p className="text-2xs text-slate-500">{desc}</p>}
         </div>
       </header>
+      <div className="flex flex-col gap-4 p-4">{children}</div>
+    </section>
+  );
+}
 
-      {/* ── Contenu ── */}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+// ─── Logo / cachet ──────────────────────────────────────────────────────────
+function ImageAgence({ type, libelle, aide, apercu, chemin, admin }: {
+  type: 'logo' | 'cachet'; libelle: string; aide: string; apercu?: string; chemin: string | null; admin: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const src = apercu ?? urlFichierAgence(chemin) ?? undefined;
 
-        {filtered.length === 0 && (
-          <div className="text-center py-20 text-gray-400">
-            <FiSearch size={32} className="mx-auto mb-3 opacity-40" />
-            <p className="text-sm">Aucun paramètre trouvé pour <strong>"{search}"</strong></p>
+  const envoyer = async (fichier?: File) => {
+    if (!fichier) return;
+    if (!/^image\/(png|jpe?g)$/.test(fichier.type)) { toast.warning('Choisissez une image PNG ou JPG (utilisable dans les PDF).'); return; }
+    setEnvoi(true);
+    try { await envoyerImageAgence(type, fichier); toast.success(`${libelle} enregistré`); }
+    catch (e) { toast.error(messageErreurApi(e, 'Envoi impossible')); }
+    finally { setEnvoi(false); if (ref.current) ref.current.value = ''; }
+  };
+  const retirer = async () => {
+    setEnvoi(true);
+    try { await retirerImageAgence(type); toast.success(`${libelle} retiré`); }
+    catch (e) { toast.error(messageErreurApi(e, 'Suppression impossible')); }
+    finally { setEnvoi(false); }
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">{libelle}</span>
+      <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white">
+          {chemin && src ? <img src={src} alt={libelle} className="h-full w-full object-contain" /> : <FiImage size={20} className="text-slate-300" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className={`text-xs ${chemin ? 'font-medium text-emerald-700' : 'italic text-slate-400'}`}>{chemin ? 'Enregistré' : 'Aucune image'}</p>
+          <p className="text-2xs text-slate-400">{aide}</p>
+        </div>
+        {admin && (
+          <div className="flex shrink-0 gap-1">
+            <BoutonAdmin variante="secondaire" disabled={envoi} onClick={() => ref.current?.click()}
+              icone={envoi ? <FiLoader className="animate-spin" size={13} /> : <FiUpload size={13} />}>
+              {chemin ? 'Remplacer' : 'Importer'}
+            </BoutonAdmin>
+            {chemin && (
+              <button type="button" onClick={retirer} disabled={envoi} title={`Retirer le ${libelle.toLowerCase()}`} aria-label={`Retirer le ${libelle.toLowerCase()}`}
+                className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"><FiTrash2 size={14} /></button>
+            )}
           </div>
         )}
+        <input ref={ref} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => envoyer(e.target.files?.[0])} />
+      </div>
+    </div>
+  );
+}
 
-        {filtered.map((group) => {
-          const GroupIcon = group.icon;
-          return (
-            <div key={group.key} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+// ─── Page ───────────────────────────────────────────────────────────────────
+export default function Parametre() {
+  const admin = useEstAdmin();
+  const { parametres, images, charge } = useParametresAgence();
+  const [params, setParams] = useSearchParams();
+  const onglet: Onglet = estOnglet(params.get('onglet')) ? (params.get('onglet') as Onglet) : 'identite';
+  const choisir = (o: Onglet) => setParams((p) => { const n = new URLSearchParams(p); n.set('onglet', o); return n; }, { replace: true });
 
-              {/* En-tête de groupe */}
-              <div className="flex items-start gap-3 px-6 py-4 border-b border-gray-50">
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 ${group.iconBg}`}>
-                  <GroupIcon size={15} className={group.iconColor} />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-gray-800">{group.label}</h2>
-                  <p className="text-xs text-gray-400 mt-0.5">{group.desc}</p>
-                </div>
+  // Brouillon lié à la version du serveur : une mise à jour (autre poste, enregistrement) le réinitialise
+  const version = parametres.updatedAt ?? 'defaut';
+  const [etat, setEtat] = useState<{ version: string; brouillon: Brouillon } | null>(null);
+  const brouillon = etat && etat.version === version ? etat.brouillon : versBrouillon(parametres);
+  const maj = (f: (b: Brouillon) => Brouillon) => setEtat({ version, brouillon: f(brouillon) });
+  const setTexte = (c: ChampTexte, v: string) => maj((b) => ({ ...b, texte: { ...b.texte, [c]: v } }));
+
+  const { modif, erreurs } = useMemo(() => differences(parametres, brouillon), [parametres, brouillon]);
+  const nbModifs = Object.keys(modif).length;
+  const [envoi, setEnvoi] = useState(false);
+  const [erreurServeur, setErreurServeur] = useState<string | null>(null);
+
+  const enregistrer = async () => {
+    if (erreurs.length || nbModifs === 0) return;
+    setEnvoi(true); setErreurServeur(null);
+    try {
+      await modifierParametresAgence(modif);
+      setEtat(null);
+      toast.success(nbModifs === 1 ? 'Paramètre enregistré' : `${nbModifs} paramètres enregistrés`);
+    } catch (e) {
+      const statut = (e as { response?: { status?: number } }).response?.status;
+      setErreurServeur(statut === 403 ? 'Seul un administrateur peut modifier les paramètres de l’agence.' : messageErreurApi(e, 'Enregistrement impossible'));
+    } finally {
+      setEnvoi(false);
+    }
+  };
+
+  const champ = (c: ChampTexte, libelle: string, opts: { requis?: boolean; max?: number; placeholder?: string; aide?: ReactNode; type?: string; mono?: boolean } = {}) => (
+    <ChampAdmin libelle={libelle} requis={opts.requis} aide={opts.aide}>
+      <input type={opts.type ?? 'text'} value={brouillon.texte[c]} maxLength={opts.max} placeholder={opts.placeholder}
+        disabled={!admin || envoi} onChange={(e) => setTexte(c, e.target.value)}
+        className={`${inputAdmin} ${opts.mono ? 'font-mono' : ''}`} />
+    </ChampAdmin>
+  );
+
+  const auteur = nomModifiePar(parametres);
+  const quand = fmtDateHeure(parametres.updatedAt);
+
+  return (
+    <PageAdmin
+      surtitre="Paramètres globaux"
+      titre="Paramètres de l’application"
+      description="Informations de l’agence utilisées dans les PDF, les exports compagnies et les notifications. Communes à tous les postes."
+      icone={<FiSettings size={16} />}
+      accent="marine"
+      retour="/"
+      actions={admin ? (
+        <>
+          {nbModifs > 0 && (
+            <BoutonAdmin variante="secondaire" icone={<FiRotateCcw size={14} />} disabled={envoi} onClick={() => { setEtat(null); setErreurServeur(null); }}>
+              Annuler
+            </BoutonAdmin>
+          )}
+          <BoutonAdmin disabled={envoi || nbModifs === 0 || erreurs.length > 0} onClick={enregistrer}
+            icone={envoi ? <FiLoader className="animate-spin" size={14} /> : <FiSave size={14} />}>
+            Enregistrer{nbModifs > 0 ? ` (${nbModifs})` : ''}
+          </BoutonAdmin>
+        </>
+      ) : undefined}
+    >
+      <div className="mx-auto grid w-full max-w-6xl gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        {/* ── Navigation ── */}
+        <nav aria-label="Sections des paramètres" className="flex gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col lg:self-start">
+          {ONGLETS.map((o) => {
+            const actif = o.id === onglet;
+            return (
+              <button key={o.id} type="button" onClick={() => choisir(o.id)} aria-current={actif ? 'page' : undefined}
+                className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors ${
+                  actif ? 'bg-white text-marine shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                }`}>
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${actif ? 'bg-linear-to-br from-marine to-marine-clair text-white' : 'bg-slate-100 text-slate-500'}`}>{o.icone}</span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{o.libelle}</span>
+                  <span className="hidden text-2xs text-slate-400 lg:block">{o.desc}</span>
+                </span>
+              </button>
+            );
+          })}
+          {(auteur || quand) && (
+            <p className="mt-3 hidden px-3 text-2xs text-slate-400 lg:block">
+              Dernière modification{quand && <> le {quand}</>}{auteur && <> par {auteur}</>}.
+            </p>
+          )}
+        </nav>
+
+        {/* ── Contenu ── */}
+        <div className="flex min-w-0 flex-col gap-4">
+          {!admin && (
+            <p className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+              <FiLock size={13} className="shrink-0 text-slate-400" /> Lecture seule : seul un administrateur peut modifier ces paramètres.
+            </p>
+          )}
+          {!charge && (
+            <p className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <FiLoader size={13} className="shrink-0 animate-spin" /> Lecture des paramètres sur le serveur…
+              <button type="button" onClick={() => void chargerParametresAgence(true)} className="ml-auto font-medium underline">Réessayer</button>
+            </p>
+          )}
+          <MessageAdmin texte={erreurServeur} erreur />
+          {admin && nbModifs > 0 && erreurs.map((e) => <MessageAdmin key={e} texte={e} erreur />)}
+
+          {onglet === 'identite' && (
+            <Section titre="Identité de l’agence" desc="En-tête des devis, attestations, billets et exports compagnies.">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {champ('nomCommercial', 'Nom commercial', { requis: true, max: 150 })}
+                {champ('raisonSociale', 'Raison sociale', { max: 200 })}
               </div>
-
-              {/* Lignes de paramètres */}
-              <div className="divide-y divide-gray-50">
-                {group.settings.map((setting) => (
-                  <div
-                    key={setting.id}
-                    className="flex items-center justify-between gap-6 px-6 py-4 hover:bg-gray-50/60 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-700">{setting.label}</p>
-                      <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{setting.desc}</p>
-                    </div>
-
-                    <div className="flex-shrink-0">
-                      {setting.type === 'toggle' && (
-                        <ToggleControl
-                          value={setting.value}
-                          onChange={(v) => updateValue(group.key, setting.id, v)}
-                        />
-                      )}
-                      {setting.type === 'select' && (
-                        <SelectControl
-                          value={setting.value}
-                          options={setting.options!}
-                          onChange={(v) => updateValue(group.key, setting.id, v)}
-                        />
-                      )}
-                      {setting.type === 'range' && (
-                        <RangeControl
-                          value={setting.value}
-                          min={setting.min!}
-                          max={setting.max!}
-                          unit={setting.unit}
-                          onChange={(v) => updateValue(group.key, setting.id, v)}
-                        />
-                      )}
-                      {setting.type === 'color' && (
-                        <ColorControl
-                          value={setting.value}
-                          onChange={(v) => updateValue(group.key, setting.id, v)}
-                        />
-                      )}
-                    </div>
+              {champ('slogan', 'Slogan', { max: 200, aide: 'Sous le nom, dans l’en-tête des PDF.' })}
+              <ChampAdmin libelle="Adresse" aide="Une ou plusieurs lignes ; les deux premières figurent sur les PDF.">
+                <textarea value={brouillon.texte.adresse} maxLength={500} rows={3} disabled={!admin || envoi}
+                  onChange={(e) => setTexte('adresse', e.target.value)} className={textareaAdmin} />
+              </ChampAdmin>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {champ('ville', 'Ville', { max: 100 })}
+                {champ('pays', 'Pays', { max: 100 })}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">Téléphones</span>
+                {brouillon.telephones.map((t, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <input value={t} maxLength={40} placeholder="+261 …" disabled={!admin || envoi} aria-label={`Téléphone ${i + 1}`}
+                      onChange={(e) => maj((b) => ({ ...b, telephones: b.telephones.map((x, j) => (j === i ? e.target.value : x)) }))}
+                      className={`${inputAdmin} font-mono sm:max-w-xs`} />
+                    {i === 0 && <span className="text-2xs text-slate-400">Principal (PDF)</span>}
+                    {admin && brouillon.telephones.length > 1 && (
+                      <button type="button" onClick={() => maj((b) => ({ ...b, telephones: b.telephones.filter((_, j) => j !== i) }))}
+                        aria-label={`Retirer le téléphone ${i + 1}`} className="rounded p-1 text-slate-400 hover:text-red-600"><FiX size={14} /></button>
+                    )}
                   </div>
                 ))}
+                {admin && brouillon.telephones.length < 10 && (
+                  <button type="button" onClick={() => maj((b) => ({ ...b, telephones: [...b.telephones, ''] }))}
+                    className="inline-flex w-fit items-center gap-1 text-xs font-medium text-marine hover:underline"><FiPlus size={12} /> Ajouter un numéro</button>
+                )}
               </div>
-            </div>
-          );
-        })}
-      </main>
-    </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {champ('email', 'E-mail', { type: 'email', placeholder: 'contact@…' })}
+                {champ('siteWeb', 'Site web', { max: 200, placeholder: 'https://…' })}
+              </div>
+            </Section>
+          )}
+
+          {onglet === 'legal' && (
+            <Section titre="Références légales" desc="IATA et code agence figurent sur les exports envoyés aux compagnies.">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {champ('numeroIata', 'Numéro IATA', { max: 50, mono: true })}
+                {champ('codeAgence', 'Code agence', { max: 50, mono: true, aide: 'Ex. MD 0614 (exports Air Madagascar).' })}
+                {champ('nif', 'NIF', { max: 50, mono: true })}
+                {champ('stat', 'STAT', { max: 50, mono: true })}
+                {champ('rcs', 'RCS', { max: 50, mono: true })}
+              </div>
+              <ChampAdmin libelle="Mentions légales">
+                <textarea value={brouillon.texte.mentionsLegales} maxLength={5000} rows={4} disabled={!admin || envoi}
+                  onChange={(e) => setTexte('mentionsLegales', e.target.value)} className={textareaAdmin} />
+              </ChampAdmin>
+            </Section>
+          )}
+
+          {onglet === 'documents' && (
+            <>
+              <Section titre="Logo et cachet" desc="Enregistrés sur le serveur : les mêmes sur tous les postes. PNG ou JPG.">
+                <div className="grid gap-3 md:grid-cols-2">
+                  <ImageAgence type="logo" libelle="Logo" aide="En-tête des PDF." apercu={images.logo} chemin={parametres.logoUrl} admin={admin} />
+                  <ImageAgence type="cachet" libelle="Cachet" aide="Bloc « Cachet et signature » des devis." apercu={images.cachet} chemin={parametres.cachetUrl} admin={admin} />
+                </div>
+              </Section>
+              <Section titre="Design et validité des devis">
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">Design des PDF par défaut</span>
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                    {Object.values(PDF_DESIGNS).map((d) => {
+                      const choisi = (brouillon.texte.modelePdfParDefaut || 'classique') === d.id;
+                      return (
+                        <button key={d.id} type="button" disabled={!admin || envoi} onClick={() => setTexte('modelePdfParDefaut', d.id)}
+                          aria-pressed={choisi}
+                          className={`relative flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-colors disabled:cursor-default ${
+                            choisi ? 'border-marine/40 bg-ciel-clair/40 ring-1 ring-marine/20' : 'border-slate-200 bg-white hover:border-slate-300'
+                          }`}>
+                          <span className="flex h-9 w-full flex-col overflow-hidden rounded-md ring-1 ring-slate-200">
+                            <span className="h-3" style={{ background: d.preview }} />
+                            <span className="flex-1 bg-slate-50" />
+                            <span className="h-1.5" style={{ background: d.preview }} />
+                          </span>
+                          <span className="text-xs font-medium text-slate-800">{d.label}</span>
+                          <span className="text-2xs leading-snug text-slate-500">{d.description}</span>
+                          {choisi && <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-marine text-white"><FiCheck size={10} /></span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="sm:max-w-xs">
+                  <ChampAdmin libelle="Validité des devis (jours)" requis aide="Date « valable jusqu’au » imprimée sur les devis.">
+                    <input type="number" min={1} max={365} value={brouillon.validiteDevisJours} disabled={!admin || envoi}
+                      onChange={(e) => maj((b) => ({ ...b, validiteDevisJours: e.target.value }))} className={inputAdmin} />
+                  </ChampAdmin>
+                </div>
+              </Section>
+            </>
+          )}
+
+          {onglet === 'notifications' && (
+            <Section titre="Notifications" desc="Messages de confirmation et d’erreur affichés à l’écran, pour tous les agents.">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ChampAdmin libelle="Durée d’affichage (secondes)" requis aide="Les erreurs restent 2 s de plus, les avertissements 1 s.">
+                  <input type="number" min={1} max={60} step={0.5} value={brouillon.notificationDureeS} disabled={!admin || envoi}
+                    onChange={(e) => maj((b) => ({ ...b, notificationDureeS: e.target.value }))} className={inputAdmin} />
+                </ChampAdmin>
+                <ChampAdmin libelle="Position à l’écran">
+                  <select value={brouillon.notificationPosition} disabled={!admin || envoi}
+                    onChange={(e) => maj((b) => ({ ...b, notificationPosition: e.target.value as PositionNotification }))} className={inputAdmin}>
+                    {POSITIONS_NOTIFICATION.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                  </select>
+                </ChampAdmin>
+              </div>
+              <div>
+                <BoutonAdmin variante="secondaire" icone={<FiBell size={13} />}
+                  onClick={() => toast.success('Voici à quoi ressemble une notification.', 'Exemple')}>
+                  Afficher un exemple
+                </BoutonAdmin>
+                <p className="mt-1 text-2xs text-slate-400">L’exemple utilise les réglages enregistrés.</p>
+              </div>
+            </Section>
+          )}
+        </div>
+      </div>
+    </PageAdmin>
   );
 }

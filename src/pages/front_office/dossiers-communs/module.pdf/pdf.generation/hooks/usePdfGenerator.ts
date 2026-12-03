@@ -15,21 +15,19 @@ import type { Passager } from '../../../../../../app/front_office/parametre_list
 import { generatePassagerPdf, type PassagerPdfFilters } from '../generators/passager.generator';
 import { generateBilletPassagerPdf, type BilletPassagerData } from '../generators/billet-passager.generator';
 import { BILLET_STYLES } from '../config/billet-styles';
+import { agence, imagesAgence } from '../../../../../../app/parametresAgence';
 
 // ─── Config globale ──────────────────────────────────────────────────
+// Logo, cachet et design par défaut : Paramètres de l'application (en base, communs à tous les postes).
+// Avant le 2026-12-03 ils étaient gardés dans le navigateur (localStorage), donc propres à chaque poste.
 export function usePdfConfig() {
-  const get   = (k: string) => localStorage.getItem(k) ?? undefined;
-  const set   = (k: string, v: string) => localStorage.setItem(k, v);
-  const clear = (k: string) => localStorage.removeItem(k);
   return {
-    getLogo:          () => get('pdf_logo'),
-    setLogo:          (v: string) => set('pdf_logo', v),
-    clearLogo:        () => clear('pdf_logo'),
-    getStamp:         () => get('pdf_stamp'),
-    setStamp:         (v: string) => set('pdf_stamp', v),
-    clearStamp:       () => clear('pdf_stamp'),
-    getDefaultDesign: () => (get('pdf_design') ?? 'classique') as PdfDesignId,
-    setDefaultDesign: (v: PdfDesignId) => set('pdf_design', v),
+    getLogo:          () => imagesAgence().logo,
+    getStamp:         () => imagesAgence().cachet,
+    getDefaultDesign: (): PdfDesignId => {
+      const m = agence().modelePdfParDefaut;
+      return m && m in PDF_DESIGNS ? (m as PdfDesignId) : 'classique';
+    },
   };
 }
 

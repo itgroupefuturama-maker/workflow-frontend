@@ -883,18 +883,18 @@ const BenchmarkingDetailPage = () => {
                           <table className="w-full border-collapse bg-white border border-neutral-200 rounded-lg overflow-hidden">
                             <thead>
                               <tr className="bg-neutral-800 text-white">
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Plateforme</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Pays</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Ville</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Hôtel</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Type Chambre</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Devise</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Taux Change</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Nuitée (Devise)</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Nuitée (Ariary)</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Montant (Devise)</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Montant (Ariary)</th>
-                                <th className="px-3 py-2 text-[10px] uppercase border border-neutral-700">Nb chambre</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Plateforme</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Pays</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Ville</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Hôtel</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Type Chambre</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Devise</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Taux Change</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Nuitée (Devise)</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Nuitée (Ariary)</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Montant (Devise)</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Montant (Ariary)</th>
+                                <th className="px-3 py-2 text-2xs uppercase border border-neutral-700">Nb chambre</th>
                               </tr>
                             </thead>
                             <tbody className="text-sm text-neutral-800">
@@ -1046,7 +1046,7 @@ const BenchmarkingDetailPage = () => {
                                           {/* Nuitée devise */}
                                           <td className="px-3 py-2 border border-neutral-200 text-right font-mono bg-blue-50">
                                             {cd.nuiteDevise?.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                            <div className="text-[8px] text-neutral-500 mt-0.5">
+                                            <div className="text-2xs text-neutral-500 mt-0.5">
                                               ({Number(dv.nuiteDevise)?.toLocaleString('fr-FR')} + {commissionData.forfaitaireUnitaire?.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
                                             </div>
                                           </td>
@@ -1107,7 +1107,7 @@ const BenchmarkingDetailPage = () => {
 
                           {/* % sur Prix Unit. */}
                           <div className="border-b border-neutral-200 bg-neutral-50">
-                            <div className="px-3 py-2 text-[10px] font-bold text-neutral-600 uppercase text-center">
+                            <div className="px-3 py-2 text-2xs font-bold text-neutral-600 uppercase text-center">
                               % sur Prix Unit.
                             </div>
                             <div className="px-3 pb-3">
@@ -1133,7 +1133,7 @@ const BenchmarkingDetailPage = () => {
 
                           {/* Forfaitaire Unit. */}
                           <div className="border-b border-neutral-200 bg-white">
-                            <div className="px-3 py-2 text-[10px] font-bold text-neutral-600 uppercase text-center">
+                            <div className="px-3 py-2 text-2xs font-bold text-neutral-600 uppercase text-center">
                               Forfaitaire Unit.
                             </div>
                             <div className="px-3 pb-3">
@@ -1156,7 +1156,7 @@ const BenchmarkingDetailPage = () => {
 
                           {/* Forfaitaire Global */}
                           <div className="bg-neutral-50">
-                            <div className="px-3 py-2 text-[10px] font-bold text-neutral-600 uppercase text-center">
+                            <div className="px-3 py-2 text-2xs font-bold text-neutral-600 uppercase text-center">
                               Forfaitaire Global
                             </div>
                             <div className="px-3 pb-3">
@@ -1202,7 +1202,7 @@ const BenchmarkingDetailPage = () => {
                                   <span className="text-xs font-bold text-neutral-700 uppercase tracking-wider">
                                     {dv.devise?.devise}
                                   </span>
-                                  <span className="text-[10px] text-neutral-500">
+                                  <span className="text-2xs text-neutral-500">
                                     Taux : {cd?.tauxChange?.toLocaleString('fr-FR') ?? '—'}
                                   </span>
                                 </div>
@@ -1212,11 +1212,11 @@ const BenchmarkingDetailPage = () => {
 
                                   {/* Forfait Unitaire */}
                                   <div className="flex justify-between items-center">
-                                    <span className="text-[10px] text-neutral-500 uppercase tracking-wide">Forfait Unit.</span>
+                                    <span className="text-2xs text-neutral-500 uppercase tracking-wide">Forfait Unit.</span>
                                     <div className="text-right">
                                       <div className="text-sm font-mono font-semibold text-neutral-800">
                                         {forfaitUnitDevise.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        {' '}<span className="text-[10px] text-neutral-400">{dv.devise?.devise}</span>
+                                        {' '}<span className="text-2xs text-neutral-400">{dv.devise?.devise}</span>
                                       </div>
                                       <div className="text-xs font-mono text-neutral-500">
                                         {forfaitUnitAriary.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Ar
@@ -1226,11 +1226,11 @@ const BenchmarkingDetailPage = () => {
 
                                   {/* Forfait Global */}
                                   <div className="flex justify-between items-center">
-                                    <span className="text-[10px] text-neutral-500 uppercase tracking-wide">Forfait Global</span>
+                                    <span className="text-2xs text-neutral-500 uppercase tracking-wide">Forfait Global</span>
                                     <div className="text-right">
                                       <div className="text-sm font-mono font-semibold text-neutral-800">
                                         {forfaitGlobalDevise.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        {' '}<span className="text-[10px] text-neutral-400">{dv.devise?.devise}</span>
+                                        {' '}<span className="text-2xs text-neutral-400">{dv.devise?.devise}</span>
                                       </div>
                                       <div className="text-xs font-mono text-neutral-500">
                                         {forfaitGlobalAriary.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Ar
@@ -1240,11 +1240,11 @@ const BenchmarkingDetailPage = () => {
 
                                   {/* Montant Commission */}
                                   <div className="flex justify-between items-center pt-2 border-t border-neutral-100">
-                                    <span className="text-[10px] font-bold text-neutral-600 uppercase tracking-wide">Commission</span>
+                                    <span className="text-2xs font-bold text-neutral-600 uppercase tracking-wide">Commission</span>
                                     <div className="text-right">
                                       <div className="text-base font-mono font-bold text-blue-700">
                                         {forfaitGlobalDevise.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        {' '}<span className="text-[10px] font-sans text-neutral-400">{dv.devise?.devise}</span>
+                                        {' '}<span className="text-2xs font-sans text-neutral-400">{dv.devise?.devise}</span>
                                       </div>
                                       <div className="text-sm font-mono font-semibold text-neutral-700 bg-neutral-50 px-2 py-0.5 rounded mt-0.5">
                                         {forfaitGlobalAriary.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Ar

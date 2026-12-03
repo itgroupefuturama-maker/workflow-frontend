@@ -33,6 +33,13 @@ export interface ClientBeneficiaire {
   updatedAt: string;
   typeClient: string;
   factures: factures[];
+  /** Qualité (Médecin…) — FRONTEND_PROMPT_PACKAGE_BILLET_LOT2.md §1 */
+  qualiteId?: string | null;
+  qualite?: { id: string; libelle: string; actif?: boolean } | null;
+  /** Nationalités de la personne (profil client lot 3) — texte libre, 100 car. max.
+   *  Les identités gardent leur propre `nationalite` : celle du document. */
+  nationalitePrincipale?: string | null;
+  nationaliteSecondaire?: string | null;
 }
 
 export interface PaginationMeta {
@@ -125,7 +132,8 @@ export const fetchClientBeneficiairesPaginated = createAsyncThunk<
 // Créer un client bénéficiaire
 export const createClientBeneficiaire = createAsyncThunk<
   { success: boolean; data: ClientBeneficiaire },
-  { libelle: string; statut: string; typeClient: string; dateApplication: string },
+  { libelle: string; statut: string; typeClient: string; dateApplication: string;
+    nationalitePrincipale?: string | null; nationaliteSecondaire?: string | null },
   { state: { auth: { token: string } } }
 >('clientBeneficiaires/createClientBeneficiaire', async (payload, { getState, rejectWithValue, dispatch }) => {
   try {
@@ -152,7 +160,9 @@ export const createClientBeneficiaire = createAsyncThunk<
 // Update (PATCH)
 export const updateClientBeneficiaire = createAsyncThunk<
   { success: boolean; data: ClientBeneficiaire },
-  { id: string; libelle: string; statut: string; typeClient: string },
+  { id: string; libelle: string; statut: string; typeClient: string;
+    /** null ou "" efface ; absent = inchangé */
+    nationalitePrincipale?: string | null; nationaliteSecondaire?: string | null },
   { state: { auth: { token: string } } }
 >('clientBeneficiaires/updateClientBeneficiaire', async (payload, { getState, rejectWithValue, dispatch }) => {
   try {
@@ -164,6 +174,8 @@ export const updateClientBeneficiaire = createAsyncThunk<
       statut: payload.statut,
       typeClient: payload.typeClient,           // ← NOUVEAU
       dateApplication: new Date().toISOString(), // ← NOUVEAU
+      ...(payload.nationalitePrincipale !== undefined && { nationalitePrincipale: payload.nationalitePrincipale }),
+      ...(payload.nationaliteSecondaire !== undefined && { nationaliteSecondaire: payload.nationaliteSecondaire }),
     }, {
       headers: {
         Authorization: `Bearer ${auth.token}`,

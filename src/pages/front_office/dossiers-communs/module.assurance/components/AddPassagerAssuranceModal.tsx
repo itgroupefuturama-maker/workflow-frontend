@@ -88,7 +88,7 @@ const AddPassagerAssuranceModal = ({ assuranceEnteteId, lignes, onClose, onSucce
 
                 {/* header ligne */}
                 <div className="flex items-center gap-3 px-4 py-2.5 bg-indigo-50 border-b border-indigo-100">
-                  <span className="text-[11px] font-bold text-indigo-400">Ligne #{idx + 1}</span>
+                  <span className="text-2xs font-bold text-indigo-400">Ligne #{idx + 1}</span>
                   <span className="text-xs font-semibold text-gray-800">
                     {ap?.zoneDestination ?? '—'}
                   </span>
@@ -100,7 +100,7 @@ const AddPassagerAssuranceModal = ({ assuranceEnteteId, lignes, onClose, onSucce
                     {ligne.assuranceProspectionLigne?.duree ?? '—'} j
                   </span>
                   {selected && (
-                    <span className="ml-auto text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
+                    <span className="ml-auto text-2xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
                       ✓ Passager sélectionné
                     </span>
                   )}

@@ -111,9 +111,9 @@ const RappelsTable: React.FC<{ prestationId: string }> = ({ prestationId }) => {
                         <span className={`text-sm font-semibold truncate ${isFait ? 'text-slate-400 line-through font-normal' : 'text-slate-800'}`}>
                           {todo.rappel.objet}
                         </span>
-                        {isUrgent && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 text-[9px] font-bold border border-amber-100">URGENT</span>}
+                        {isUrgent && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 text-2xs font-bold border border-amber-100">URGENT</span>}
                       </div>
-                      <div className="flex items-center gap-3 text-[11px] font-medium text-slate-400 italic">
+                      <div className="flex items-center gap-3 text-2xs font-medium text-slate-400 italic">
                         <span className="flex items-center gap-1"><Clock size={12} /> {new Date(todo.rappel.moment).toLocaleString('fr-FR')}</span>
                       </div>
                     </>
@@ -143,15 +143,15 @@ const RappelsTable: React.FC<{ prestationId: string }> = ({ prestationId }) => {
       {/* Formulaire d'ajout */}
       <div className="p-4 bg-slate-50 border-t border-slate-100 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
         <div className="md:col-span-5">
-          <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Objet</label>
+          <label className="text-2xs font-bold text-slate-400 uppercase ml-1">Objet</label>
           <input value={newObjet} onChange={e => setNewObjet(e.target.value)} placeholder="Titre du rappel..." className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-slate-900 outline-none transition-all" />
         </div>
         <div className="md:col-span-3">
-          <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Échéance</label>
+          <label className="text-2xs font-bold text-slate-400 uppercase ml-1">Échéance</label>
           <input type="datetime-local" value={newMoment} onChange={e => setNewMoment(e.target.value)} className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg outline-none" />
         </div>
         <div className="md:col-span-3">
-          <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Type</label>
+          <label className="text-2xs font-bold text-slate-400 uppercase ml-1">Type</label>
           <select value={todoType} onChange={e => setTodoType(e.target.value as any)} className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg outline-none cursor-pointer">
             <option value="NORMAL">Normal</option>
             <option value="URGENT">Urgent (Google)</option>

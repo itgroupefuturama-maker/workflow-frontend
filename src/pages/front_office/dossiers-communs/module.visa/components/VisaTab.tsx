@@ -59,7 +59,7 @@ const VisaTab = () => {
                 }`}
               >
                 Liste des Visa
-                <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
+                <span className={`ml-2 px-1.5 py-0.5 rounded-md text-2xs ${
                   activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'
                 }`}>
                   {visaEntetes.length}
@@ -156,7 +156,7 @@ const VisaTab = () => {
                           {prestation?.numeroDos ?? '—'}
                         </p>
                         {consulat && (
-                          <span className="text-[11px] bg-white border border-gray-200 text-gray-500 px-2 py-0.5 rounded-md capitalize">
+                          <span className="text-2xs bg-white border border-gray-200 text-gray-500 px-2 py-0.5 rounded-md capitalize">
                             {consulat.libelle}
                           </span>
                         )}
@@ -191,7 +191,7 @@ const VisaTab = () => {
                       <thead>
                         <tr className="bg-gray-50 border-b border-slate-300">
                           {['Réf.', 'Pays', 'Type', 'Nb', 'Départ', 'Retour', 'Consulat', 'PU client (Ar)', 'Devise', 'Statut ligne', 'Statut visa'].map(h => (
-                            <th key={h} className="px-4 py-2.5 text-left text-[10px] font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">
+                            <th key={h} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider text-gray-400 whitespace-nowrap">
                               {h}
                             </th>
                           ))}
@@ -218,7 +218,7 @@ const VisaTab = () => {
                               {/* Type */}
                               <td className="px-4 py-3">
                                 <span className="text-sm text-gray-700 capitalize">{vp.visaParams.visaType.nom}</span>
-                                <p className="text-[10px] text-gray-400 mt-0.5">
+                                <p className="text-2xs text-gray-400 mt-0.5">
                                   {vp.visaParams.visaEntree.entree} · {vp.visaParams.visaDuree.duree}j
                                 </p>
                               </td>
@@ -277,7 +277,7 @@ const VisaTab = () => {
                       <tfoot>
                         <tr className="bg-indigo-50 border-t border-indigo-100">
                           <td colSpan={3} className="px-4 py-2.5">
-                            <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-400">
+                            <span className="text-2xs font-bold uppercase tracking-wider text-indigo-400">
                               Total
                             </span>
                           </td>

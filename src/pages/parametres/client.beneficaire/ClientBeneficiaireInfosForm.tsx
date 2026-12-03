@@ -6,6 +6,7 @@ import {
   fetchClientBeneficiaireInfos,
   updateClientBeneficiaireInfo,
   type ClientBeneficiaireInfo,
+  type TypeDocIdentite,
 } from '../../../app/portail_client/clientBeneficiaireInfosSlice';
 import type { AppDispatch, RootState } from '../../../app/store';
 import { API_URL } from '../../../service/env';
@@ -39,9 +40,10 @@ const DOC_BADGE: Record<string, string> = {
   PASSEPORT:    'bg-blue-50 text-blue-800',
   CIN:          'bg-purple-50 text-purple-800',
   LAISSE_PASSER:'bg-[#f1efe8] text-[#5f5e5a]',
+  OCI:          'bg-amber-50 text-amber-800',
 };
 const DOC_LABEL: Record<string, string> = {
-  PASSEPORT: 'Passeport', CIN: 'CIN', LAISSE_PASSER: 'Laissez-passer',
+  PASSEPORT: 'Passeport', CIN: 'CIN', LAISSE_PASSER: 'Laissez-passer', OCI: 'OCI (Inde)',
 };
 
 // ── Sous-composant : champ de formulaire ───────────────────────────────────
@@ -52,12 +54,12 @@ const Field: React.FC<{
   span?: number;
 }> = ({ label, children, span }) => (
   <div className={span ? `col-span-${span}` : ''}>
-    <label className="block text-[11px] text-[#7a6e64] mb-1.5">{label}</label>
+    <label className="block text-2xs text-[#7a6e64] mb-1.5">{label}</label>
     {children}
   </div>
 );
 
-const inputCls = `w-full px-3 py-2 text-[12px] bg-[#faf8f5] border border-[#e8e2db] rounded-lg
+const inputCls = `w-full px-3 py-2 text-xs bg-[#faf8f5] border border-[#e8e2db] rounded-lg
   focus:outline-none focus:border-[#c0b8b0] focus:bg-white transition-colors
   placeholder:text-[#c0b8b0] text-[#1e1a17]`;
 
@@ -82,7 +84,7 @@ export default function ClientBeneficiaireInfosForm() {
   const [nom,               setNom]               = useState('');
   const [nationalite,       setNationalite]       = useState('');
   const [clientType,        setClientType]        = useState<'ADULTE'|'ENFANT'|'BEBE'|'JEUNE'>('ADULTE');
-  const [typeDoc,           setTypeDoc]           = useState<'LAISSE_PASSER'|'PASSEPORT'|'CIN'>('PASSEPORT');
+  const [typeDoc,           setTypeDoc]           = useState<TypeDocIdentite>('PASSEPORT');
   const [referenceDoc,      setReferenceDoc]      = useState('');
   const [dateDelivranceDoc, setDateDelivranceDoc] = useState('');
   const [dateValiditeDoc,   setDateValiditeDoc]   = useState('');
@@ -183,7 +185,7 @@ export default function ClientBeneficiaireInfosForm() {
         {/* Retour */}
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 text-[#a09080] hover:text-[#6b5e52] text-[12px] mb-4 transition-colors"
+          className="flex items-center gap-1.5 text-[#a09080] hover:text-[#6b5e52] text-xs mb-4 transition-colors"
         >
           <FiArrowLeft size={14} />
           Retour à l'édition du bénéficiaire
@@ -192,7 +194,7 @@ export default function ClientBeneficiaireInfosForm() {
         {/* Titre */}
         <div className="mb-6">
           {libelle && (
-            <p className="text-[10px] font-medium text-[#a09080] uppercase tracking-widest mb-1">
+            <p className="text-2xs font-medium text-[#a09080] uppercase tracking-wider mb-1">
               {libelle}
             </p>
           )}
@@ -203,7 +205,7 @@ export default function ClientBeneficiaireInfosForm() {
 
         {/* Notification */}
         {message && (
-          <div className={`mb-5 px-4 py-3 rounded-xl border flex items-center gap-3 text-[13px]
+          <div className={`mb-5 px-4 py-3 rounded-xl border flex items-center gap-3 text-tableau
             ${message.isError
               ? 'bg-red-50 border-red-200 text-red-700'
               : 'bg-green-50 border-green-200 text-green-700'}`}
@@ -219,14 +221,14 @@ export default function ClientBeneficiaireInfosForm() {
           {/* Bannière édition */}
           {editingInfo && (
             <div className="bg-[#f5e6c8] border-b border-[#e8d5a8] px-6 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#92611a] text-[12px] font-medium">
+              <div className="flex items-center gap-2 text-[#92611a] text-xs font-medium">
                 <FiEdit2 size={13} />
                 Édition en cours — {editingInfo.prenom} {editingInfo.nom}
               </div>
               <button
                 type="button"
                 onClick={() => setEditingInfo(null)}
-                className="text-[#92611a] text-[11px] underline hover:no-underline"
+                className="text-[#92611a] text-2xs underline hover:no-underline"
               >
                 Annuler
               </button>
@@ -235,7 +237,7 @@ export default function ClientBeneficiaireInfosForm() {
 
           {/* Section 1 — Identité */}
           <div className="px-6 py-5 border-b border-[#f5f0eb]">
-            <p className="flex items-center gap-1.5 text-[10px] font-medium text-[#a09080] uppercase tracking-widest mb-4">
+            <p className="flex items-center gap-1.5 text-2xs font-medium text-[#a09080] uppercase tracking-wider mb-4">
               <FiUser size={12} aria-hidden /> Identité et statut
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -261,15 +263,16 @@ export default function ClientBeneficiaireInfosForm() {
 
           {/* Section 2 — Document */}
           <div className="px-6 py-5 border-b border-[#f5f0eb]">
-            <p className="flex items-center gap-1.5 text-[10px] font-medium text-[#a09080] uppercase tracking-widest mb-4">
+            <p className="flex items-center gap-1.5 text-2xs font-medium text-[#a09080] uppercase tracking-wider mb-4">
               <FiFileText size={12} aria-hidden /> Document principal
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Field label="Type de document">
-                <select className={inputCls} value={typeDoc} onChange={e => setTypeDoc(e.target.value as any)}>
+                <select className={inputCls} value={typeDoc} onChange={e => setTypeDoc(e.target.value as TypeDocIdentite)}>
                   <option value="PASSEPORT">Passeport</option>
                   <option value="CIN">CIN</option>
                   <option value="LAISSE_PASSER">Laissez-passer</option>
+                  <option value="OCI">OCI (Inde) — pas un document de voyage</option>
                 </select>
               </Field>
               <Field label="Référence document">
@@ -286,7 +289,7 @@ export default function ClientBeneficiaireInfosForm() {
 
           {/* Section 3 — Naissance */}
           <div className="px-6 py-5 border-b border-[#f5f0eb]">
-            <p className="flex items-center gap-1.5 text-[10px] font-medium text-[#a09080] uppercase tracking-widest mb-4">
+            <p className="flex items-center gap-1.5 text-2xs font-medium text-[#a09080] uppercase tracking-wider mb-4">
               <FiCalendar size={12} aria-hidden /> Informations personnelles
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -298,7 +301,7 @@ export default function ClientBeneficiaireInfosForm() {
 
           {/* Section 4 — Contact + upload */}
           <div className="px-6 py-5">
-            <p className="flex items-center gap-1.5 text-[10px] font-medium text-[#a09080] uppercase tracking-widest mb-4">
+            <p className="flex items-center gap-1.5 text-2xs font-medium text-[#a09080] uppercase tracking-wider mb-4">
               <FiPhone size={12} aria-hidden /> Contact et pièces jointes
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -311,17 +314,17 @@ export default function ClientBeneficiaireInfosForm() {
 
               {/* Upload zone — occupe 2 colonnes */}
               <div className="col-span-2">
-                <label className="block text-[11px] text-[#7a6e64] mb-1.5">Document (PDF)</label>
+                <label className="block text-2xs text-[#7a6e64] mb-1.5">Document (PDF)</label>
                 <label className="flex flex-col items-center justify-center gap-1.5 w-full h-20
                   border border-dashed border-[#d4cdc6] rounded-xl cursor-pointer
                   bg-[#faf8f5] hover:bg-[#f5f0eb] hover:border-[#a09080] transition-colors"
                 >
                   <FiUpload size={16} className="text-[#c0b8b0]" />
-                  <span className="text-[11px] text-[#a09080]">
+                  <span className="text-2xs text-[#a09080]">
                     {document ? document.name : 'Glisser un PDF ou cliquer'}
                   </span>
                   {editingInfo?.document && !document && (
-                    <span className="text-[10px] text-green-600">Fichier existant enregistré</span>
+                    <span className="text-2xs text-green-600">Fichier existant enregistré</span>
                   )}
                   <input
                     type="file" accept=".pdf" className="hidden"
@@ -337,7 +340,7 @@ export default function ClientBeneficiaireInfosForm() {
             <button
               type="submit"
               disabled={isSubmitting || isLoading}
-              className="flex items-center gap-2 px-6 py-2 bg-[#1e1a17] text-white text-[13px] font-medium
+              className="flex items-center gap-2 px-6 py-2 bg-[#1e1a17] text-white text-tableau font-medium
                 rounded-lg hover:bg-[#2d2520] disabled:opacity-50 transition-colors"
             >
               {(isSubmitting || isLoading)
@@ -351,17 +354,17 @@ export default function ClientBeneficiaireInfosForm() {
         {/* ── Historique ── */}
         <div className="mb-3 flex items-center gap-2">
           <FiClock size={15} className="text-[#a09080]" />
-          <h2 className="text-[14px] font-semibold text-[#1e1a17]">
+          <h2 className="text-sm font-semibold text-[#1e1a17]">
             Historique des saisies ({list.length})
           </h2>
         </div>
 
         {loadingList ? (
-          <div className="bg-white rounded-xl border border-[#e8e2db] p-10 text-center text-[13px] text-[#a09080]">
+          <div className="bg-white rounded-xl border border-[#e8e2db] p-10 text-center text-tableau text-[#a09080]">
             Chargement...
           </div>
         ) : list.length === 0 ? (
-          <div className="bg-white rounded-xl border border-[#e8e2db] p-10 text-center text-[13px] text-[#c0b8b0]">
+          <div className="bg-white rounded-xl border border-[#e8e2db] p-10 text-center text-tableau text-[#c0b8b0]">
             Aucune donnée enregistrée.
           </div>
         ) : (
@@ -384,19 +387,19 @@ export default function ClientBeneficiaireInfosForm() {
                     {/* Identité */}
                     <div className="flex items-center gap-3">
                       <div className="w-9 h-9 rounded-lg bg-[#ece7e1] flex items-center justify-center
-                        text-[12px] font-medium text-[#6b5e52] shrink-0"
+                        text-xs font-medium text-[#6b5e52] shrink-0"
                       >
                         {initials}
                       </div>
                       <div>
-                        <p className="text-[13px] font-semibold text-[#1e1a17]">
+                        <p className="text-tableau font-semibold text-[#1e1a17]">
                           {info.prenom} {info.nom}
                         </p>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${DOC_BADGE[info.typeDoc] ?? 'bg-gray-100 text-gray-600'}`}>
+                          <span className={`text-2xs font-medium px-2 py-0.5 rounded-full ${DOC_BADGE[info.typeDoc] ?? 'bg-gray-100 text-gray-600'}`}>
                             {DOC_LABEL[info.typeDoc] ?? info.typeDoc}
                           </span>
-                          <span className="text-[11px] text-[#7a6e64]">
+                          <span className="text-2xs text-[#7a6e64]">
                             {info.referenceDoc} · {info.clientType}
                           </span>
                         </div>
@@ -406,15 +409,15 @@ export default function ClientBeneficiaireInfosForm() {
                     {/* Dates + actions */}
                     <div className="flex items-center gap-5 flex-wrap">
                       <div className="text-right">
-                        <p className="text-[10px] text-[#a09080]">Validité doc.</p>
-                        <p className="text-[12px] font-medium text-[#1e1a17]">
+                        <p className="text-2xs text-[#a09080]">Validité doc.</p>
+                        <p className="text-xs font-medium text-[#1e1a17]">
                           {formatDate(info.dateValiditeDoc)}
                         </p>
                       </div>
                       {info.dateNaissance && (
                         <div className="text-right">
-                          <p className="text-[10px] text-[#a09080]">Naissance</p>
-                          <p className="text-[12px] font-medium text-[#1e1a17]">
+                          <p className="text-2xs text-[#a09080]">Naissance</p>
+                          <p className="text-xs font-medium text-[#1e1a17]">
                             {formatDate(info.dateNaissance)}
                           </p>
                         </div>
@@ -434,7 +437,7 @@ export default function ClientBeneficiaireInfosForm() {
                         )}
                         <button
                           onClick={() => handleEdit(info)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium
                             border border-[#e8e2db] rounded-lg text-[#1e1a17]
                             hover:bg-[#1e1a17] hover:text-white hover:border-[#1e1a17] transition-colors"
                         >

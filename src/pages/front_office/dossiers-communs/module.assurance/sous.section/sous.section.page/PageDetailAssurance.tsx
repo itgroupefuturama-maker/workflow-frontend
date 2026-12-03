@@ -109,14 +109,14 @@ const PageDetailAssurance = () => {
                   href={`${API_URL}/${detail.assuranceEntete?.pdfLogin}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-orange-600 hover:border-orange-200 transition shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-2xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-orange-600 hover:border-orange-200 transition shadow-sm"
                 >
                   <FiFile className="text-orange-500" />
                   PDF Accès Portail
                 </a>
                 <button
                   onClick={() => navigate(`/dossiers-communs/assurance/client-info/${detail.id}`)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg hover:bg-indigo-100 transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-2xs font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg hover:bg-indigo-100 transition"
                 >
                   Accéder au formulaire
                 </button>
@@ -127,7 +127,7 @@ const PageDetailAssurance = () => {
                       numeroDos: detail.numeroDossier,
                     }
                   })}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-2xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition"
                 >
                   Valider : <span className="font-normal opacity-90">{detail.clientBeneficiaire?.libelle}</span>
                   <FiArrowRight size={12} />
@@ -159,17 +159,17 @@ const PageDetailAssurance = () => {
               <table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-700 text-white">
-                    <th colSpan={4} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                    <th colSpan={4} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                       <div className="flex items-center gap-2">
                         <Info size={12} /> Résumé du dossier
                       </div>
                     </th>
                   </tr>
                   <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Statut ligne</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Créé le</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">N° ligne</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Bénéficiaire</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Statut ligne</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Créé le</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">N° ligne</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Bénéficiaire</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -197,13 +197,13 @@ const PageDetailAssurance = () => {
                         <td colSpan={4} className="px-4 py-1.5">
                           <div className="flex items-center gap-1.5">
                             <MapPin size={10} className="text-slate-500" />
-                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Paramètres assurance</span>
+                            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Paramètres assurance</span>
                           </div>
                         </td>
                       </tr>
                       <tr className="bg-slate-50/60 border-b border-slate-100">
-                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Zone destination</th>
-                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Fournisseur</th>
+                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Zone destination</th>
+                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Fournisseur</th>
                       </tr>
                       <tr className="hover:bg-gray-50 transition border-b border-gray-100">
                         <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={2}>{ap.zoneDestination ?? '—'}</td>
@@ -226,11 +226,11 @@ const PageDetailAssurance = () => {
               <table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-700 text-white">
-                    <th colSpan={4} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                    <th colSpan={4} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                       <div className="flex items-center gap-2">
                         <FileText size={12} /> Séjour &amp; Tarif de référence
                         {devise !== '—' && (
-                          <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                          <span className="bg-white/20 text-white text-2xs px-1.5 py-0.5 rounded-full font-bold">
                             {devise}
                           </span>
                         )}
@@ -241,14 +241,14 @@ const PageDetailAssurance = () => {
                   {/* ─── Séjour ─── */}
                   <tr className="bg-slate-100 border-t border-slate-200">
                     <td colSpan={4} className="px-4 py-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Séjour</span>
+                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Séjour</span>
                     </td>
                   </tr>
                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Date départ</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Date retour</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Durée</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Taux change prospection</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Date départ</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Date retour</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Durée</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Taux change prospection</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -256,7 +256,7 @@ const PageDetailAssurance = () => {
                     <td className="px-4 py-2.5 text-xs text-gray-700 whitespace-nowrap">{fmtDate(prospection?.dateDepart)}</td>
                     <td className="px-4 py-2.5 text-xs text-gray-700 whitespace-nowrap">{fmtDate(prospection?.dateRetour)}</td>
                     <td className="px-4 py-2.5 whitespace-nowrap">
-                      <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                      <span className="font-mono text-2xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
                         {prospection?.duree ? `${prospection.duree} jours` : '—'}
                       </span>
                     </td>
@@ -271,17 +271,17 @@ const PageDetailAssurance = () => {
                       <tr className="bg-slate-100 border-t border-slate-200">
                         <td colSpan={4} className="px-4 py-1.5">
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Tarif de référence</span>
-                            <span className="text-[10px] text-slate-400 bg-slate-200 px-2 py-0.5 rounded font-mono">
+                            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Tarif de référence</span>
+                            <span className="text-2xs text-slate-400 bg-slate-200 px-2 py-0.5 rounded font-mono">
                               Durée couverte : {tarif.borneInf} → {tarif.borneSup} jours
                             </span>
                           </div>
                         </td>
                       </tr>
                       <tr className="bg-slate-50/60 border-b border-slate-100">
-                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Poste</th>
-                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-right">En {devise}</th>
-                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-right" colSpan={2}>En Ariary</th>
+                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Poste</th>
+                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-right">En {devise}</th>
+                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-right" colSpan={2}>En Ariary</th>
                       </tr>
                       <tr className="hover:bg-gray-50 transition border-b border-gray-50">
                         <td className="px-4 py-2.5 text-xs text-gray-500">Prix assureur</td>
@@ -324,17 +324,17 @@ const PageDetailAssurance = () => {
                 <table className="min-w-full border-collapse">
                   <thead>
                     <tr className="bg-slate-700 text-white">
-                      <th colSpan={4} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                      <th colSpan={4} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                         <div className="flex items-center gap-2">
                           <Info size={12} /> Informations du bénéficiaire
                         </div>
                       </th>
                     </tr>
                     <tr className="bg-slate-50/60 border-b border-slate-100">
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Nom</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Prénom</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Date naissance</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">N° passport</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Nom</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Prénom</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Date naissance</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">N° passport</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -358,13 +358,13 @@ const PageDetailAssurance = () => {
                     {/* ─── Sous-section contact ─── */}
                     <tr className="bg-slate-100 border-t border-slate-200">
                       <td colSpan={4} className="px-4 py-1.5">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact & Identité</span>
+                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Contact & Identité</span>
                       </td>
                     </tr>
                     <tr className="bg-slate-50/60 border-b border-slate-100">
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">N° CIN / Réf</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Email</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Adresse</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">N° CIN / Réf</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Email</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Adresse</th>
                     </tr>
                     <tr className="hover:bg-gray-50 transition border-b border-gray-100">
                       <td className="px-4 py-2.5 whitespace-nowrap">
@@ -392,16 +392,16 @@ const PageDetailAssurance = () => {
                 <table className="min-w-full border-collapse">
                   <thead>
                     <tr className="bg-slate-700 text-white">
-                      <th colSpan={3} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                      <th colSpan={3} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                         <div className="flex items-center gap-2">
                           <FileText size={12} /> Documents soumis
                         </div>
                       </th>
                     </tr>
                     <tr className="bg-slate-50/60 border-b border-slate-100">
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Document</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Statut</th>
-                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Fichier</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Document</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Statut</th>
+                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Fichier</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -417,7 +417,7 @@ const PageDetailAssurance = () => {
                             {docLabel}
                           </td>
                           <td className="px-4 py-2.5 whitespace-nowrap">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            <span className={`text-2xs font-bold px-2 py-0.5 rounded-full ${
                               doc.status === 'CONFORME'
                                 ? 'bg-emerald-100 text-emerald-700'
                                 : 'bg-amber-100 text-amber-700'
@@ -430,7 +430,7 @@ const PageDetailAssurance = () => {
                               href={`${API_URL}/${doc.pj}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition"
+                              className="inline-flex items-center gap-1.5 text-2xs font-semibold text-indigo-600 hover:text-indigo-800 transition"
                             >
                               <FiFile size={12} /> Voir le fichier
                             </a>
@@ -450,7 +450,7 @@ const PageDetailAssurance = () => {
               <table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-700 text-white">
-                    <th colSpan={4} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                    <th colSpan={4} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <CreditCard size={12} /> Facturation
@@ -458,7 +458,7 @@ const PageDetailAssurance = () => {
                         {isConforme && canManageAssurance && (
                           <button
                             onClick={() => setShowFactModal(true)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-white bg-white/20 hover:bg-white/30 rounded-lg transition"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-2xs font-semibold text-white bg-white/20 hover:bg-white/30 rounded-lg transition"
                           >
                             <Pencil size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Saisir facture
                           </button>
@@ -470,14 +470,14 @@ const PageDetailAssurance = () => {
                   {/* ─── Prix ─── */}
                   <tr className="bg-slate-100 border-t border-slate-200">
                     <td colSpan={4} className="px-4 py-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Prix facturés</span>
+                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Prix facturés</span>
                     </td>
                   </tr>
                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">PU assureur (devise)</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">PU assureur (Ar)</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Commission (Ar)</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">PU client (Ar)</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">PU assureur (devise)</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">PU assureur (Ar)</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Commission (Ar)</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">PU client (Ar)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -499,14 +499,14 @@ const PageDetailAssurance = () => {
                   {/* ─── Références ─── */}
                   <tr className="bg-slate-100 border-t border-slate-200">
                     <td colSpan={4} className="px-4 py-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Références &amp; Taux</span>
+                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Références &amp; Taux</span>
                     </td>
                   </tr>
                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Taux change facture</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">N° police</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">N° quittance</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">N° ligne</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Taux change facture</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">N° police</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">N° quittance</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">N° ligne</th>
                   </tr>
                   <tr className="hover:bg-gray-50 transition">
                     <td className="px-4 py-2.5 text-xs font-mono text-gray-700 whitespace-nowrap">

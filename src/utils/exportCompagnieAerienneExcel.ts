@@ -1,10 +1,13 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  commissionCompagnie, estAnnule, numerosBillet, prixAchatHT, taxeAchat, telechargerClasseur, trierParDate, type LigneAchat, remarque,
+} from './etatVenteCompagnie';
+
+// Modèle Kenya Airways (rapport de ventes agence). Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface CompagnieExportOptions {
-  lignes: EtatVenteLigne[];
-  fournisseurNom: string;        // filtre exact sur fournisseur.libelle, ex: "Kenya Airways"
+  lignes: LigneAchat[];
+  fournisseurNom: string;        // titre + nom de fichier, ex: "Kenya Airways"
   agenceDenomination: string;    // ex: "ARIO MADAGASCAR"
   periodeLabel: string;          // ex: "1-15 AVRIL 2026"
   codeAirlineNumeric: string;    // ex: "706"
@@ -36,9 +39,6 @@ export async function exportCompagnieAerienneExcel(opts: CompagnieExportOptions)
     minEmptyRows = 25,
   } = opts;
 
-  const data = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-  );
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Rapport Ventes');
@@ -123,9 +123,8 @@ export async function exportCompagnieAerienneExcel(opts: CompagnieExportOptions)
 
   const firstDataRow = row;
 
-  const sorted = data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime());
+  // Ventes puis billets annulés (montants négatifs, « CANX » en observation).
+  const sorted = [...trierParDate(lignes.filter((l) => !estAnnule(l))), ...trierParDate(lignes.filter(estAnnule))];
 
   const nbRows = Math.max(sorted.length, minEmptyRows);
 
@@ -133,20 +132,17 @@ export async function exportCompagnieAerienneExcel(opts: CompagnieExportOptions)
     const l = sorted[i];
 
     if (l) {
-      const ticketNumbers =
-        l.clientBeneficiaire
-          ?.flatMap((cb) => cb.clientbeneficiaireInfo?.flatMap((info) => info.billet.map((b) => b.numeroBillet)) ?? [])
-          .filter(Boolean)
-          .join(', ') || '';
+      const signe = estAnnule(l) ? -1 : 1;
+      const comm = commissionCompagnie(l);
 
-      sheet.getCell(row, 1).value = ticketNumbers;
+      sheet.getCell(row, 1).value = numerosBillet(l);
       sheet.getCell(row, 1).font = { bold: true };
-      sheet.getCell(row, 2).value = l.cmCAriary;             // FARE
-      sheet.getCell(row, 3).value = l.montantTaxeAriary;     // TAX
-      sheet.getCell(row, 4).value = l.commissionAppliquer / 100;
-      sheet.getCell(row, 5).value = l.commission || undefined;
+      sheet.getCell(row, 2).value = signe * prixAchatHT(l);  // FARE = prix d'achat HT
+      sheet.getCell(row, 3).value = signe * taxeAchat(l);    // TAX
+      sheet.getCell(row, 4).value = comm.taux / 100;          // commission versée par la compagnie
+      sheet.getCell(row, 5).value = signe * comm.montant || undefined;
       sheet.getCell(row, 6).value = { formula: `B${row}+C${row}` }; // TOTAL TTC
-      sheet.getCell(row, 7).value = '';                      // pas de statut CANX/VOID dispo
+      sheet.getCell(row, 7).value = signe < 0 ? 'CANX' : remarque(l);
 
       sheet.getCell(row, 2).numFmt = '#,##0.00';
       sheet.getCell(row, 3).numFmt = '#,##0.00';
@@ -203,10 +199,5 @@ export async function exportCompagnieAerienneExcel(opts: CompagnieExportOptions)
   sheet.getCell(row, 2).numFmt = '#,##0';
   sheet.getCell(row, 2).font = { bold: true };
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Etat_Vente_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Etat_Vente', fournisseurNom, periodeLabel);
 }

@@ -21,6 +21,9 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
   const [typeClient, setTypeClient] = useState<'SIMPLE' | 'GOLD' | 'SILVER' | 'BRONZE' | 'VIP'>(
     (editingClient?.typeClient as any) ?? 'SIMPLE'
   );
+  // Nationalités de la personne (les identités gardent la nationalité de leur document)
+  const [nationalitePrincipale, setNationalitePrincipale] = useState(editingClient?.nationalitePrincipale ?? '');
+  const [nationaliteSecondaire, setNationaliteSecondaire] = useState(editingClient?.nationaliteSecondaire ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -29,7 +32,11 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
     setIsSubmitting(true);
 
     if (editingClient) {
-      const result = await dispatch(updateClientBeneficiaire({ id: editingClient.id, libelle, statut, typeClient }));
+      const result = await dispatch(updateClientBeneficiaire({
+        id: editingClient.id, libelle, statut, typeClient,
+        nationalitePrincipale: nationalitePrincipale.trim() || null,
+        nationaliteSecondaire: nationaliteSecondaire.trim() || null,
+      }));
       if (updateClientBeneficiaire.fulfilled.match(result)) {
         setMessage({ text: 'Client bénéficiaire mis à jour !', isError: false });
         dispatch(fetchClientBeneficiaires());
@@ -41,6 +48,8 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
       const result = await dispatch(createClientBeneficiaire({
         libelle, statut, typeClient,
         dateApplication: new Date().toISOString(),
+        nationalitePrincipale: nationalitePrincipale.trim() || null,
+        nationaliteSecondaire: nationaliteSecondaire.trim() || null,
       }));
       if (createClientBeneficiaire.fulfilled.match(result)) {
         setMessage({ text: 'Client bénéficiaire créé !', isError: false });
@@ -68,7 +77,7 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
         {/* Body */}
         <form onSubmit={handleSubmit} className="p-8 space-y-6">
           <div>
-            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+            <label className="block text-2xs font-bold text-gray-400 uppercase tracking-wider mb-2">
               Libellé du bénéficiaire
             </label>
             <input
@@ -82,7 +91,7 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+            <label className="block text-2xs font-bold text-gray-400 uppercase tracking-wider mb-2">
               Statut initial
             </label>
             <select
@@ -96,7 +105,7 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+            <label className="block text-2xs font-bold text-gray-400 uppercase tracking-wider mb-2">
               Type de client
             </label>
             <select
@@ -112,6 +121,37 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
             </select>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="nat-principale" className="block text-2xs font-bold text-gray-400 uppercase tracking-wider mb-2">
+                Nationalité principale
+              </label>
+              <input
+                id="nat-principale"
+                type="text"
+                maxLength={100}
+                placeholder="ex. Malagasy"
+                value={nationalitePrincipale}
+                onChange={(e) => setNationalitePrincipale(e.target.value)}
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg font-medium text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+              />
+            </div>
+            <div>
+              <label htmlFor="nat-secondaire" className="block text-2xs font-bold text-gray-400 uppercase tracking-wider mb-2">
+                Nationalité secondaire
+              </label>
+              <input
+                id="nat-secondaire"
+                type="text"
+                maxLength={100}
+                placeholder="Facultatif"
+                value={nationaliteSecondaire}
+                onChange={(e) => setNationaliteSecondaire(e.target.value)}
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg font-medium text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
+              />
+            </div>
+          </div>
+
           {message && (
             <div className={`p-4 rounded-lg flex items-center gap-3 font-bold text-xs ${
               message.isError ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'
@@ -125,14 +165,14 @@ const ModalFormBeneficiaire = ({ editingClient, onClose }: Props) => {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 border border-gray-200 rounded-lg font-bold text-gray-500 text-xs uppercase tracking-widest hover:bg-gray-50 transition-all"
+              className="flex-1 py-3 border border-gray-200 rounded-lg font-bold text-gray-500 text-xs uppercase tracking-wider hover:bg-gray-50 transition-all"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-3 bg-indigo-600 text-white rounded-lg font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest"
+              className="flex-1 py-3 bg-indigo-600 text-white rounded-lg font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-wider"
             >
               {isSubmitting ? <FiLoader className="animate-spin" /> : 'Confirmer'}
             </button>

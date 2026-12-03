@@ -35,7 +35,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                <span className={`text-2xs font-bold px-2.5 py-1 rounded-full border ${
                   info.statut === "ACTIF" || info.statut === "CREER"
                     ? "bg-blue-50 text-blue-700 border-blue-200"
                     : "bg-gray-100 text-gray-500 border-gray-200"
@@ -64,14 +64,14 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                             : "text-gray-400 hover:text-gray-600 bg-slate-100"
                         }`}
                       >
-                        {/* <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                        {/* <div className={`w-5 h-5 rounded-full flex items-center justify-center text-2xs font-bold shrink-0 ${
                           isActive ? "bg-indigo-600 text-white" : "bg-gray-200 text-gray-500"
                         }`}>
                           {tabIdx + 1}
                         </div> */}
                         {tab.label}
                         {/* {tab.count !== undefined && tab.count > 0 && (
-                          <span className="bg-indigo-100 text-indigo-600 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                          <span className="bg-indigo-100 text-indigo-600 text-2xs font-bold px-1.5 py-0.5 rounded-full">
                             {tab.count}
                           </span>
                         )} */}
@@ -90,7 +90,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                     <div className="w-6 h-6 rounded-md bg-blue-50 flex items-center justify-center">
                       <User size={11} className="text-blue-600" />
                     </div>
-                    <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Identité</p>
+                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Identité</p>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <Field label="Prénom"            value={form.prenom} />
@@ -114,7 +114,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                     <div className="w-6 h-6 rounded-md bg-amber-50 flex items-center justify-center">
                       <FileText size={11} className="text-amber-600" />
                     </div>
-                    <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Document d'identité</p>
+                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Document d'identité</p>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <Field label="Type"            value={info.typeDoc} />
@@ -132,7 +132,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                       <div className="w-6 h-6 rounded-md bg-purple-50 flex items-center justify-center">
                         <Briefcase size={11} className="text-purple-600" />
                       </div>
-                      <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Profession</p>
+                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Profession</p>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <Field label="Profession"  value={form.professionActuelle} />
@@ -149,7 +149,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                         <div className="w-6 h-6 rounded-md bg-green-50 flex items-center justify-center">
                           <GraduationCap size={11} className="text-green-600" />
                         </div>
-                        <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Formation</p>
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Formation</p>
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <Field label="Établissement" value={form.etablissement} />
@@ -162,7 +162,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                         <div className="w-6 h-6 rounded-md bg-red-50 flex items-center justify-center">
                           <Phone size={11} className="text-red-500" />
                         </div>
-                        <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Contact d'urgence</p>
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Contact d'urgence</p>
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <Field label="Nom"       value={form.nomContactUrgence} />
@@ -190,7 +190,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                       <thead>
                         <tr className="bg-gray-50 border-b border-gray-100">
                           {["Nom complet", "Type", "Sexe", "Nationalité", "Date naissance", "Téléphone"].map(h => (
-                            <th key={h} className="px-4 py-3 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{h}</th>
+                            <th key={h} className="px-4 py-3 text-left text-2xs font-semibold text-gray-400 uppercase tracking-wide">{h}</th>
                           ))}
                         </tr>
                       </thead>
@@ -199,7 +199,7 @@ const TabVisa = ({ infos }: { infos: ClientBeneficiaireDetail["clientbeneficiair
                           <tr key={p.id} className="hover:bg-gray-50/80 transition-colors">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2.5">
-                                <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center">
+                                <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-2xs font-bold flex items-center justify-center">
                                   {p.prenom?.[0]}{p.nom?.[0]}
                                 </div>
                                 <span className="font-semibold text-gray-800">{p.prenom} {p.nom}</span>

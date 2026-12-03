@@ -36,15 +36,20 @@ const LIGNE_STATUT_OPTIONS = [
   { value: 'CLOTURER', label: 'Clôturé' },
   { value: 'EMIS', label: 'Émis' },
   { value: 'ANNULER', label: 'Annulé' },
+  // Ligne remplacée par une modification (FRONTEND_PROMPT_STATUT_LIGNE_BILLET.md)
+  { value: 'MODIFIER', label: 'Remplacé' },
 ];
 
+// Nature de la ligne (statusLigne) : ne change plus après la création
 const STATUS_LIGNE_OPTIONS = [
-  { value: '', label: 'Tous (ligne)' },
+  { value: '', label: 'Toutes natures' },
   { value: 'INITIALE', label: 'Initiale' },
-  { value: 'MODIFIER', label: 'Modifiée' },
-  { value: 'ANNULER', label: 'Annulée' },
-  { value: 'ANNULATION', label: 'Annulation' },
+  { value: 'MODIFIER', label: 'Modification' },
+  { value: 'ANNULATION', label: "Frais d'annulation" },
 ];
+const LIBELLE_STATUS_LIGNE: Record<string, string> = {
+  INITIALE: 'Initiale', MODIFIER: 'Modification', ANNULATION: "Frais d'annulation", ANNULER: 'Annulée',
+};
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -73,13 +78,13 @@ function fmtDate(value: any, withTime = false): string {
 function FieldGrid({ title, fields, accent }: { title: string; fields: { label: string; value: React.ReactNode }[]; accent?: string }) {
   return (
     <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-      <div className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide ${accent || 'bg-slate-50 text-slate-500'}`}>
+      <div className={`px-3 py-1.5 text-2xs font-bold uppercase tracking-wide ${accent || 'bg-slate-50 text-slate-500'}`}>
         {title}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-2 p-3">
         {fields.map((f, i) => (
           <div key={i}>
-            <p className="text-[9px] uppercase tracking-wide text-slate-400 font-medium mb-0.5">{f.label}</p>
+            <p className="text-2xs uppercase tracking-wide text-slate-400 font-medium mb-0.5">{f.label}</p>
             <p className="text-xs font-semibold text-slate-700 truncate">{f.value ?? '—'}</p>
           </div>
         ))}
@@ -313,7 +318,7 @@ function DevisTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElement | nu
                                   {ligne.serviceProspectionLigne?.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5 pt-1">
                                       {ligne.serviceProspectionLigne.map((svc: any) => (
-                                        <span key={svc.id} className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-medium rounded border border-slate-200">
+                                        <span key={svc.id} className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-2xs font-medium rounded border border-slate-200">
                                           {svc.serviceSpecifique?.libelle}: {svc.valeur === 'true' ? 'Oui' : svc.valeur === 'false' ? 'Non' : svc.valeur}
                                         </span>
                                       ))}
@@ -458,8 +463,8 @@ function BilletLigneTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElemen
                             : passagers.map((p: any) => `${p.prenom ?? ''} ${p.nom ?? ''}`.trim()).join(', ')}
                         </td>
                         <td className="px-6 py-4 text-right font-medium text-slate-800">{fmtNum(entete.totalCompagnie)} Ar</td>
-                        <td className="px-6 py-4"><Pill>{ligne.statut}</Pill></td>
-                        <td className="px-6 py-4"><Pill>{ligne.statusLigne}</Pill></td>
+                        <td className="px-6 py-4"><Pill>{({ CREER: 'À réserver', FAIT: 'Réservée', CLOTURER: 'Émise', ANNULER: 'Annulée', MODIFIER: 'Remplacée' } as Record<string, string>)[ligne.statut] ?? ligne.statut}</Pill></td>
+                        <td className="px-6 py-4"><Pill>{LIBELLE_STATUS_LIGNE[ligne.statusLigne] ?? ligne.statusLigne}</Pill></td>
                       </tr>
 
                       {isOpen && (
@@ -557,8 +562,12 @@ function BilletLigneTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElemen
                                 fields={[
                                   { label: 'PNR / Réservation', value: ligneAny.reservation },
                                   { label: 'Taux échange résa', value: fmtNum(ligneAny.resaTauxEchange) },
-                                  { label: 'Commission Devise', value: fmtNum(ligneAny.resaCommissionEnDevise) },
-                                  { label: 'Commission Ariary', value: fmtNum(ligneAny.resaCommissionEnAriary) },
+                                  { label: 'Commission billet Devise', value: fmtNum(ligneAny.resaCommissionBilletEnDevise) },
+                                  { label: 'Commission service Devise', value: fmtNum(ligneAny.resaCommissionServiceEnDevise) },
+                                  { label: 'Commission totale Devise', value: fmtNum(ligneAny.resaCommissionEnDevise) },
+                                  { label: 'Commission billet Ariary', value: fmtNum(ligneAny.resaCommissionBilletEnAriary) },
+                                  { label: 'Commission service Ariary', value: fmtNum(ligneAny.resaCommissionServiceEnAriary) },
+                                  { label: 'Commission totale Ariary', value: fmtNum(ligneAny.resaCommissionEnAriary) },
                                   { label: 'Condition modif.', value: ligneAny.conditionModif },
                                   { label: 'Condition annul.', value: ligneAny.conditionAnnul },
                                   { label: 'Raison annulation', value: ligneAny.raisonAnnul },
@@ -589,15 +598,19 @@ function BilletLigneTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElemen
                                     { label: 'Mt Billet', value: fmtNum(ligneAny.emissionMontantBilletClientAriary) },
                                     { label: 'Mt Service', value: fmtNum(ligneAny.emissionMontantServiceClientAriary) },
                                     { label: 'Mt Pénalité', value: fmtNum(ligneAny.emissionMontantPenaliteClientAriary) },
-                                    { label: 'Commission Devise', value: fmtNum(ligneAny.emissionCommissionEnDevise) },
-                                    { label: 'Commission Ariary', value: fmtNum(ligneAny.emissionCommissionEnAriary) },
+                                    { label: 'Commission billet Devise', value: fmtNum(ligneAny.emissionCommissionBilletEnDevise) },
+                                    { label: 'Commission service Devise', value: fmtNum(ligneAny.emissionCommissionServiceEnDevise) },
+                                    { label: 'Commission totale Devise', value: fmtNum(ligneAny.emissionCommissionEnDevise) },
+                                    { label: 'Commission billet Ariary', value: fmtNum(ligneAny.emissionCommissionBilletEnAriary) },
+                                    { label: 'Commission service Ariary', value: fmtNum(ligneAny.emissionCommissionServiceEnAriary) },
+                                    { label: 'Commission totale Ariary', value: fmtNum(ligneAny.emissionCommissionEnAriary) },
                                   ]}
                                 />
                               </div>
 
                               {passagers.length > 0 && (
                                 <div>
-                                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-2">Passagers</p>
+                                  <p className="text-2xs font-bold text-slate-400 uppercase tracking-wide mb-2">Passagers</p>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                                     {passagers.map((p: any) => (
                                       <div key={p.id} className="bg-white border border-slate-200 rounded-lg p-3">
@@ -605,7 +618,7 @@ function BilletLigneTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElemen
                                           <p className="text-xs font-semibold text-slate-800">{p.prenom} {p.nom}</p>
                                           <Pill>{p._billetStatut}</Pill>
                                         </div>
-                                        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                                        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-2xs">
                                           <p className="text-slate-500">Nationalité <span className="text-slate-700 font-medium">{p.nationalite || '—'}</span></p>
                                           <p className="text-slate-500">Type <span className="text-slate-700 font-medium">{p.clientType || '—'}</span></p>
                                           <p className="text-slate-500">Doc <span className="text-slate-700 font-medium">{p.typeDoc || '—'} {p.referenceDoc || ''}</span></p>
@@ -883,7 +896,7 @@ function ListeDossierByModule() {
                     {['Dossier', 'Réf Travel', 'Création', 'Statut', 'Responsable', 'Description', 'Client', 'Contact', 'WhatsApp', 'Créé par'].map(h => (
                       <th
                         key={h}
-                        className="px-4 py-2.5 text-left text-[11px] font-medium text-slate-500 uppercase tracking-wide whitespace-nowrap border-b border-slate-200"
+                        className="px-4 py-2.5 text-left text-2xs font-medium text-slate-500 uppercase tracking-wide whitespace-nowrap border-b border-slate-200"
                       >
                         {h}
                       </th>
@@ -931,7 +944,7 @@ function ListeDossierByModule() {
                                   visible mais non géré par l'utilisateur connecté pour ce module. */}
                               {dossier.isResponsable === false && (
                                 <span
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"
                                   title={
                                     dossier.responsable
                                       ? `Responsable : ${dossier.responsable.prenom} ${dossier.responsable.nom}`
@@ -962,7 +975,7 @@ function ListeDossierByModule() {
                                   {dossier.responsable.prenom} {dossier.responsable.nom}
                                 </span>
                                 {dossier.isResponsable === false && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                                     Lecture seule
                                   </span>
                                 )}

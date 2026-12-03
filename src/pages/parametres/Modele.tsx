@@ -10,17 +10,16 @@ import {
 import type { RootState, AppDispatch } from '../../app/store';
 import type { Modele, ModuleRef } from '../../app/back_office/modelesSlice';
 import { API_URL } from '../../service/env';
-import { FiPlus, FiX, FiLoader, FiFileText, FiCalendar, FiExternalLink, FiAlertCircle, FiArrowLeft } from 'react-icons/fi';
+import { FiPlus, FiFileText, FiExternalLink, FiEdit2, FiPower, FiActivity, FiTrash2 } from 'react-icons/fi';
 import AuditModal from '../../components/AuditModal';
-import { useNavigate } from 'react-router-dom';
-import { formatStatut } from '../../utils/statut';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import { ActionsLigne, BadgeStatut, BoutonAdmin, ChampAdmin, MessageAdmin, ModalAdmin, PageAdmin, TableauAdmin, inputAdmin, type ColonneAdmin } from '../../components/admin';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
 const ModelesPage = () => {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const { data: modeles, loading: modelesLoading } = useSelector((state: RootState) => state.modeles);
+  const { data: modeles, loading: modelesLoading, error: globalError } = useSelector((state: RootState) => state.modeles);
   const { data: modules } = useSelector((state: RootState) => state.modules);
 
   // States UI
@@ -31,6 +30,7 @@ const ModelesPage = () => {
   // Audit
   const [auditEntityId, setAuditEntityId] = useState<string | null>(null);
   const [auditEntityName, setAuditEntityName] = useState('');
+  const [aSupprimer, setASupprimer] = useState<Modele | null>(null);
 
   // Form States
   const [formData, setFormData] = useState({
@@ -107,212 +107,128 @@ const ModelesPage = () => {
     setIsSubmitting(false);
   };
 
+  const colonnes: ColonneAdmin<Modele>[] = [
+    {
+      cle: 'module', titre: 'Module',
+      rendu: (m) => (
+        <div className="leading-tight">
+          <p className="font-medium text-slate-900">{m.module.nom}</p>
+          <p className="font-mono text-2xs font-semibold uppercase text-slate-400">{m.module.code}</p>
+        </div>
+      ),
+    },
+    { cle: 'fonctionnalite', titre: 'Fonctionnalité', rendu: (m) => <span className="font-mono text-xs text-slate-700">{m.fonctionnalite}</span> },
+    {
+      cle: 'document', titre: 'Modèle document', className: 'whitespace-nowrap',
+      rendu: (m) => (
+        <a href={`${API_URL}/${m.modeleDocument}`} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-marine ring-1 ring-blue-100 hover:bg-ciel-clair/50">
+          <FiFileText size={13} /> Consulter le PDF <FiExternalLink size={11} className="opacity-60" />
+        </a>
+      ),
+    },
+    {
+      cle: 'introduction', titre: 'Modèle introduction',
+      rendu: (m) => m.modeleIntroduction
+        ? <span className="block max-w-xs truncate text-slate-500" title={m.modeleIntroduction}>{m.modeleIntroduction}</span>
+        : <span className="italic text-slate-300">N/A</span>,
+    },
+    {
+      cle: 'date', titre: "Date d'application", className: 'whitespace-nowrap',
+      rendu: (m) => <span className="text-xs text-slate-500">{new Date(m.dateApplication).toLocaleDateString('fr-FR')}</span>,
+    },
+    { cle: 'statut', titre: 'Statut', className: 'w-28', rendu: (m) => <BadgeStatut statut={m.status} /> },
+    {
+      cle: 'actions', titre: <span className="sr-only">Actions</span>, align: 'droite', className: 'w-40',
+      rendu: (m) => (
+        <ActionsLigne actions={[
+          { libelle: 'Modifier', icone: <FiEdit2 size={14} />, onClick: () => openEditModal(m) },
+          {
+            libelle: m.status === 'ACTIF' ? 'Désactiver' : 'Activer', icone: <FiPower size={14} />,
+            ton: m.status === 'ACTIF' ? 'alerte' : 'succes', desactive: isSubmitting,
+            onClick: () => handleAction(m.status === 'ACTIF' ? deactivateModele : activateModele, m.id),
+          },
+          { libelle: 'Tracer', icone: <FiActivity size={14} />, onClick: () => { setAuditEntityId(m.id); setAuditEntityName(m.module.nom); } },
+          { libelle: 'Supprimer', icone: <FiTrash2 size={14} />, ton: 'danger', onClick: () => setASupprimer(m) },
+        ]} />
+      ),
+    },
+  ];
+
   return (
-    <div className="p-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
-      
-      {/* Overlay de chargement global */}
-      {isSubmitting && activeModal === 'none' && (
-        <div className="fixed inset-0 z-60 bg-white/20 backdrop-blur-[1px] flex items-center justify-center">
-          <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-3 border border-gray-100">
-            <FiLoader className="text-indigo-600 animate-spin" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">Traitement en cours...</p>
-          </div>
-        </div>
-      )}
+    <PageAdmin
+      surtitre="Exploitation"
+      titre="Modèles"
+      description="Documents PDF et textes d'introduction par module et fonctionnalité."
+      icone={<FiFileText size={16} />}
+      accent="ambre"
+      actions={
+        <BoutonAdmin icone={<FiPlus size={15} />} onClick={() => { resetForm(); setActiveModal('form'); }}>
+          Nouveau modèle
+        </BoutonAdmin>
+      }
+    >
+      <MessageAdmin texte={globalError} erreur />
 
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
+      <TableauAdmin
+        colonnes={colonnes}
+        lignes={modeles}
+        cleLigne={(m) => m.id}
+        chargement={modelesLoading}
+        texteRecherche={(m) => `${m.module.code} ${m.module.nom} ${m.fonctionnalite} ${m.modeleIntroduction ?? ''}`}
+        placeholderRecherche="Module ou fonctionnalité…"
+        libelleCompte="modèle"
+        vide="Aucun modèle. Créez le premier avec « Nouveau modèle »."
+      />
 
-        <div className='flex items-center gap-4'>
-          <button onClick={() => navigate(-1)} className="p-3 bg-white rounded-xl hover:bg-gray-200 transition-all">
-            <FiArrowLeft size={20} />
-          </button>
-          <div>
-            <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-              <FiFileText className="text-indigo-600" /> Gestion des Modèles
-            </h2>
-            <p className="text-gray-500 font-medium italic">Gestion des documents PDF et conformité par module.</p>
-          </div>
-        </div>
-        <button
-          onClick={() => { resetForm(); setActiveModal('form'); }}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-7 py-3.5 rounded-2xl font-black transition-all shadow-lg shadow-indigo-100 flex items-center gap-2"
-        >
-          <FiPlus size={20} /> Nouveau Modèle
-        </button>
-      </div>
-
-      {/* Tableau Modernisé */}
-      <div className="bg-white border border-gray-100 overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-100">
-          <thead className="bg-gray-50/50 uppercase text-[10px] font-black text-gray-400 tracking-widest">
-            <tr>
-              <th className="px-6 py-5 text-left">Module</th>
-              <th className="px-6 py-5 text-left">Fonctionnalité</th>
-              <th className="px-6 py-5 text-left">Modèle Document</th>
-              <th className="px-6 py-5 text-left">Modèle Introduction</th>
-              <th className="px-6 py-5 text-left">Date Application</th>
-              <th className="px-6 py-5 text-right">Statut</th>
-              <th className="px-6 py-5 text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 bg-white font-medium">
-            {modeles.map((modele) => (
-              <tr key={modele.id} className="hover:bg-indigo-50/30 transition-colors">
-                <td className="px-6 py-4">
-                  <div className="font-black text-gray-900 uppercase text-sm tracking-tight">{modele.module.nom}</div>
-                  <div className="text-[10px] font-mono text-indigo-500 font-black uppercase tracking-tighter">{modele.module.code}</div>
-                </td>
-                <td className="px-6 py-4 text-sm font-bold text-gray-600">
-                  {modele.fonctionnalite}
-                </td>
-                <td className="px-6 py-4">
-                  <a 
-                    href={`${API_URL}/${modele.modeleDocument}`} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="inline-flex items-center gap-2 text-indigo-600 hover:text-indigo-800 font-black text-[11px] uppercase tracking-wider bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-100 transition-all"
-                  >
-                    <FiExternalLink /> Consulter PDF
-                  </a>
-                </td>
-                <td className="px-6 py-4 text-sm font-bold text-gray-600">
-                  {modele.modeleIntroduction || 'N/A'}
-                </td>
-                <td className="px-6 py-4">
-                   <div className="flex items-center gap-2 text-[12px] font-bold text-gray-500 uppercase">
-                    <FiCalendar className="text-gray-300" /> {new Date(modele.dateApplication).toLocaleDateString('fr-FR')}
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    modele.status === 'ACTIF' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                  }`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${modele.status === 'ACTIF' ? 'bg-green-500' : 'bg-red-500'}`} />
-                    {formatStatut(modele.status)}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-right">
-                  <div className="flex justify-end gap-4 text-[11px] font-black uppercase tracking-tighter">
-                    <button onClick={() => openEditModal(modele)} className="text-blue-600 hover:underline">Modifier</button>
-                    {modele.status === 'ACTIF' ? (
-                      <button onClick={() => handleAction(deactivateModele, modele.id)} className="text-amber-600 hover:underline">Désactiver</button>
-                    ) : (
-                      <button onClick={() => handleAction(activateModele, modele.id)} className="text-emerald-600 hover:underline">Activer</button>
-                    )}
-                    <button onClick={() => { setAuditEntityId(modele.id); setAuditEntityName(modele.module.nom); }} className="text-purple-600 hover:underline">Tracer</button>
-                    <button onClick={() => window.confirm('Supprimer ?') && handleAction(deleteModele, modele.id)} className="text-red-500 hover:underline border-l border-gray-100 pl-4">Supprimer</button>
-                  </div>
-                </td>
-              </tr>
+      <ModalAdmin
+        ouvert={activeModal === 'form'}
+        titre={editingModele ? 'Modifier le modèle' : 'Nouveau modèle PDF'}
+        sousTitre={editingModele ? `${editingModele.module.code} · ${editingModele.fonctionnalite}` : 'Paramètres › Exploitation'}
+        icone={<FiFileText size={15} />}
+        onFermer={resetForm}
+        onSubmit={handleSubmit}
+        enCours={isSubmitting}
+        libelleValider={editingModele ? 'Mettre à jour' : 'Confirmer la création'}
+        largeur="max-w-2xl"
+      >
+        <ChampAdmin libelle="Module de référence" requis>
+          <select value={formData.moduleId} onChange={(e) => setFormData({...formData, moduleId: e.target.value})} className={inputAdmin} required>
+            <option value="">Choisir un module...</option>
+            {modules.map((m: ModuleRef) => (
+              <option key={m.id} value={m.id}>{m.nom} ({m.code})</option>
             ))}
-          </tbody>
-        </table>
-        {modelesLoading && (
-          <div className="p-20 flex flex-col items-center justify-center text-gray-400 gap-3">
-            <FiLoader className="animate-spin text-indigo-600" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest">Récupération des documents...</p>
-          </div>
-        )}
-      </div>
+          </select>
+        </ChampAdmin>
 
-      {/* Modale de Formulaire Premium */}
-      {activeModal === 'form' && (
-        <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-2xl overflow-hidden transform transition-all animate-in zoom-in-95">
-            <div className="p-8 border-b flex justify-between items-center bg-gray-50/50">
-              <h3 className="text-2xl font-black text-gray-800">
-                {editingModele ? 'Édition du Modèle' : 'Nouveau Modèle PDF'}
-              </h3>
-              <button onClick={resetForm} className="p-2 hover:bg-gray-200 rounded-full transition-colors text-gray-400"><FiX size={24} /></button>
-            </div>
-            
-            <form onSubmit={handleSubmit} className="p-8 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="md:col-span-2">
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Module de référence</label>
-                  <select 
-                    value={formData.moduleId}
-                    onChange={(e) => setFormData({...formData, moduleId: e.target.value})} 
-                    className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-black outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all" 
-                    required
-                  >
-                    <option value="">Choisir un module...</option>
-                    {modules.map((m: ModuleRef) => (
-                      <option key={m.id} value={m.id}>{m.nom} ({m.code})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Nom Fonctionnalité</label>
-                  <input 
-                    value={formData.fonctionnalite} 
-                    onChange={(e) => setFormData({...formData, fonctionnalite: e.target.value})} 
-                    placeholder="Ex: CREATION_FACTURE_CLIENT" 
-                    className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all  placeholder:text-gray-300" 
-                    required 
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Model D'introduction</label>
-                  <input 
-                    value={formData.modeleIntroduction} 
-                    onChange={(e) => setFormData({...formData, modeleIntroduction: e.target.value})} 
-                    placeholder="Ex: Bonjour, voici le document..." 
-                    className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all  placeholder:text-gray-300" 
-                    required 
-                  />
-                </div>
-
-                {/* <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Date d'application</label>
-                  <input 
-                    type="date"
-                    value={formData.dateApplication} 
-                    onChange={(e) => setFormData({...formData, dateApplication: e.target.value})}
-                    className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-black outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all text-gray-700" 
-                    required 
-                  />
-                </div> */}
-
-                <div className="md:col-span-2">
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">
-                    Fichier PDF {editingModele && <span className="text-indigo-400 font-medium tracking-normal text-[9px]">(Laissez vide pour conserver l'original)</span>}
-                  </label>
-                  <div className="relative">
-                    <input 
-                      type="file" 
-                      accept="application/pdf" 
-                      onChange={handleFileChange} 
-                      className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-[10px] file:font-black file:uppercase file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer" 
-                      required={!editingModele}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {error && (
-                <div className="p-4 bg-red-50 text-red-600 rounded-2xl text-[11px] font-black uppercase flex items-center gap-2 border border-red-100">
-                  <FiAlertCircle /> {error}
-                </div>
-              )}
-
-              <div className="flex gap-4 pt-4">
-                <button type="button" onClick={resetForm} className="flex-1 py-4 border border-gray-100 rounded-2xl font-black text-gray-400 uppercase text-xs tracking-widest hover:bg-gray-50 transition-all">Annuler</button>
-                <button 
-                  type="submit" 
-                  disabled={isSubmitting} 
-                  className="flex-1 bg-indigo-600 text-white py-4 rounded-2xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 uppercase text-xs tracking-widest"
-                >
-                  {isSubmitting ? <FiLoader className="animate-spin" /> : editingModele ? 'Mettre à jour' : 'Confirmer la création'}
-                </button>
-              </div>
-            </form>
-          </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <ChampAdmin libelle="Nom fonctionnalité" requis>
+            <input value={formData.fonctionnalite} onChange={(e) => setFormData({...formData, fonctionnalite: e.target.value})}
+              placeholder="Ex: CREATION_FACTURE_CLIENT" className={`${inputAdmin} font-mono`} required />
+          </ChampAdmin>
+          <ChampAdmin libelle="Modèle d'introduction" requis>
+            <input value={formData.modeleIntroduction} onChange={(e) => setFormData({...formData, modeleIntroduction: e.target.value})}
+              placeholder="Ex: Bonjour, voici le document..." className={inputAdmin} required />
+          </ChampAdmin>
         </div>
-      )}
+
+        <ChampAdmin libelle="Fichier PDF" requis={!editingModele} aide={editingModele ? "Laissez vide pour conserver l'original." : undefined}>
+          <input type="file" accept="application/pdf" onChange={handleFileChange} required={!editingModele}
+            className="w-full cursor-pointer rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 text-sm text-slate-600 file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border-0 file:bg-marine file:px-3 file:text-xs file:font-medium file:text-white hover:file:bg-marine-fonce" />
+        </ChampAdmin>
+
+        <MessageAdmin texte={error} erreur />
+      </ModalAdmin>
+
+      <ConfirmDialog
+        isOpen={!!aSupprimer}
+        title="Supprimer le modèle"
+        message={aSupprimer ? `Supprimer le modèle « ${aSupprimer.fonctionnalite} » (${aSupprimer.module.nom}) ?` : ''}
+        confirmLabel="Supprimer"
+        isLoading={isSubmitting}
+        onClose={() => setASupprimer(null)}
+        onConfirm={async () => { if (aSupprimer) await handleAction(deleteModele, aSupprimer.id); setASupprimer(null); }}
+      />
 
       <AuditModal
         entity="MODELE"
@@ -321,7 +237,7 @@ const ModelesPage = () => {
         isOpen={!!auditEntityId}
         onClose={() => setAuditEntityId(null)}
       />
-    </div>
+    </PageAdmin>
   );
 };
 

@@ -133,7 +133,7 @@ const FormulaireDemandeClientFormulaire = ({ prestationId, numero, onSuccess }: 
           <h3 className="text-sm font-bold text-white uppercase tracking-wider">
             Configuration Demande #{numero}
           </h3>
-          <p className="text-[11px] text-slate-400">Saisissez les valeurs pour les attributs souhaités</p>
+          <p className="text-2xs text-slate-400">Saisissez les valeurs pour les attributs souhaités</p>
         </div>
         <Save className="w-4 h-4 text-slate-400" />
       </div>
@@ -143,8 +143,8 @@ const FormulaireDemandeClientFormulaire = ({ prestationId, numero, onSuccess }: 
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-slate-50 border-b border-neutral-100">
-              <th className="px-6 py-3 text-[10px] font-bold text-slate-500 uppercase">Attribut</th>
-              <th className="px-6 py-3 text-[10px] font-bold text-slate-500 uppercase">Valeur à saisir</th>
+              <th className="px-6 py-3 text-2xs font-bold text-slate-500 uppercase">Attribut</th>
+              <th className="px-6 py-3 text-2xs font-bold text-slate-500 uppercase">Valeur à saisir</th>
               <th className="px-4 py-3 w-10"></th>
             </tr>
           </thead>
@@ -217,10 +217,10 @@ const FormulaireDemandeClientFormulaire = ({ prestationId, numero, onSuccess }: 
       {/* Footer fixe */}
       <div className="px-6 py-4 bg-white border-t border-neutral-200 flex items-center justify-between">
         <div className="flex flex-col">
-            {submitError && <span className="text-[11px] text-red-500 font-medium">{submitError}</span>}
-            {submitSuccess && <span className="text-[11px] text-emerald-500 font-bold">Enregistré avec succès !</span>}
+            {submitError && <span className="text-2xs text-red-500 font-medium">{submitError}</span>}
+            {submitSuccess && <span className="text-2xs text-emerald-500 font-bold">Enregistré avec succès !</span>}
             {!submitError && !submitSuccess && (
-                <span className="text-[11px] text-slate-400">
+                <span className="text-2xs text-slate-400">
                     {fields.filter(f => f.valeur).length} attribut(s) rempli(s)
                 </span>
             )}

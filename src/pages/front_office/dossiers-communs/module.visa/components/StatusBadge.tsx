@@ -19,7 +19,7 @@ const DOTS: Record<string, string> = {
 };
 
 const StatusBadge = ({ status }: { status: string }) => (
-  <span className={`uppercase inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ${COLORS[status] ?? 'bg-gray-100 text-gray-500 border border-gray-200'}`}>
+  <span className={`uppercase inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-2xs font-semibold ${COLORS[status] ?? 'bg-gray-100 text-gray-500 border border-gray-200'}`}>
     <span className={`h-1.5 w-1.5 rounded-full ${DOTS[status] ?? 'bg-gray-400'}`} />
     {formatStatut(status)}
   </span>

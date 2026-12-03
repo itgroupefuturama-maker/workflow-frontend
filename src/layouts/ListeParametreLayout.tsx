@@ -20,13 +20,16 @@ import { fetchPieces } from '../app/back_office/piecesSlice';
 import { fetchClientBeneficiaires } from '../app/back_office/clientBeneficiairesSlice';
 import { fetchDevisTransactions } from '../app/back_office/devisTransactionsSlice';
 import { fetchClientFactures } from '../app/back_office/clientFacturesSlice';
+import { rafraichirClientFactureModifie } from '../app/front_office/clientPanelSlice';
 import { fetchArticles } from '../app/back_office/articlesSlice';
 import { fetchFournisseurs } from '../app/back_office/fournisseursSlice';
 import { store } from '../app/store';
 import type { RootState, AppDispatch } from '../app/store';
 import { setSocketConnected, notificationReceived } from '../app/uiSlice';
-import { emitNotification } from '../service/notifications';
+import { emitNotification, emitClientFactureMaj, type ClientFactureMajEvent } from '../service/notifications';
 import PageLoader from '../components/PageLoader';
+import { SOCKET_URL } from '../service/env';
+import { appliquerParametresAgence, chargerParametresAgence, type ParametresAgence } from '../app/parametresAgence';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -43,7 +46,10 @@ export default function ParametreLayout() {
   useEffect(() => {
     if (!token || !user?.id) return;
 
-    const socket: Socket = io(import.meta.env.VITE_API_URL, {
+    // Paramètres de l'agence (en-têtes PDF, exports, notifications) : lus une fois par session
+    void chargerParametresAgence();
+
+    const socket: Socket = io(SOCKET_URL, {
       transports: ['websocket'],
       autoConnect: true,
       reconnection: true,
@@ -93,6 +99,17 @@ export default function ParametreLayout() {
         }
         // Tu peux ajouter des conditions pour d'autres entités (ex: 'CLIENT_FACTURE' → fetchClientFactures())
       }
+    });
+
+    // Client facturé modifié dans Odoo (FRONTEND_PROMPT_ODOO_NOTIFICATION_CLIENT.md §2) : diffusé à tous
+    // Paramètres de l'agence modifiés (identité, logo, notifications…) sur un autre poste
+    socket.on('parametres-agence:maj', (data: { parametres?: ParametresAgence }) => {
+      if (data?.parametres) void appliquerParametresAgence(data.parametres);
+    });
+
+    socket.on('client-facture:maj', (data: ClientFactureMajEvent) => {
+      emitClientFactureMaj(data);
+      dispatch(rafraichirClientFactureModifie(data));
     });
 
     return () => {

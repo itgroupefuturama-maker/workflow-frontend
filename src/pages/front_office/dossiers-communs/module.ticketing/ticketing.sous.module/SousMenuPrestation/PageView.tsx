@@ -7,9 +7,11 @@ import { useDispatch, useSelector } from 'react-redux';
 import { fetchBilletsByDossierCommun, majStatutBilletListe, type BilletEntete } from '../../../../../../app/front_office/billetSlice';
 import { onBilletStatut } from '../../../../../../service/notifications';
 import DossierActifCard from '../../../../../../components/CarteDossierActif/DossierActifCard';
-import { TicketingHeader } from '../components.billet/TicketingHeader';
+import EnTeteDossier from '../../../../../../components/ui/EnTeteDossier';
 import { billetListeItems, prospectionListeItems } from '../components.billet/utils/ticketingHeaderItems';
+import { CLASSES_TON, libelleDossier, texteResumeLignes } from '../components.billet/utils/billetStatuts';
 import SuiviTabSection from '../../../module.suivi/SuiviTabSection';
+import { BoutonConsoliderFacture, SuiviConsolidations } from './ConsolidationFacture';
 import BeneficiaireListPage from '../../../module.client.beneficiaire/BeneficiaireListPageForClientFacture';
 import { useAuthorization } from '../../../../../../hooks/useAuthorization';
 import SkeletonTableRows from '../../../../../../components/ui/SkeletonTableRows';
@@ -36,7 +38,7 @@ export default function PageView() {
   const canManageTicketing = canManage(MODULE);
 
   const dossierId = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId?.id);
-  const clientFactureId = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId?.clientfacture.id);
+  const clientFactureId = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId?.clientfacture?.id);
   
   const { prestationId, entetes, loadingEntetes, errorEntetes, openCreateModal, openEditModal } =
     useOutletContext<PrestationContext>();
@@ -74,6 +76,9 @@ export default function PageView() {
 
   const [sortEntetes, setSortEntetes] = useState<'desc' | 'asc'>('desc');
   const [sortBillets, setSortBillets] = useState<'desc' | 'asc'>('desc');
+  // Consolidation de la facture : lignes à envoyer au prochain clic, et rechargement du suivi après un envoi
+  const aConsolider = billets.reduce((t, b) => t + (b.statut === 'ANNULER' ? 0 : (b.consolidation?.aEnvoyer ?? 0)), 0);
+  const [versionConsolidation, setVersionConsolidation] = useState(0);
 
 
   const BILLETS_TTL_MS = 30_000;
@@ -114,7 +119,7 @@ export default function PageView() {
 
   const [activeTabSousSection, setActiveTabSousSection] = useState('lignes');
 
-  // ── Statut badge ──────────────────────────────────────────────────
+  // Statut du billet (badge d'origine), affiché au-dessus de l'état Odoo
   const statutBadge = (statut: string) => {
     const map: Record<string, string> = {
       CREER:                 'bg-amber-100 text-amber-700 border-amber-200',
@@ -123,7 +128,6 @@ export default function PageView() {
     return map[statut] ?? 'bg-slate-100 text-slate-600 border-slate-200';
   };
 
-  const statutLabel = (statut: string) => formatStatut(statut);
 
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -136,51 +140,17 @@ export default function PageView() {
           <div className="flex h-full min-h-0 overflow-hidden">
             {/* ── Colonne principale ── */}
             <div className="flex-1 min-w-0 flex flex-col min-h-0">
-              <div className="shrink-0 px-4 bg-slate-200 rounded-t-xl">
-                <div className='flex items-center justify-between gap-4'>
-                  <TicketingHeader items={prospectionListeItems()} />
-                  {/* Dossier actif : carte compacte à droite de l'en-tête */}
-                  <DossierActifCard />
-                </div>
-              </div>
-
-              {/* ── Carte dossier actif ── */}
-              <div className='px-4 bg-slate-200 rounded-b-xl'>
-                <div className="flex items-center justify-between">
-                  <nav className="flex gap-1 my-2" aria-label="Tabs">
-                    <button
-                      onClick={() => setActiveTabSousSection('lignes')}
-                      className={`px-4 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
-                        activeTabSousSection === 'lignes'
-                          ? 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-200/50'
-                          : 'text-slate-500 hover:text-slate-700 bg-slate-300'
-                      }`}
-                    >
-                      Benchmarking
-                      <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
-                        activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'
-                      }`}>
-                        {entetes.length}
-                      </span>
-                    </button>
-                    
-                    <button
-                      onClick={() => setActiveTabSousSection('suivi')}
-                      className={`px-10 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
-                        activeTabSousSection === 'suivi'
-                          ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/50'
-                          : 'text-slate-500 hover:text-slate-700 bg-slate-300'
-                      }`}
-                    >
-                      Suivi
-                    </button>
-                  </nav>
-                  {/* Bouton création en-tete */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setSortEntetes(o => o === 'desc' ? 'asc' : 'desc')}
-                      className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all"
-                    >
+              <EnTeteDossier
+                etapes={prospectionListeItems()}
+                onglets={[
+                  { id: 'lignes', label: 'Benchmarking', compteur: entetes.length },
+                  { id: 'suivi', label: 'Suivi' },
+                ]}
+                ongletActif={activeTabSousSection}
+                onOngletChange={setActiveTabSousSection}
+                actions={
+                  <>
+                    <button type="button" onClick={() => setSortEntetes(o => o === 'desc' ? 'asc' : 'desc')} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900">
                       <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
                         className={`transition-transform duration-200 ${sortEntetes === 'asc' ? 'rotate-180' : ''}`}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9M3 12h5m10-4v12m0 0l-4-4m4 4l4-4" />
@@ -192,11 +162,12 @@ export default function PageView() {
                         Ajouter un en-tête
                       </Button>
                     )}
-                  </div>
-                </div>
-              </div>
+                  </>
+                }
+                infos={<DossierActifCard />}
+              />
 
-              <div className="flex-1 min-h-0 overflow-y-auto py-4">
+              <div className="flex-1 min-h-0 overflow-y-auto pt-3">
                 {/* ── États de chargement ── */}
                 {activeTabSousSection === 'lignes' && (
                   <div className="bg-white space-y-4 overflow-hidden">
@@ -207,7 +178,7 @@ export default function PageView() {
                             <thead>
                               <tr className="bg-slate-200">
                                 {['N° En-tête', 'Type Vol', 'Compagnie', 'Crédit', 'Comm. proposée', 'Comm. appliquée', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                                     {h}
                                   </th>
                                 ))}
@@ -244,7 +215,7 @@ export default function PageView() {
                             <thead>
                               <tr className="bg-slate-200">
                                 {['N° En-tête', 'Type Vol', 'Compagnie', 'Crédit', 'Comm. proposée', 'Comm. appliquée', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                                     {h}
                                   </th>
                                 ))}
@@ -332,74 +303,43 @@ export default function PageView() {
             {/* ── Colonne principale ── */}
             <div className="flex-1 min-w-0 flex flex-col min-h-0">
               {/* ── Header fixe — ne scrolle PAS ── */}
-              <div className="shrink-0 px-4 bg-slate-200 rounded-t-xl">
-                <div className='flex items-center justify-between'>
-                  <TicketingHeader items={billetListeItems()} />
-                  <div className="flex items-center gap-3">
-                  <DossierActifCard />
-                  <button
-                    onClick={() => setSortBillets(o => o === 'desc' ? 'asc' : 'desc')}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all"
-                  >
-                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-                      className={`transition-transform duration-200 ${sortBillets === 'asc' ? 'rotate-180' : ''}`}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9M3 12h5m10-4v12m0 0l-4-4m4 4l4-4" />
-                    </svg>
-                    {sortBillets === 'desc' ? 'Plus récent' : 'Plus ancien'}
-                  </button>
-                  </div>
-                </div>
-              </div>
-              <div className='px-4 bg-slate-200 rounded-b-xl'>
-                <div className="flex items-center justify-between">
-                  <nav className="flex my-2 gap-1" aria-label="Tabs">
-                    <button
-                      onClick={() => setActiveTabSousSection('lignes')}
-                      className={`px-4 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
-                        activeTabSousSection === 'lignes'
-                          ? 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-200/50'
-                          : 'text-slate-500 hover:text-slate-700 bg-slate-300' 
-                      }`}
-                    >
-                      Liste des billets
-                      <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
-                        activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'
-                      }`}>
-                        {billets.length}
-                      </span>
+              <EnTeteDossier
+                etapes={billetListeItems()}
+                onglets={[
+                  { id: 'lignes', label: 'Liste des billets', compteur: billets.length },
+                  { id: 'suivi', label: 'Suivi' },
+                ]}
+                ongletActif={activeTabSousSection}
+                onOngletChange={setActiveTabSousSection}
+                actions={
+                  <>
+                    <button type="button" onClick={() => setSortBillets(o => o === 'desc' ? 'asc' : 'desc')} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900">
+                      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+                        className={`transition-transform duration-200 ${sortBillets === 'asc' ? 'rotate-180' : ''}`}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9M3 12h5m10-4v12m0 0l-4-4m4 4l4-4" />
+                      </svg>
+                      {sortBillets === 'desc' ? 'Plus récent' : 'Plus ancien'}
                     </button>
-                    
-                    <button
-                      onClick={() => setActiveTabSousSection('suivi')}
-                      className={`px-10 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
-                        activeTabSousSection === 'suivi'
-                          ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/50'
-                          : 'text-slate-500 hover:text-slate-700 bg-slate-300'
-                      }`}
-                    >
-                      Suivi
-                    </button>
-                  </nav>
-
-                  {/* Actualisation manuelle (l'icône tourne pendant le chargement) */}
-                  {activeTabSousSection === 'lignes' && billetsDuDossier && (
-                    <div className="flex items-center">
-                      <button
-                        type="button"
-                        onClick={actualiserBillets}
-                        disabled={loadingList}
-                        title="Recharger la liste des billets"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
-                      >
+                    {activeTabSousSection === 'lignes' && billetsDuDossier && (
+                      <button type="button" onClick={actualiserBillets} disabled={loadingList} title="Recharger la liste des billets"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60">
                         <FiRefreshCw size={12} className={loadingList ? 'animate-spin' : ''} aria-hidden="true" />
                         {loadingList ? 'Actualisation…' : 'Actualiser'}
                       </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-              
-              <div className="flex-1 min-h-0 overflow-y-auto py-4">
+                    )}
+                    {activeTabSousSection === 'lignes' && billetsDuDossier && dossierId && (
+                      <BoutonConsoliderFacture
+                        dossierCommunId={dossierId}
+                        aEnvoyer={aConsolider}
+                        onConsolide={() => { actualiserBillets(); setVersionConsolidation((n) => n + 1); }}
+                      />
+                    )}
+                  </>
+                }
+                infos={<DossierActifCard />}
+              />
+
+              <div className="flex-1 min-h-0 overflow-y-auto pt-3">
                 {activeTabSousSection === 'lignes' && (
                   <div className="bg-white space-y-4 overflow-hidden">
                     {loadingBillets ? (
@@ -408,15 +348,15 @@ export default function PageView() {
                           <table className="min-w-full divide-y divide-slate-100">
                             <thead>
                               <tr className="bg-slate-200">
-                                {['N° Billet', 'N° Devis', 'N° En-tête', 'N° Dos Ref', 'Statut', 'Comm. appl.', 'Nb lignes', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                {['N° Billet', 'N° Devis', 'N° En-tête', 'Compagnie', 'N° Ligne billet', 'Statut', 'Comm. appl.', 'Nb lignes', 'Consolidation', 'Créé le', 'Actions'].map(h => (
+                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                                     {h}
                                   </th>
                                 ))}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50">
-                              <SkeletonTableRows columns={9} />
+                              <SkeletonTableRows columns={11} />
                             </tbody>
                           </table>
                         </div>
@@ -440,8 +380,8 @@ export default function PageView() {
                           <table className="min-w-full divide-y divide-slate-100">
                             <thead>
                               <tr className="bg-slate-200">
-                                {['N° Billet', 'N° Devis', 'N° En-tête', 'N° Dos Ref', 'Statut', 'Comm. appl.', 'Nb lignes', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                {['N° Billet', 'N° Devis', 'N° En-tête', 'Compagnie', 'N° Ligne billet', 'Statut', 'Comm. appl.', 'Nb lignes', 'Consolidation', 'Créé le', 'Actions'].map(h => (
+                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                                     {h}
                                   </th>
                                 ))}
@@ -472,6 +412,9 @@ export default function PageView() {
                                   <td className="px-5 py-3.5 whitespace-nowrap text-sm text-slate-500">
                                     {billet.prospectionEntete?.numeroEntete || '—'}
                                   </td>
+                                  <td className="px-5 py-3.5 whitespace-nowrap text-sm font-medium text-slate-700" title={billet.prospectionEntete?.fournisseur?.code}>
+                                    {billet.prospectionEntete?.fournisseur?.libelle || '—'}
+                                  </td>
                                   <td className="px-5 py-3.5 text-xs font-mono text-slate-600">
                                     {billet.numerosDosRef?.length ? (
                                       <div className="flex max-w-[260px] flex-wrap gap-1" title={billet.numerosDosRef.join(', ')}>
@@ -481,11 +424,26 @@ export default function PageView() {
                                       </div>
                                     ) : '—'}
                                   </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap uppercase">
-                                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-full border ${statutBadge(billet.statut)}`}>
-                                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 " />
-                                      {statutLabel(billet.statut)}
-                                    </span>
+                                  {/* Statut du billet, puis la même lecture que le détail : statut × etatOdoo et résumé des lignes */}
+                                  <td className="px-5 py-3.5">
+                                    {(() => {
+                                      const etat = libelleDossier(billet);
+                                      const resume = texteResumeLignes(billet.resumeLignes);
+                                      return (
+                                        <div className="flex flex-col items-start gap-1">
+                                          <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-2xs font-semibold uppercase ${statutBadge(billet.statut)}`}>
+                                            <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />
+                                            {formatStatut(billet.statut)}
+                                          </span>
+                                          <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-2xs font-semibold ${CLASSES_TON[etat.ton]}`}>
+                                            <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />
+                                            {etat.texte}
+                                            {billet.etatOdoo === 'REJETE' && <span className="font-medium">· À corriger</span>}
+                                          </span>
+                                          {resume && <span className="max-w-[260px] text-2xs leading-snug text-slate-500">{resume}</span>}
+                                        </div>
+                                      );
+                                    })()}
                                   </td>
                                   <td className="px-5 py-3.5 whitespace-nowrap">
                                     <span className="text-sm font-bold text-indigo-600">{billet.commissionAppliquer}
@@ -496,6 +454,14 @@ export default function PageView() {
                                     <span className="inline-flex items-center justify-center w-6 h-6 bg-slate-100 text-slate-600 text-xs font-bold rounded-full">
                                       {billet.billetLigne?.length || 0}
                                     </span>
+                                  </td>
+                                  <td className="px-5 py-3.5 whitespace-nowrap text-xs">
+                                    {billet.consolidation && (billet.consolidation.envoyees > 0 || billet.consolidation.aEnvoyer > 0) ? (
+                                      <span className="flex flex-col gap-0.5">
+                                        {billet.consolidation.envoyees > 0 && <span className="font-semibold text-emerald-700">{billet.consolidation.envoyees} consolidée{billet.consolidation.envoyees > 1 ? 's' : ''}</span>}
+                                        {billet.consolidation.aEnvoyer > 0 && <span className="font-semibold text-indigo-600">{billet.consolidation.aEnvoyer} à consolider</span>}
+                                      </span>
+                                    ) : <span className="text-slate-400">—</span>}
                                   </td>
                                   <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-400 font-medium">
                                     {new Date(billet.createdAt).toLocaleDateString('fr-FR')}
@@ -517,6 +483,9 @@ export default function PageView() {
                           </table>
                         </div>
                       </div>
+                    )}
+                    {dossierId && billetsDuDossier && (
+                      <SuiviConsolidations dossierCommunId={dossierId} version={versionConsolidation} />
                     )}
                   </div>
                 )}

@@ -1,4 +1,5 @@
-import { CircleCheck, CircleX, Receipt, Ticket, Wallet, type LucideIcon } from 'lucide-react';
+import { BedDouble, CircleCheck, CircleX, CreditCard, Receipt, Ticket, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { lienDemandeHotel } from '../app/front_office/demandeHotel';
 // Notifications structurées et événements socket temps réel — voir FRONTEND_PROMPT_NOTIFICATIONS_ODOO_BILLET.md
 
 export type NotificationType =
@@ -7,7 +8,16 @@ export type NotificationType =
   | 'BILLET_VENTE_REJETEE'
   | 'BILLET_ACHAT_REJETE'
   | 'BILLET_FACTURE_EMISE'
-  | 'BILLET_FACTURE_REGLEE';
+  | 'BILLET_FACTURE_REGLEE'
+  // Demandes d'hôtel depuis une ligne de billet (FRONTEND_PROMPT_DEMANDE_HOTEL.md §6)
+  | 'HOTEL_DEMANDE_CREEE'
+  | 'HOTEL_DEMANDE_PRISE_EN_CHARGE'
+  | 'HOTEL_DEMANDE_PROPOSEE'
+  | 'HOTEL_DEMANDE_TERMINEE'
+  | 'HOTEL_DEMANDE_ANNULEE'
+  // Client facturé modifié dans Odoo (FRONTEND_PROMPT_ODOO_NOTIFICATION_CLIENT.md)
+  | 'CLIENT_FACTURE_CREDIT_MODIFIE'
+  | 'CLIENT_FACTURE_MODIFIE';
 
 export interface NotificationBilletData {
   billetEnteteId: string;
@@ -73,11 +83,25 @@ export const ICONE_NOTIFICATION: Record<string, { icon: LucideIcon; className: s
   BILLET_ACHAT_REJETE: { icon: CircleX, className: 'text-red-600' },
   BILLET_FACTURE_EMISE: { icon: Receipt, className: 'text-blue-600' },
   BILLET_FACTURE_REGLEE: { icon: Wallet, className: 'text-amber-600' },
+  HOTEL_DEMANDE_CREEE: { icon: BedDouble, className: 'text-emerald-600' },
+  HOTEL_DEMANDE_PRISE_EN_CHARGE: { icon: BedDouble, className: 'text-sky-600' },
+  HOTEL_DEMANDE_PROPOSEE: { icon: BedDouble, className: 'text-indigo-600' },
+  HOTEL_DEMANDE_TERMINEE: { icon: CircleCheck, className: 'text-emerald-600' },
+  HOTEL_DEMANDE_ANNULEE: { icon: CircleX, className: 'text-slate-500' },
+  CLIENT_FACTURE_CREDIT_MODIFIE: { icon: CreditCard, className: 'text-amber-600' },
+  CLIENT_FACTURE_MODIFIE: { icon: UserCog, className: 'text-sky-600' },
 };
+
+/** Client facturé modifié par Odoo : id du client dont il faut ouvrir la fiche (panneau), sinon null */
+export function clientFactureDeNotification(n: AppNotification): string | null {
+  return n.entityType === 'CLIENT_FACTURE' && n.entityId ? n.entityId : null;
+}
 
 // La page Billet est routée sur le devisId (comme dans Devis.tsx). Le backend ne fournit pas d'URL
 // volontairement : null = ancienne notification, pas de lien.
 export function lienNotification(n: AppNotification): string | null {
+  // Demande d'hôtel : ouvrir la demande (page des demandes, demande sélectionnée)
+  if (n.entityType === 'DemandeHotel' && n.entityId) return lienDemandeHotel(n.entityId);
   if (n.module === 'BILLET' && n.data?.devisId) {
     const { devisId, prospectionEnteteId } = n.data;
     return `/dossiers-communs/ticketing/pages/billet/${devisId}?prospectionEnteteId=${prospectionEnteteId}`;
@@ -100,6 +124,27 @@ export function onNotification(listener: (n: AppNotification) => void) {
   notificationListeners.add(listener);
   return () => {
     notificationListeners.delete(listener);
+  };
+}
+
+// Événement socket `client-facture:maj` (diffusé à tous) : un client facturé a été modifié par Odoo.
+// `champsModifies` vide = seule la limite de crédit a changé.
+export interface ClientFactureMajEvent {
+  clientFactureId: string;
+  evenement: string;
+  champsModifies: string[];
+}
+
+const clientFactureMajListeners = new Set<(e: ClientFactureMajEvent) => void>();
+
+export function emitClientFactureMaj(e: ClientFactureMajEvent) {
+  clientFactureMajListeners.forEach((l) => l(e));
+}
+
+export function onClientFactureMaj(listener: (e: ClientFactureMajEvent) => void) {
+  clientFactureMajListeners.add(listener);
+  return () => {
+    clientFactureMajListeners.delete(listener);
   };
 }
 

@@ -1,7 +1,9 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import type { DemandeHotelResume } from './demandeHotel';
 import axios from '../../service/Axios';
 import type { ModePaiement } from './prospectionsLignesSlice';
 import type { Devis } from './devisSlice';
+import { commeErreurApi, messageErreurApi, type ChampsPackageEntete, type ChampsPackageLigne } from './packageTypes';
 
 // Payload de POST /billet/:id/annuler : une ligne par appel, avant comme après émission
 export type TypeAnnulation = 'SIMPLE' | 'COM' | 'PEN' | 'COM_PEN';
@@ -12,8 +14,10 @@ export interface AnnulationBilletPayload {
   conditionAnnul: string;              // texte saisi par l'agent
   type: TypeAnnulation;
   tauxChange: number;
-  resaCommissionEnDevise?: number;     // COM / COM_PEN
+  resaCommissionEnDevise?: number;     // total : commission gagnée (COM, COM_PEN) + commission sur pénalité (PEN, COM_PEN)
   resaCommissionEnAriary?: number;
+  commissionLigneEnDevise?: number;    // détail : commission gagnée sur la ligne annulée (conservée)
+  commissionPenaliteEnDevise?: number; // détail : % de l'en-tête × pénalité totale
   puResaPenaliteCompagnieDevise?: number;        // PEN / COM_PEN
   puResaMontantPenaliteCompagnieDevise?: number;
 }
@@ -54,6 +58,8 @@ export interface ReservationPayload {
   preuveResa?: File | null;
   /** Preuve que le client a accepté la réservation */
   preuveAcceptationClient?: File | null;
+  /** Motif obligatoire quand on corrige une réservation déjà faite */
+  motifCorrection?: string;
 }
 
 export interface Fournisseur {
@@ -94,7 +100,7 @@ export interface ProspectionEntete {
   fournisseur: Fournisseur;
 }
 
-export interface ProspectionLigne {
+export interface ProspectionLigne extends ChampsPackageLigne {
   id: string;
   numeroDosRef: string;
   numeroVol: string | null;
@@ -189,15 +195,46 @@ export interface ResumeLignes {
   achatEnAttente: number;
   achatRejete: number;
   emises: number;
+  /** Lignes annulées (statut ANNULER) */
   annulees: number;
+  /** Lignes remplacées par une modification (statut MODIFIER) */
+  remplacees?: number;
+  /** Lignes marquées « émission directe », pas encore émises (aussi comptées dans aEmettre / achatRejete) */
+  aEmettreDirect?: number;
+}
+
+export interface DemandeCorrection {
+  id: string;
+  type: 'RESERVATION' | 'NUMEROS_BILLET';
+  statut: 'EN_ATTENTE' | 'APPROUVEE' | 'REFUSEE' | 'UTILISEE' | 'EXPIREE';
+  motif: string;
+  changementsDemandes: string;
+  demandeePar?: { nom: string; prenom: string } | null;
+  createdAt: string;
+  traiteePar?: { nom: string; prenom: string } | null;
+  commentaireAdmin?: string | null;
+  traiteeAt?: string | null;
 }
 
 export interface BilletLigne {
   id: string;
+  /** Demande d'hôtel en cours la plus récente, sinon la dernière (FRONTEND_PROMPT_DEMANDE_HOTEL.md §8) */
+  demandeHotel?: DemandeHotelResume | null;
   statut: string;
   statusLigne: string;
   origineLine: string | null;
   etatOdoo?: EtatOdoo;
+  /** Marquée « émission directe » (FRONTEND_PROMPT_EMISSION_DIRECTE_PAR_LIGNE.md) : part à Odoo avec
+   *  emission_directe: true, Odoo la traite autrement. emissionDirecteAt = validation de l'achat par Odoo. */
+  emissionDirecte?: boolean;
+  emissionDirecteAt?: string | null;
+  /** Envoyée à Odoo pour la facture consolidée (FRONTEND_PROMPT_CONSOLIDATION_FACTURE.md §1).
+   *  Repasse à false quand la ligne est corrigée (résa, numéros, réémission). */
+  consolidationEnvoyee?: boolean;
+  consolidationEnvoyeeAt?: string | null;
+  consolidationEnvoyeeParId?: string | null;
+  consolidationEnvoyeePar?: { id: string; nom: string | null; prenom: string | null } | null;
+  emissionDirecteParId?: string | null;
   // Dernier rejet d'Odoo
   motifRejet?: string | null;
   rejeteAt?: string | null;
@@ -241,6 +278,11 @@ export interface BilletLigne {
   puResaMontantPenaliteClientAriary?: number;
   resaCommissionEnDevise?: number;
   resaCommissionEnAriary?: number;
+  // Commission par billet / par service (calculée par le backend, FRONTEND_PROMPT_COMMISSION_BILLET_SERVICE.md)
+  resaCommissionBilletEnDevise?: number;
+  resaCommissionBilletEnAriary?: number;
+  resaCommissionServiceEnDevise?: number;
+  resaCommissionServiceEnAriary?: number;
   emissionTauxChange?: number;
   puEmissionBilletCompagnieAriary?: number;
   puEmissionServiceCompagnieAriary?: number;
@@ -256,11 +298,23 @@ export interface BilletLigne {
   emissionMontantPenaliteClientAriary?: number;
   emissionCommissionEnDevise?: number;
   emissionCommissionEnAriary?: number;
+  emissionCommissionBilletEnDevise?: number;
+  emissionCommissionBilletEnAriary?: number;
+  emissionCommissionServiceEnDevise?: number;
+  emissionCommissionServiceEnAriary?: number;
   preuveResa: string;
   /** Preuve d'acceptation de la réservation par le client (null sur les anciennes lignes) */
   preuveAcceptationClient?: string | null;
   /** Justificatif du paiement à la compagnie, joint à l'achat (null tant que la ligne n'est pas achetée) */
   preuveAchat?: string | null;
+  // Restriction des corrections (BACKEND_RESTRICTION_CORRECTIONS.md)
+  /** 1re réservation de la ligne */
+  resaSaisieAt?: string | null;
+  /** 1re saisie des numéros de billet */
+  achatSaisieAt?: string | null;
+  /** Fenêtre d'1 h ouverte par l'approbation d'une demande de correction */
+  correctionAutoriseeJusquA?: string | null;
+  demandeCorrection?: DemandeCorrection | null;
   prospectionLigne: ProspectionLigne;
   createdAt: string;
   updatedAt: string;
@@ -299,18 +353,23 @@ export interface BilletLigne {
   }> | [];
   // Historique des reprogrammations ayant produit cette ligne (plus récentes d'abord)
   reprogrammations?: BilletLigneReprogrammation[];
+  /** Ce qu'il faut afficher pour la ligne (prix complet ou frais seuls) */
+  affichage?: AffichageLigne | null;
 }
 
 // ─── Reprogrammation : frais et prise en charge ───────────────
 // Voir FRONTEND_PROMPT_REPROGRAMMATION_FRAIS.md. Les Decimal sont renvoyés en chaîne par l'API :
 // toujours passer par Number(...) avant affichage ou calcul.
-export type TypeFraisReprogrammation = 'COMMISSION' | 'SERVICE' | 'PENALITE' | 'SURCLASSEMENT';
+// COMMISSION : plus saisi (calculé par le backend) ; reste pour les anciennes données
+export type TypeFraisReprogrammation = 'HAUSSE_BILLET' | 'SURCLASSEMENT' | 'SERVICE' | 'PENALITE' | 'COMMISSION';
 export type ALaChargeDe = 'CLIENT' | 'AGENCE';
 
 export interface FraisReprogrammationPayload {
   typeFrais: TypeFraisReprogrammation;
+  /** Prix d'ACHAT en devise (FRONTEND_PROMPT_FRAIS_MODIFICATION_ACHAT_VENTE.md) */
   montantDevise: number;
-  montantAriary: number;
+  /** Plus envoyé (calculé par le backend) */
+  montantAriary?: number;
   aLaChargeDe: ALaChargeDe;
 }
 
@@ -322,6 +381,55 @@ export interface BilletLigneReprogrammationFrais {
   aLaChargeDe: ALaChargeDe;
   createdAt: string;
   updatedAt: string;
+}
+
+// ─── Affichage d'une ligne (FRONTEND_PROMPT_LIGNE_MODIFIEE_FRAIS.md) ───
+// INITIALE : prix complet ; MODIFICATION / ANNULATION : seulement les frais (le prix du billet reste celui de ligneOrigine)
+export type TypeAffichageLigne = 'INITIALE' | 'MODIFICATION' | 'ANNULATION';
+
+export interface FraisAffichage {
+  typeFrais: TypeFraisReprogrammation;
+  /** Libellé fourni par le backend (ex. « Commission gagnée », « Commission sur la pénalité ») */
+  libelle?: string | null;
+  aLaChargeDe: ALaChargeDe;
+  /** = prix de vente (compatibilité) */
+  montantDevise: number;
+  montantAriary: number;
+  /** Au taux d'émission ; null/absent tant que la ligne n'est pas émise */
+  montantAriaryEmission?: number | null;
+  /** % de commission appliqué (null pour une ligne d'annulation) */
+  tauxCommission?: number | null;
+  montantAchatDevise?: number;
+  montantAchatAriary?: number;
+  montantAchatAriaryEmission?: number | null;
+  montantCommissionDevise?: number;
+  montantCommissionAriary?: number;
+  montantCommissionAriaryEmission?: number | null;
+  montantVenteDevise?: number;
+  montantVenteAriary?: number;
+  montantVenteAriaryEmission?: number | null;
+}
+
+export interface TotalAffichage { devise: number; ariary: number; ariaryEmission?: number | null }
+
+export interface AffichageLigne {
+  type: TypeAffichageLigne;
+  ligneOrigine: { id: string; referenceLine: string } | null;
+  /** statut MODIFIER : ligne qui remplace celle-ci (FRONTEND_PROMPT_STATUT_LIGNE_BILLET.md) */
+  remplaceePar?: { id: string; referenceLine: string } | null;
+  /** statut ANNULER : ligne de frais d'annulation (X_20) */
+  annuleePar?: { id: string; referenceLine: string } | null;
+  devise: string;
+  /** Taux des frais (vente) */
+  tauxEchange: number;
+  tauxEchangeEmission: number | null;
+  frais: FraisAffichage[];
+  /** Frais à la charge du client (prix de vente) */
+  totalClient: TotalAffichage;
+  /** Coût compagnie (prix d'achat) */
+  totalAchat?: TotalAffichage | null;
+  /** Commission des frais */
+  totalCommission?: TotalAffichage | null;
 }
 
 export interface BilletLigneReprogrammation {
@@ -349,8 +457,10 @@ export interface ReprogrammationPayload {
   id: string;
   conditionModif: string;
   raisonAnnulationId: string | null;
+  /** Taux des frais (taux du jour de la modification) ; la ligne garde le taux de la ligne remplacée */
   resaTauxEchange: number;
-  devise: string;
+  /** Plus envoyé : repris de la ligne remplacée (FRONTEND_PROMPT_LIGNE_MODIFIEE_FRAIS.md) */
+  devise?: string;
   classe: string;
   dateHeureDepart?: string;
   dateHeureArrive?: string;
@@ -360,15 +470,16 @@ export interface ReprogrammationPayload {
     servicePreferenceIds: string[];
   }>;
   services: Array<{ serviceSpecifiqueId: string; valeur: string }>;
-  puResaBilletCompagnieDevise: number;
-  puResaServiceCompagnieDevise: number;
+  /** Plus envoyés : une autre valeur que celle de la ligne remplacée → 400 PRIX_LIGNE_MODIFIEE */
+  puResaBilletCompagnieDevise?: number;
+  puResaServiceCompagnieDevise?: number;
   // Calculés par le backend : ignorés s'ils sont envoyés
   puResaMontantBilletCompagnieDevise?: number;
   puResaMontantServiceCompagnieDevise?: number;
   frais: FraisReprogrammationPayload[];
 }
 
-export interface BilletEntete {
+export interface BilletEntete extends ChampsPackageEntete {
   id: string;
   numeroBillet: string;
   devisId: string;
@@ -387,6 +498,8 @@ export interface BilletEntete {
   passager: any[]; // à typer plus tard si besoin
   // Relation devis incluse par l'API (même pattern que prospectionEntete ci-dessus)
   devis?: Devis;
+  /** Lignes à consolider au prochain clic / déjà consolidées (GET /billet/dossier-commun/:id) */
+  consolidation?: { aEnvoyer: number; envoyees: number };
   // 10 derniers envois à Odoo, du plus récent au plus ancien
   odooEnvois?: OdooEnvoi[];
   etatOdoo?: EtatOdoo;
@@ -491,6 +604,9 @@ export const addReservationToLigne = createAsyncThunk(
       if (payload.conditionAnnul != null) formData.append('conditionAnnul', payload.conditionAnnul);
 
       // Fichier image optionnel
+      if (payload.motifCorrection) {
+        formData.append('motifCorrection', payload.motifCorrection);
+      }
       if (payload.preuveAcceptationClient) {
         formData.append('preuveAcceptationClient', payload.preuveAcceptationClient);
       }
@@ -582,6 +698,26 @@ export const soumettreAchatOdoo = createAsyncThunk<
   }
 });
 
+// « Émission directe » par ligne (FRONTEND_PROMPT_EMISSION_DIRECTE_PAR_LIGNE.md §1) : marque / démarque des lignes.
+// Seul le booléen change : aucun envoi à Odoo. Les lignes partent à Odoo avec les autres sur « Émettre Billet ».
+// Tout ou rien ; refus 400 / 403 avec un message à afficher tel quel (motifs séparés par « ; »).
+// (PUT /billet/:id/emettre-directement est obsolète : ne plus l'appeler.)
+export const definirEmissionDirecte = createAsyncThunk<
+  BilletEntete,
+  { billetId: string; lignes: { ligneId: string; emissionDirecte: boolean }[] },
+  { rejectValue: string }
+>('billet/definirEmissionDirecte', async ({ billetId, lignes }, { rejectWithValue }) => {
+  try {
+    const response = await axios.patch(`/billet/${billetId}/emission-directe`, { lignes });
+    if (response.data?.success === false) throw new Error(response.data?.message || "L'émission directe n'a pas pu être enregistrée");
+    return (response.data?.data ?? response.data) as BilletEntete;
+  } catch (err) {
+    const e = err as { response?: { data?: { message?: string | string[] } }; message?: string };
+    const m = e.response?.data?.message;
+    return rejectWithValue((Array.isArray(m) ? m.join(' ; ') : m) || e.message || "Erreur lors de l'enregistrement de l'émission directe");
+  }
+});
+
 // Thunk pour émettre une ligne
 export const emitBilletLigne = createAsyncThunk<
   any,
@@ -600,6 +736,11 @@ export const emitBilletLigne = createAsyncThunk<
       formData.append('billets', JSON.stringify(payload.billets));
 
       // Tous les fichiers PDF (un par passager)
+      // Motif obligatoire pour corriger des numéros déjà saisis
+      if (payload.motifCorrection) {
+        formData.append('motifCorrection', payload.motifCorrection);
+      }
+
       // Preuve d'achat de la ligne (obligatoire à la 1re émission, facultative en correction)
       if (payload.preuveAchat) {
         formData.append('preuveAchat', payload.preuveAchat);
@@ -695,6 +836,77 @@ export const reprogrammerLigne = createAsyncThunk(
       return res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Erreur reprogrammation');
+    }
+  }
+);
+
+// ─── Packages : annulation et modification en bloc (FRONTEND_PROMPT_PACKAGE_BILLET_LOT5.md) ───
+
+/** Mêmes champs que l'annulation d'une ligne, sans id et avec packageGroupeId */
+export type AnnulationPackagePayload = Omit<AnnulationBilletPayload, 'id'> & { packageGroupeId: string };
+
+export interface ReprogrammationPackageLigne {
+  billetLigneId: string;
+  classe?: string;
+  passagers?: ReprogrammationPayload['passagers'];
+  services?: ReprogrammationPayload['services'];
+}
+
+export interface ReprogrammationPackagePayload {
+  packageGroupeId: string;
+  conditionModif: string;
+  raisonAnnulationId: string | null;
+  /** Vol commun, facultatif : appliqué à toutes les lignes billet du package */
+  dateHeureDepart?: string;
+  dateHeureArrive?: string;
+  aeroportDepart?: string;
+  aeroportArrivee?: string;
+  /** Taux des frais */
+  resaTauxEchange: number;
+  /** Saisis une fois, rattachés à la ligne du bénéficiaire */
+  frais: FraisReprogrammationPayload[];
+  /** Seulement les lignes dont la classe, les passagers ou les services changent */
+  lignes?: ReprogrammationPackageLigne[];
+}
+
+/** Erreur métier d'une action sur un package : message + code + data (ex. commissionPackage) */
+export interface ErreurActionPackage {
+  message: string;
+  code?: string;
+  data?: { commissionPackage?: number; erreurs?: unknown; [k: string]: unknown };
+}
+
+const erreurActionPackage = (err: unknown, fallback: string): ErreurActionPackage => {
+  const body = commeErreurApi(err).response?.data;
+  return {
+    message: messageErreurApi(err, fallback),
+    code: body?.code,
+    data: body?.data as ErreurActionPackage['data'],
+  };
+};
+
+export const annulerPackage = createAsyncThunk<unknown, { billetId: string; payload: AnnulationPackagePayload }, { rejectValue: ErreurActionPackage }>(
+  'billet/annulerPackage',
+  async ({ billetId, payload }, { rejectWithValue }) => {
+    try {
+      const res = await axios.post(`/billet/${billetId}/annuler-package`, payload);
+      if (!res.data?.success) throw new Error(res.data?.message || "Échec de l'annulation du package");
+      return res.data.data;
+    } catch (err) {
+      return rejectWithValue(erreurActionPackage(err, "Erreur lors de l'annulation du package"));
+    }
+  }
+);
+
+export const reprogrammerPackage = createAsyncThunk<unknown, { billetId: string; payload: ReprogrammationPackagePayload }, { rejectValue: ErreurActionPackage }>(
+  'billet/reprogrammerPackage',
+  async ({ billetId, payload }, { rejectWithValue }) => {
+    try {
+      const res = await axios.patch(`/billet/${billetId}/reprogrammer-package`, payload);
+      if (!res.data?.success) throw new Error(res.data?.message || 'Échec de la modification du package');
+      return res.data.data;
+    } catch (err) {
+      return rejectWithValue(erreurActionPackage(err, 'Erreur lors de la modification du package'));
     }
   }
 );

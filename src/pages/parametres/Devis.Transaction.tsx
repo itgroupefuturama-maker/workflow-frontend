@@ -10,9 +10,10 @@ import {
 } from '../../app/back_office/devisTransactionsSlice';
 import type { RootState, AppDispatch } from '../../app/store';
 import type { DevisTransaction } from '../../app/back_office/devisTransactionsSlice';
-import { FiPlus, FiX, FiCheckCircle, FiAlertCircle, FiLoader, FiFileText, FiPackage, FiArrowLeft } from 'react-icons/fi';
+import { FiPlus, FiFileText, FiPackage, FiEdit2, FiPower, FiActivity, FiTrash2 } from 'react-icons/fi';
 import AuditModal from '../../components/AuditModal';
-import { useNavigate } from 'react-router-dom';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import { ActionsLigne, BadgeStatut, BoutonAdmin, ChampAdmin, MessageAdmin, ModalAdmin, PageAdmin, TableauAdmin, inputAdmin, type ColonneAdmin } from '../../components/admin';
 
 type OuiNonButtonProps = {
   value: 'OUI' | 'NON';
@@ -20,39 +21,37 @@ type OuiNonButtonProps = {
   label: string;
 };
 
+// Bascule OUI / NON (contrôle segmenté, même style que les onglets du back office)
 const OuiNonButton: React.FC<OuiNonButtonProps> = ({ value, setValue, label }) => (
-  <div className="flex gap-3 items-center">
-    <button
-      type="button"
-      onClick={() => setValue('OUI')}
-      className={`px-6 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${
-        value === 'OUI'
-          ? 'bg-green-100 text-green-700 border-2 border-green-300'
-          : 'bg-gray-100 text-gray-500 border-2 border-transparent'
-      }`}
-    >
-      Oui
-    </button>
-    <button
-      type="button"
-      onClick={() => setValue('NON')}
-      className={`px-6 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${
-        value === 'NON'
-          ? 'bg-red-100 text-red-700 border-2 border-red-300'
-          : 'bg-gray-100 text-gray-500 border-2 border-transparent'
-      }`}
-    >
-      Non
-    </button>
-    <span className="text-sm font-medium text-gray-600 ml-4">{label}</span>
+  <div className="flex flex-col gap-1">
+    <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-slate-100 p-0.5">
+      {(['OUI', 'NON'] as const).map((opt) => (
+        <button
+          key={opt}
+          type="button"
+          role="radio"
+          aria-checked={value === opt}
+          onClick={() => setValue(opt)}
+          className={`h-8 flex-1 rounded-md px-3 text-xs font-medium transition-colors ${value === opt ? 'bg-white text-marine shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+        >
+          {opt === 'OUI' ? 'Oui' : 'Non'}
+        </button>
+      ))}
+    </div>
   </div>
+);
+
+const BooleanBadge = ({ value }: { value: string }) => (
+  <span className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${value === 'OUI' ? 'bg-blue-50 text-marine ring-1 ring-blue-100' : 'text-slate-300'}`}>
+    {value}
+  </span>
 );
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
 const DevisTransactionPage = () => {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
   const { data: devisTransactions, loading, error: globalError } = useSelector((state: RootState) => state.devisTransactions);
   const { data: modules } = useSelector((state: RootState) => state.modules);
 
@@ -77,6 +76,7 @@ const DevisTransactionPage = () => {
 
   const [auditEntityId, setAuditEntityId] = useState<string | null>(null);
   const [auditEntityName, setAuditEntityName] = useState('');
+  const [aSupprimer, setASupprimer] = useState<DevisTransaction | null>(null);
 
   const closeModal = () => {
     setActiveModal('none');
@@ -140,210 +140,128 @@ const DevisTransactionPage = () => {
     setActiveModal('form');
   };
 
+  const champsOuiNon: { cle: keyof DevisTransaction; titre: string }[] = [
+    { cle: 'multiDevise', titre: 'Multi devise' },
+    { cle: 'devisPrestataire', titre: 'Devis prest.' },
+    { cle: 'devisClient', titre: 'Devis client' },
+    { cle: 'bcPrestataire', titre: 'BC prest.' },
+    { cle: 'bcClient', titre: 'BC client' },
+    { cle: 'facturationClient', titre: 'Fact. client' },
+    { cle: 'facturationPrestataire', titre: 'Fact. prest.' },
+  ];
+
+  const colonnes: ColonneAdmin<DevisTransaction>[] = [
+    {
+      cle: 'module', titre: 'Module',
+      rendu: (item) => (
+        <div className="flex items-center gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
+            <FiPackage size={15} />
+          </span>
+          <div className="leading-tight">
+            <p className="font-medium text-slate-900">{item.module.nom}</p>
+            <p className="font-mono text-2xs text-slate-400">{item.module.code}</p>
+          </div>
+        </div>
+      ),
+    },
+    ...champsOuiNon.map((c): ColonneAdmin<DevisTransaction> => ({
+      cle: c.cle, titre: c.titre, align: 'centre', rendu: (item) => <BooleanBadge value={item[c.cle] as string} />,
+    })),
+    { cle: 'statut', titre: 'Statut', className: 'w-28', rendu: (item) => <BadgeStatut statut={item.status} /> },
+    {
+      cle: 'date', titre: "Date d'application", className: 'whitespace-nowrap',
+      rendu: (item) => <span className="text-xs text-slate-500">{new Date(item.dateApplication).toLocaleDateString('fr-FR')}</span>,
+    },
+    {
+      cle: 'actions', titre: <span className="sr-only">Actions</span>, align: 'droite', className: 'w-40',
+      rendu: (item) => (
+        <ActionsLigne actions={[
+          { libelle: 'Modifier', icone: <FiEdit2 size={14} />, onClick: () => openEdit(item) },
+          {
+            libelle: item.status === 'ACTIF' ? 'Désactiver' : 'Activer', icone: <FiPower size={14} />,
+            ton: item.status === 'ACTIF' ? 'alerte' : 'succes',
+            onClick: () => dispatch(item.status === 'ACTIF' ? deactivateDevisTransaction(item.id) : activateDevisTransaction(item.id)),
+          },
+          { libelle: 'Tracer', icone: <FiActivity size={14} />, onClick: () => { setAuditEntityId(item.id); setAuditEntityName(item.module.nom); } },
+          { libelle: 'Supprimer', icone: <FiTrash2 size={14} />, ton: 'danger', onClick: () => setASupprimer(item) },
+        ]} />
+      ),
+    },
+  ];
+
   return (
-    <div className="p-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
-      {isSubmitting && (
-        <div className="fixed inset-0 z-60 bg-white/20 backdrop-blur-[1px] flex items-center justify-center">
-          <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-3 border border-gray-100">
-            <FiLoader className="text-indigo-600 animate-spin" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">Traitement...</p>
-          </div>
-        </div>
-      )}
+    <PageAdmin
+      surtitre="Commercial & Facturation"
+      titre="Gestion de devise par transaction"
+      description="Configuration des devis, bons de commande et facturation par module."
+      icone={<FiFileText size={16} />}
+      accent="emeraude"
+      actions={
+        <BoutonAdmin icone={<FiPlus size={15} />} onClick={() => setActiveModal('form')}>
+          Nouvelle configuration
+        </BoutonAdmin>
+      }
+    >
+      <MessageAdmin texte={globalError} erreur />
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate(-1)} className="p-3 bg-white rounded-xl hover:bg-gray-200 transition-all">
-            <FiArrowLeft size={20} />
-          </button>
-        
-          <div>
-            <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-              <FiFileText className="text-indigo-600" /> Gestion de devise par transaction
-            </h2>
-            <p className="text-gray-500 font-medium italic">Configuration des devis, bons de commande et facturation par module.</p>
-          </div>
-        </div>  
-        <button
-          onClick={() => setActiveModal('form')}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-7 py-3.5 rounded-2xl font-black transition-all shadow-lg shadow-indigo-100 flex items-center gap-2"
-        >
-          <FiPlus size={20} /> Nouvelle Configuration
-        </button>
-      </div>
+      <TableauAdmin
+        colonnes={colonnes}
+        lignes={devisTransactions}
+        cleLigne={(item) => item.id}
+        chargement={loading}
+        texteRecherche={(item) => `${item.module?.nom ?? ''} ${item.module?.code ?? ''}`}
+        placeholderRecherche="Rechercher un module…"
+        libelleCompte="configuration"
+        vide="Aucune configuration. Créez la première avec « Nouvelle configuration »."
+      />
 
-      {globalError && (
-        <div className="mb-6 p-4 bg-red-50 text-red-600 rounded-2xl border border-red-100 flex items-center gap-2 font-bold italic">
-          <FiAlertCircle /> {globalError}
-        </div>
-      )}
-
-      <div className="bg-white border border-gray-100 overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-100">
-          <thead className="bg-gray-50/50 uppercase text-[10px] font-black text-gray-400 tracking-widest">
-            <tr>
-              <th className="px-6 py-5 text-left">Module</th>
-              <th className="px-6 py-5 text-left">Multi Devise</th>
-              <th className="px-6 py-5 text-left">Devis Prest.</th>
-              <th className="px-6 py-5 text-left">Devis Client</th>
-              <th className="px-6 py-5 text-left">BC Prest.</th>
-              <th className="px-6 py-5 text-left">BC Client</th>
-              <th className="px-6 py-5 text-left">Fact. Client</th>
-              <th className="px-6 py-5 text-left">Fact. Prest.</th>
-              <th className="px-6 py-5 text-left">Statut</th>
-              <th className="px-6 py-5 text-left">Date Application</th>
-              <th className="px-6 py-5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 bg-white font-medium">
-            {devisTransactions.map((item) => (
-              <tr key={item.id} className="hover:bg-indigo-50/30 transition-colors">
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
-                      <FiPackage size={18} />
-                    </div>
-                    <div>
-                      <span className="text-gray-900 font-black text-sm">{item.module.nom}</span>
-                      <p className="text-xs text-gray-500">{item.module.code}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 text-center">
-                  <span className={`px-3 py-1 rounded-full text-xs font-black ${item.multiDevise === 'OUI' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                    {item.multiDevise}
-                  </span>
-                </td>
-                {['devisPrestataire', 'devisClient', 'bcPrestataire', 'bcClient', 'facturationClient', 'facturationPrestataire'].map((field) => (
-                  <td key={field} className="px-6 py-4 text-center">
-                    <span className={`px-3 py-1 rounded-full text-xs font-black ${(item as any)[field] === 'OUI' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                      {(item as any)[field]}
-                    </span>
-                  </td>
-                ))}
-                <td className="px-6 py-4">
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    item.status === 'ACTIF' ? 'bg-green-100 text-green-700' :
-                    item.status === 'CREER' ? 'bg-blue-100 text-blue-700' :
-                    'bg-red-100 text-red-700'
-                  }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${
-                      item.status === 'ACTIF' ? 'bg-green-500' :
-                      item.status === 'CREER' ? 'bg-blue-500' :
-                      'bg-red-500'
-                    }`} />
-                    {/* Affichage du texte : 'Créé' si le statut est 'CREER' */}
-                    {item.status === 'CREER' ? 'Créé' : item.status}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <span className="text-xs text-gray-500">{new Date(item.dateApplication).toLocaleDateString('fr-FR')}</span>
-                </td>
-                <td className="px-6 py-4 text-right">
-                  <div className="flex justify-end gap-4 text-[11px] font-black uppercase tracking-tighter">
-                    <button onClick={() => openEdit(item)} className="text-blue-600 hover:underline">Modifier</button>
-                    <button
-                      onClick={() => dispatch(item.status === 'ACTIF' ? deactivateDevisTransaction(item.id) : activateDevisTransaction(item.id))}
-                      className={item.status === 'ACTIF' ? 'text-amber-600 hover:underline' : 'text-emerald-600 hover:underline'}
-                    >
-                      {item.status === 'ACTIF' ? 'Désactiver' : 'Activer'}
-                    </button>
-                    <button onClick={() => { setAuditEntityId(item.id); setAuditEntityName(item.module.nom); }} className="text-purple-600 hover:underline">
-                      Tracer
-                    </button>
-                    <button onClick={() => window.confirm('Supprimer ?') && dispatch(deleteDevisTransaction(item.id))} className="text-red-500 hover:underline border-l border-gray-100 pl-4">
-                      Supprimer
-                    </button>
-                  </div>
-                </td>
-              </tr>
+      <ModalAdmin
+        ouvert={activeModal === 'form'}
+        titre={editingItem ? 'Modifier la configuration devis' : 'Nouvelle configuration devis'}
+        sousTitre={editingItem ? `${editingItem.module?.nom ?? ''} · ${editingItem.module?.code ?? ''}` : 'Paramètres › Commercial & Facturation'}
+        icone={<FiFileText size={15} />}
+        onFermer={closeModal}
+        onSubmit={handleSubmit}
+        enCours={isSubmitting}
+        libelleValider="Confirmer"
+        largeur="max-w-2xl"
+      >
+        <ChampAdmin libelle="Module concerné" requis>
+          <select value={moduleId} onChange={(e) => setModuleId(e.target.value)} required className={inputAdmin}>
+            <option value="">Sélectionner un module</option>
+            {modules.map((mod) => (
+              <option key={mod.id} value={mod.id}>
+                {mod.nom} ({mod.code})
+              </option>
             ))}
-          </tbody>
-        </table>
-        {loading && devisTransactions.length === 0 && (
-          <div className="p-20 flex flex-col items-center justify-center text-gray-400 gap-3">
-            <FiLoader className="animate-spin text-indigo-600" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest">Chargement des configurations...</p>
-          </div>
-        )}
-      </div>
+          </select>
+        </ChampAdmin>
 
-      {/* MODALE */}
-      {activeModal === 'form' && (
-        <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          {/* Ajout de flex flex-col et max-h-full pour le responsive */}
-          <div className="bg-white rounded-2rem md:rounded-[2.5rem] shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in duration-300">
-            
-            {/* HEADER : Reste fixe en haut */}
-            <div className="p-6 md:p-8 border-b flex justify-between items-center bg-gray-50/50 shrink-0">
-              <h3 className="text-xl md:text-2xl font-black text-gray-800">
-                {editingItem ? 'Modifier Configuration Devis' : 'Nouvelle Configuration Devis'}
-              </h3>
-              <button onClick={closeModal} className="p-2 hover:bg-gray-200 rounded-full transition-colors text-gray-400">
-                <FiX size={24} />
-              </button>
-            </div>
-
-            {/* FORMULAIRE : Devient scrollable si le contenu dépasse */}
-            <form 
-              id="devis-form"
-              onSubmit={handleSubmit} 
-              className="p-6 md:p-8 space-y-8 overflow-y-auto custom-scrollbar flex-1"
-            >
-              <div>
-                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 ml-1">Module concerné</label>
-                <select
-                  value={moduleId}
-                  onChange={(e) => setModuleId(e.target.value)}
-                  required
-                  className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-medium outline-none focus:ring-4 focus:ring-indigo-500/10"
-                >
-                  <option value="">Sélectionner un module</option>
-                  {modules.map((mod) => (
-                    <option key={mod.id} value={mod.id}>
-                      {mod.nom} ({mod.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-6">
-                <OuiNonButton value={multiDevise} setValue={setMultiDevise} label="Multi-devise autorisée" />
-                <OuiNonButton value={devisPrestataire} setValue={setDevisPrestataire} label="Devis Prestataire" />
-                <OuiNonButton value={devisClient} setValue={setDevisClient} label="Devis Client" />
-                <OuiNonButton value={bcPrestataire} setValue={setBcPrestataire} label="Bon de Commande Prestataire" />
-                <OuiNonButton value={bcClient} setValue={setBcClient} label="Bon de Commande Client" />
-                <OuiNonButton value={facturationClient} setValue={setFacturationClient} label="Facturation Client" />
-                <OuiNonButton value={facturationPrestataire} setValue={setFacturationPrestataire} label="Facturation Prestataire" />
-              </div>
-
-              {message.text && (
-                <div className={`p-4 rounded-2xl flex items-center gap-3 font-bold text-xs ${message.isError ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-700'}`}>
-                  {message.isError ? <FiAlertCircle /> : <FiCheckCircle />}
-                  {message.text}
-                </div>
-              )}
-            </form>
-
-            {/* FOOTER : Les boutons restent fixes en bas */}
-            <div className="p-6 md:p-8 border-t bg-white shrink-0">
-              <div className="flex gap-4">
-                <button type="button" onClick={closeModal} className="flex-1 py-4 border border-gray-100 rounded-2xl font-black text-gray-400 uppercase text-xs tracking-widest hover:bg-gray-50 transition-all">
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  form="devis-form"
-                  disabled={isSubmitting || !moduleId}
-                  className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 uppercase text-xs tracking-widest disabled:opacity-50"
-                >
-                  {isSubmitting ? <FiLoader className="animate-spin" /> : 'Confirmer'}
-                </button>
-              </div>
-            </div>
-          </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <OuiNonButton value={multiDevise} setValue={setMultiDevise} label="Multi-devise autorisée" />
+          <OuiNonButton value={devisPrestataire} setValue={setDevisPrestataire} label="Devis prestataire" />
+          <OuiNonButton value={devisClient} setValue={setDevisClient} label="Devis client" />
+          <OuiNonButton value={bcPrestataire} setValue={setBcPrestataire} label="Bon de commande prestataire" />
+          <OuiNonButton value={bcClient} setValue={setBcClient} label="Bon de commande client" />
+          <OuiNonButton value={facturationClient} setValue={setFacturationClient} label="Facturation client" />
+          <OuiNonButton value={facturationPrestataire} setValue={setFacturationPrestataire} label="Facturation prestataire" />
         </div>
-      )}
+
+        <MessageAdmin texte={message.text} erreur={message.isError} />
+      </ModalAdmin>
+
+      <ConfirmDialog
+        isOpen={!!aSupprimer}
+        title="Supprimer la configuration"
+        message={aSupprimer ? `Supprimer la configuration devis du module « ${aSupprimer.module?.nom ?? ''} » ?` : ''}
+        confirmLabel="Supprimer"
+        onClose={() => setASupprimer(null)}
+        onConfirm={() => {
+          if (aSupprimer) dispatch(deleteDevisTransaction(aSupprimer.id));
+          setASupprimer(null);
+        }}
+      />
 
       <AuditModal
         entity="DEVISTRANSACTION"
@@ -352,7 +270,7 @@ const DevisTransactionPage = () => {
         isOpen={!!auditEntityId}
         onClose={() => setAuditEntityId(null)}
       />
-    </div>
+    </PageAdmin>
   );
 };
 

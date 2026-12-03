@@ -12,7 +12,7 @@ import {
   validateAssuranceDocument,
   syncAssuranceInfo,
 } from '../../../../../../app/front_office/parametre_visa/passagerDetailSlice';
-import { API_URL_PORTAIL } from '../../../../../../service/env';
+import { urlFichierPortail } from '../../../../../../service/env';
 import TabContainer from '../../../../../../layouts/TabContainer';
 import { AssuranceHeader } from '../../components/AssuranceHeader';
 import { Badge, Spinner } from '../../components/atoms';
@@ -40,7 +40,7 @@ const ActionButton = ({
     <button
       onClick={onClick}
       disabled={isDisabled}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-white text-[11px] font-semibold transition-all ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-white text-2xs font-semibold transition-all ${
         isDisabled ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200' : colors[color]
       }`}
     >
@@ -211,18 +211,18 @@ const PageDetailPassager = () => {
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="bg-slate-700 text-white">
-                        <th colSpan={5} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                        <th colSpan={5} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                           <div className="flex items-center gap-2">
                             <Info size={12} /> Résumé du compte
                           </div>
                         </th>
                       </tr>
                       <tr className="bg-gray-50 border-b border-gray-100">
-                        <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Type</th>
-                        <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Statut</th>
-                        <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Validation</th>
-                        <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Créé le</th>
-                        <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Nom passager</th>
+                        <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Type</th>
+                        <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Statut</th>
+                        <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Validation</th>
+                        <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Créé le</th>
+                        <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Nom passager</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -253,13 +253,13 @@ const PageDetailPassager = () => {
                             <td colSpan={5} className="px-4 py-1.5">
                               <div className="flex items-center gap-1.5">
                                 <ShieldCheck size={10} className="text-slate-500" />
-                                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Informations assurance</span>
+                                <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Informations assurance</span>
                               </div>
                             </td>
                           </tr>
                           <tr className="bg-slate-50/60 border-b border-slate-100">
-                            <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Zone destination</th>
-                            <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Assureur</th>
+                            <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Zone destination</th>
+                            <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Assureur</th>
                           </tr>
                           <tr className="hover:bg-gray-50 transition border-b border-gray-100">
                             <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={2}>{detail.assurance.zoneDestination ?? '—'}</td>
@@ -279,22 +279,22 @@ const PageDetailPassager = () => {
                     <table className="min-w-full border-collapse">
                       <thead>
                         <tr className="bg-slate-700 text-white">
-                          <th colSpan={5} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                          <th colSpan={5} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                             <div className="flex items-center gap-2">
                               <FileText size={12} />
                               Documents
-                              <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                              <span className="bg-white/20 text-white text-2xs px-1.5 py-0.5 rounded-full font-bold">
                                 {detail.userDocument.length}
                               </span>
                             </div>
                           </th>
                         </tr>
                         <tr className="bg-gray-50 border-b border-gray-100">
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Nom du document</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Date ajout</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Statut</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Aperçu</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Action</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Nom du document</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Date ajout</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Statut</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Aperçu</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50">
@@ -314,10 +314,10 @@ const PageDetailPassager = () => {
                             </td>
                             <td className="px-4 py-3 text-center whitespace-nowrap">
                               <a
-                                href={`${API_URL_PORTAIL}${doc.pj}`}
+                                href={urlFichierPortail(doc.pj)}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 border border-gray-200 text-indigo-600 text-[11px] font-semibold rounded-lg hover:bg-indigo-50 transition"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 border border-gray-200 text-indigo-600 text-2xs font-semibold rounded-lg hover:bg-indigo-50 transition"
                               >
                                 Voir
                               </a>
@@ -357,7 +357,7 @@ const PageDetailPassager = () => {
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-2">
                                     <ShieldCheck size={12} />
-                                    <span className="text-[11px] font-black uppercase tracking-wider">
+                                    <span className="text-2xs font-bold uppercase tracking-wider">
                                       Formulaire Assurance #{fIdx + 1} — {form.prenom} {form.nom}
                                     </span>
                                     <Badge status={form.status} />
@@ -373,7 +373,7 @@ const PageDetailPassager = () => {
                                     />
                                     <button
                                       onClick={() => toggleForm(form.id)}
-                                      className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white/20 hover:bg-white/30 text-white transition"
+                                      className="px-2.5 py-1 text-2xs font-semibold rounded-lg bg-white/20 hover:bg-white/30 text-white transition"
                                     >
                                       {expandedForms.has(form.id) ? '▲ Réduire' : '▼ Voir détails'}
                                     </button>
@@ -382,11 +382,11 @@ const PageDetailPassager = () => {
                               </th>
                             </tr>
                             <tr className="bg-gray-50 border-b border-gray-100">
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Nom complet</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Date naissance</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Téléphone</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Email</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">N° Passport</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Nom complet</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Date naissance</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Téléphone</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Email</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">N° Passport</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -402,12 +402,12 @@ const PageDetailPassager = () => {
                               <>
                                 <tr className="bg-slate-100 border-t border-slate-200">
                                   <td colSpan={5} className="px-4 py-1.5">
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Informations complémentaires</span>
+                                    <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Informations complémentaires</span>
                                   </td>
                                 </tr>
                                 <tr className="bg-slate-50/60 border-b border-slate-100">
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Adresse</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>—</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Adresse</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>—</th>
                                 </tr>
                                 <tr className="hover:bg-gray-50 transition border-b border-gray-100">
                                   <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={2}>{form.adresse ?? '—'}</td>
@@ -440,7 +440,7 @@ const PageDetailPassager = () => {
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-2">
                                     <User size={12} />
-                                    <span className="text-[11px] font-black uppercase tracking-wider">
+                                    <span className="text-2xs font-bold uppercase tracking-wider">
                                       Formulaire #{fIdx + 1} — {form.prenom} {form.nom}
                                     </span>
                                     <Badge status={form.status} />
@@ -456,7 +456,7 @@ const PageDetailPassager = () => {
                                     />
                                     <button
                                       onClick={() => toggleForm(form.id)}
-                                      className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white/20 hover:bg-white/30 text-white transition"
+                                      className="px-2.5 py-1 text-2xs font-semibold rounded-lg bg-white/20 hover:bg-white/30 text-white transition"
                                     >
                                       {expandedForms.has(form.id) ? '▲ Réduire' : '▼ Voir détails'}
                                     </button>
@@ -465,15 +465,15 @@ const PageDetailPassager = () => {
                               </th>
                             </tr>
                             <tr className="bg-gray-50 border-b border-gray-100">
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Nom complet</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Sexe</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Date naissance</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Nationalité</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">État civil</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Pays résidence</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Type doc</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Réf. doc</th>
-                              <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Validité doc</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Nom complet</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Sexe</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Date naissance</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Nationalité</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">État civil</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Pays résidence</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Type doc</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Réf. doc</th>
+                              <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Validité doc</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -498,14 +498,14 @@ const PageDetailPassager = () => {
                                   <td colSpan={9} className="px-4 py-1.5">
                                     <div className="flex items-center gap-1.5">
                                       <Phone size={10} className="text-slate-500" />
-                                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact</span>
+                                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Contact</span>
                                     </div>
                                   </td>
                                 </tr>
                                 <tr className="bg-slate-50/60 border-b border-slate-100">
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Téléphone</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Email</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Adresse</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Téléphone</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Email</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Adresse</th>
                                 </tr>
                                 <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                   <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={3}>{form.numero ?? '—'}</td>
@@ -518,14 +518,14 @@ const PageDetailPassager = () => {
                                   <td colSpan={9} className="px-4 py-1.5">
                                     <div className="flex items-center gap-1.5">
                                       <Phone size={10} className="text-slate-500" />
-                                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact d'urgence</span>
+                                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Contact d'urgence</span>
                                     </div>
                                   </td>
                                 </tr>
                                 <tr className="bg-slate-50/60 border-b border-slate-100">
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Nom</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Téléphone</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Email</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Nom</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Téléphone</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Email</th>
                                 </tr>
                                 <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                   <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={3}>{form.prenomContactUrgence} {form.nomContactUrgence}</td>
@@ -538,17 +538,17 @@ const PageDetailPassager = () => {
                                   <td colSpan={9} className="px-4 py-1.5">
                                     <div className="flex items-center gap-1.5">
                                       <Briefcase size={10} className="text-slate-500" />
-                                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Profession</span>
+                                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Profession</span>
                                     </div>
                                   </td>
                                 </tr>
                                 <tr className="bg-slate-50/60 border-b border-slate-100">
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Profession</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Employeur</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Tél. pro</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Email pro</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Établissement</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Diplôme</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Profession</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Employeur</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Tél. pro</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Email pro</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Établissement</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Diplôme</th>
                                 </tr>
                                 <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                   <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={2}>{form.professionActuelle ?? '—'}</td>
@@ -559,7 +559,7 @@ const PageDetailPassager = () => {
                                   <td className="px-4 py-2.5 text-xs text-gray-700">{form.diplome ?? '—'}</td>
                                 </tr>
                                 <tr className="bg-slate-50/60 border-b border-slate-100">
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={9}>Adresse professionnelle</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={9}>Adresse professionnelle</th>
                                 </tr>
                                 <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                   <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={9}>{form.adresseProfessionnel ?? '—'}</td>
@@ -570,15 +570,15 @@ const PageDetailPassager = () => {
                                   <td colSpan={9} className="px-4 py-1.5">
                                     <div className="flex items-center gap-1.5">
                                       <FileText size={10} className="text-slate-500" />
-                                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Document d'identité</span>
+                                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Document d'identité</span>
                                     </div>
                                   </td>
                                 </tr>
                                 <tr className="bg-slate-50/60 border-b border-slate-100">
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Type</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Référence</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Délivrance</th>
-                                  <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Validité</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Type</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Référence</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Délivrance</th>
+                                  <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Validité</th>
                                 </tr>
                                 <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                   <td className="px-4 py-2.5 text-xs text-gray-700" colSpan={2}>{form.typeDoc ?? '—'}</td>
@@ -594,35 +594,35 @@ const PageDetailPassager = () => {
                                       <td colSpan={9} className="px-4 py-1.5">
                                         <div className="flex items-center gap-1.5">
                                           <Users size={10} className="text-slate-500" />
-                                          <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Personnes liées</span>
-                                          <span className="text-[10px] bg-slate-300 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">
+                                          <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Personnes liées</span>
+                                          <span className="text-2xs bg-slate-300 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">
                                             {form.clientBeneficiairePerson.length}
                                           </span>
                                         </div>
                                       </td>
                                     </tr>
                                     <tr className="bg-slate-50/60 border-b border-slate-100">
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Nom</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Type</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Sexe</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Naissance</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Nationalité</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">État civil</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Email</th>
-                                      <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Téléphone</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Nom</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Type</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Sexe</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Naissance</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Nationalité</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">État civil</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Email</th>
+                                      <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Téléphone</th>
                                     </tr>
                                     {form.clientBeneficiairePerson.map((person: any, pIdx: number) => (
                                       <tr key={person.id} className={`border-b border-gray-100 hover:bg-gray-50 transition ${pIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'}`}>
                                         <td className="px-4 py-2.5 whitespace-nowrap" colSpan={2}>
                                           <div className="flex items-center gap-2">
-                                            <div className="h-6 w-6 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-500 text-[9px] font-black shrink-0">
+                                            <div className="h-6 w-6 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-500 text-2xs font-bold shrink-0">
                                               {person.prenom?.[0]}{person.nom?.[0]}
                                             </div>
                                             <span className="text-xs font-semibold text-gray-800">{person.prenom} {person.nom}</span>
                                           </div>
                                         </td>
                                         <td className="px-4 py-2.5 whitespace-nowrap">
-                                          <span className="text-[10px] bg-slate-100 border border-slate-200 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">
+                                          <span className="text-2xs bg-slate-100 border border-slate-200 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">
                                             {person.typePerson}
                                           </span>
                                         </td>

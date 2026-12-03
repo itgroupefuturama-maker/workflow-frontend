@@ -43,7 +43,7 @@ export const TicketingHeader = ({ items }: TicketingHeaderProps) => {
               >
                 {/* Indicateur numérique ou Check */}
                 <div className={`
-                  flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-bold transition-colors
+                  flex items-center justify-center w-5 h-5 rounded-md text-2xs font-bold transition-colors
                   ${isDone 
                     ? 'bg-emerald-100 text-emerald-600' 
                     : isActive 

@@ -60,20 +60,20 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
 
   return (
     <div ref={ref} className="relative inline-flex">
-      <div className={`flex items-stretch rounded-xl bg-white shadow-sm ring-1 ${isAnnule ? 'ring-red-200' : 'ring-slate-200/70'}`}>
+      <div className={`flex items-stretch rounded-xl bg-slate-200 ring-1 ${isAnnule ? 'ring-red-200' : 'ring-slate-300'}`}>
         {/* Compagnie + n° billet */}
         <div className="flex min-w-0 items-center gap-2.5 py-1.5 pl-3 pr-4">
           <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${isAnnule ? 'bg-red-50 text-red-500' : 'bg-sky-50 text-sky-600'}`}>
             <Plane size={16} aria-hidden="true" />
           </div>
           <div className="min-w-0 leading-tight">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Compagnie</p>
+            <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Compagnie</p>
             <div className="flex items-center gap-1.5">
               <span className="max-w-[220px] truncate text-sm font-bold text-slate-900" title={compagnie}>
                 {compagnie ?? '—'}
               </span>
               {billet?.prospectionEntete?.numeroEntete && (
-                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-2xs font-semibold text-slate-600">
                   {billet.prospectionEntete.numeroEntete}
                 </span>
               )}
@@ -82,27 +82,27 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
         </div>
 
         {/* Facturé à */}
-        <div className="flex min-w-0 flex-col justify-center border-l border-slate-100 px-4 py-1.5 leading-tight">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Facturé à</p>
+        <div className="flex min-w-0 flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight">
+          <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Facturé à</p>
           <span className="inline-flex max-w-[180px] items-center gap-1 truncate text-sm font-bold text-slate-800" title={clientFacture?.libelle}>
-            <Building2 size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
+            <Building2 size={13} className="shrink-0 text-slate-500" aria-hidden="true" />
             {clientFacture?.libelle ?? '—'}
           </span>
         </div>
 
         {/* Commission appliquée */}
         <div
-          className="flex flex-col justify-center border-l border-slate-100 px-4 py-1.5 leading-tight"
+          className="flex flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight"
           title={`Commission proposée : ${fmtNombre(billet?.commissionPropose)} %`}
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Comm. appliquée</p>
+          <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Comm. appliquée</p>
           <div className="flex items-baseline gap-1.5">
             <span className="inline-flex items-center gap-0.5 text-sm font-bold text-emerald-700">
               {fmtNombre(billet?.commissionAppliquer)}
               <Percent size={12} aria-hidden="true" />
             </span>
             {ecart !== 0 && !Number.isNaN(ecart) && (
-              <span className={`text-[11px] font-medium ${ecart > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
+              <span className={`text-2xs font-medium ${ecart > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
                 {ecart > 0 ? '+' : ''}{fmtNombre(ecart)} pt
               </span>
             )}
@@ -124,8 +124,8 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
           aria-expanded={open}
           aria-label="Afficher plus d'informations sur le billet"
           title="Plus d'infos"
-          className={`flex items-center rounded-r-xl border-l border-slate-100 px-2.5 transition-colors ${
-            open ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+          className={`flex items-center rounded-r-xl border-l border-slate-300 px-2.5 transition-colors ${
+            open ? 'bg-slate-300 text-slate-900' : 'text-slate-600 hover:bg-slate-300 hover:text-slate-900'
           }`}
         >
           <ChevronDown size={14} aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -138,7 +138,7 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
           aria-label="Détails du billet"
           className="absolute right-0 top-full z-40 mt-2 w-80 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10"
         >
-          <div className="border-b border-slate-100 px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          <div className="border-b border-slate-100 px-4 py-2.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
             Détails du billet
           </div>
           {isAnnule && (

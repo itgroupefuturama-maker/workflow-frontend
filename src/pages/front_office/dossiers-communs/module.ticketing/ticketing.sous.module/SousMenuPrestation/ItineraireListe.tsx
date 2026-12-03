@@ -9,10 +9,9 @@ import {
 } from '../../../../../../app/front_office/parametre_ticketing/itineraireSlice';
 import ItineraireModal from '../../../../../../components/modals/ItineraireModal';
 import Pagination from '../../../../../../components/Pagination';
-import Button from '../../../../../../components/ui/Button';
+import { FiInbox, FiSearch, FiX } from 'react-icons/fi';
 import { useDebouncedValue } from '../../../../../../hooks/useDebouncedValue';
 import { toast } from '../../../../../../components/Toast/toast';
-import { formatStatut } from '../../../../../../utils/statut';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -78,140 +77,139 @@ export default function ItineraireListe() {
       toast.success('Itinéraire supprimé.');
       loadList();
     } else {
-      // 409 si déjà utilisé — le backend propose de désactiver à la place.
-      toast.error((result.payload as string) || 'Erreur lors de la suppression', 'Suppression impossible');
+      // 409 si l'itinéraire est utilisé par une ligne (prospection ou attestation) : on propose de le désactiver
+      const message = (result.payload as string) || 'Erreur lors de la suppression';
+      setLoadingId(null);
+      if (itineraire.statut === 'ACTIF'
+        && window.confirm(`${message}\n\nVoulez-vous désactiver « ${itineraire.libelle} » à la place ?`)) {
+        await handleToggleStatut(itineraire);
+      } else if (itineraire.statut !== 'ACTIF') {
+        toast.error(message, 'Suppression impossible');
+      }
+      return;
     }
     setLoadingId(null);
   };
 
-  // Les boutons Créer / Modifier / Activer / Supprimer sont masqués pour l'instant (voir JSX commenté).
-  // On garde la logique prête à être réactivée ; cette ligne évite l'erreur TS « déclaré mais jamais lu ».
-  void [Button, loadingId, openCreate, openEdit, handleToggleStatut, handleDelete];
+  const puce = (actif: boolean) =>
+    `h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+      actif ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'}`;
+  const thCls = 'border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap';
+  const filtresActifs = !!(search || statutFilter);
 
   return (
     <div className="space-y-4">
-      {/* ══ HEADER ══ */}
-      <div className="flex items-center justify-between">
+      {/* En-tête */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-800">Itinéraires</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Référentiel des combinaisons ville de départ → ville d'arrivée
-          </p>
+          <h2 className="text-base font-semibold text-slate-900">Itinéraires</h2>
+          <p className="text-xs text-slate-500">Trajets ville de départ → ville d'arrivée proposés dans la saisie des lignes. Seuls les actifs sont proposés.</p>
         </div>
-        {/* <Button variant="primary" size="sm" onClick={openCreate}>
-          <span className="text-sm leading-none">+</span>
-          Nouvel itinéraire
-        </Button> */}
+        <div className="flex items-center gap-2">
+          <div className="relative w-72">
+            <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher (code, libellé, ville, pays)…"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 text-tableau outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-200" />
+            {search && (
+              <button type="button" onClick={() => setSearch('')} title="Effacer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
+            )}
+          </div>
+          <button type="button" onClick={openCreate}
+            className="h-9 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800">
+            + Nouvel itinéraire
+          </button>
+        </div>
       </div>
 
-      {/* ══ FILTRES ══ */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <input
-          type="text"
-          placeholder="Rechercher par code, libellé, ville ou pays..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 text-sm outline-none bg-transparent"
-        />
-        <div className="h-6 w-px bg-slate-100 hidden sm:block" />
-        <select
-          value={statutFilter}
-          onChange={(e) => setStatutFilter(e.target.value as '' | 'ACTIF' | 'INACTIF')}
-          className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 bg-white border border-slate-100 rounded-lg outline-none cursor-pointer"
-        >
-          <option value="">Tous statuts</option>
-          <option value="ACTIF">Actif</option>
-          <option value="INACTIF">Inactif</option>
-        </select>
+      <div className="flex flex-wrap items-center gap-2">
+        {([['', 'Tous'], ['ACTIF', 'Actifs'], ['INACTIF', 'Inactifs']] as const).map(([v, l]) => (
+          <button key={v} type="button" onClick={() => setStatutFilter(v)} className={puce(statutFilter === v)}>{l}</button>
+        ))}
+        <p className="ml-auto text-xs text-slate-500"><span className="font-semibold text-slate-900">{meta.total}</span> itinéraire{meta.total > 1 ? 's' : ''}</p>
       </div>
 
-      {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>
-      )}
+      {error && <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-tableau text-red-700">{error}</div>}
 
-      {/* ══ TABLE ══ */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="min-w-full">
+      {/* Tableau */}
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+        <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
-            <tr className="border-b border-slate-100 bg-slate-50/70">
-              {['Code', 'Libellé', 'Départ', 'Arrivée', 'Odoo', 'Statut', ''].map((h) => (
-                <th key={h} className="px-5 py-3 text-left text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  {h}
-                </th>
-              ))}
+            <tr>
+              <th className={thCls}>Itinéraire</th>
+              <th className={thCls}>Départ</th>
+              <th className={thCls}>Arrivée</th>
+              <th className={thCls}>Statut</th>
+              <th className={`${thCls} text-right`}>Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-sm text-slate-400 animate-pulse">
-                  Chargement des itinéraires...
-                </td>
-              </tr>
+          <tbody>
+            {loading && items.length === 0 ? (
+              <tr><td colSpan={5} className="py-14 text-center text-tableau text-slate-400">Chargement des itinéraires…</td></tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-16 text-center">
-                  <p className="text-sm font-semibold text-slate-500">Aucun itinéraire trouvé</p>
-                  <p className="text-xs text-slate-400 mt-1">Commencez par en créer un</p>
+                <td colSpan={5} className="py-14 text-center text-slate-400">
+                  <FiInbox size={24} className="mx-auto mb-2 opacity-40" />
+                  <p className="text-tableau">{filtresActifs ? 'Aucun itinéraire ne correspond à ces filtres.' : 'Aucun itinéraire : la saisie des lignes ne propose aucun trajet.'}</p>
+                  {filtresActifs ? (
+                    <button type="button" onClick={() => { setSearch(''); setStatutFilter(''); }}
+                      className="mt-3 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                      Réinitialiser les filtres
+                    </button>
+                  ) : (
+                    <button type="button" onClick={openCreate}
+                      className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">
+                      + Créer le premier itinéraire
+                    </button>
+                  )}
                 </td>
               </tr>
-            ) : (
-              items.map((item) => {
-                // const isProcessing = loadingId === item.id;
-                const isActif = item.statut === 'ACTIF';
-                return (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-5 py-3 text-sm font-mono font-bold text-indigo-600">{item.code}</td>
-                    <td className="px-5 py-3 text-sm font-medium text-slate-800">{item.libelle}</td>
-                    <td className="px-5 py-3 text-sm text-slate-600">
-                      {item.villeDepart?.ville}
-                      <span className="text-slate-400"> · {item.paysDepart?.pays}</span>
-                    </td>
-                    <td className="px-5 py-3 text-sm text-slate-600">
-                      {item.villeArrivee?.ville}
-                      <span className="text-slate-400"> · {item.paysArrivee?.pays}</span>
-                    </td>
-                    <td className="px-5 py-3 text-center">
-                      {item.odooId ? (
-                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-emerald-600 text-xs">✔</span>
-                      ) : (
-                        <span className="text-slate-300 text-xs">—</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold uppercase ${
-                        isActif ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-1 ring-slate-200'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${isActif ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                        {formatStatut(item.statut)}
-                      </span>
-                    </td>
-                    {/* <td className="px-5 py-3 text-right">
-                      {isProcessing ? (
-                        <div className="inline-flex items-center justify-end">
-                          <div className="w-5 h-5 border-2 border-slate-200 border-t-slate-500 rounded-full animate-spin" />
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-end gap-3 text-xs font-semibold">
-                          <button onClick={() => openEdit(item)} className="text-blue-600 hover:underline">
-                            Modifier
-                          </button>
-                          <button
-                            onClick={() => handleToggleStatut(item)}
-                            className={isActif ? 'text-amber-600 hover:underline' : 'text-emerald-600 hover:underline'}
-                          >
-                            {isActif ? 'Désactiver' : 'Activer'}
-                          </button>
-                          <button onClick={() => handleDelete(item)} className="text-red-500 hover:underline">
-                            Supprimer
-                          </button>
-                        </div>
-                      )}
-                    </td> */}
-                  </tr>
-                );
-              })
-            )}
+            ) : items.map((item) => {
+              const enCours = loadingId === item.id;
+              const actif = item.statut === 'ACTIF';
+              return (
+                <tr key={item.id} className={`transition-colors hover:bg-slate-50 [&>td]:border-b [&>td]:border-slate-100 ${loading ? 'opacity-60' : ''}`}>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <p className={`text-tableau font-semibold ${actif ? 'text-slate-900' : 'text-slate-500'}`}>{item.libelle}</p>
+                    <p className="font-mono text-2xs text-slate-400">{item.code}</p>
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <p className="text-tableau text-slate-800">{item.villeDepart?.ville ?? '—'}</p>
+                    <p className="text-2xs text-slate-400">{item.paysDepart?.pays}</p>
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <p className="text-tableau text-slate-800">{item.villeArrivee?.ville ?? '—'}</p>
+                    <p className="text-2xs text-slate-400">{item.paysArrivee?.pays}</p>
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${
+                      actif ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200'}`}>
+                      {actif ? 'Actif' : 'Inactif'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      {enCours && <span className="mr-1 h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />}
+                      <button type="button" onClick={() => openEdit(item)} disabled={enCours}
+                        className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+                        Modifier
+                      </button>
+                      <button type="button" onClick={() => handleToggleStatut(item)} disabled={enCours}
+                        className={`h-8 rounded-md px-2.5 text-xs font-medium disabled:opacity-50 ${
+                          actif ? 'text-slate-600 hover:bg-slate-100' : 'bg-slate-900 text-white hover:bg-slate-800'}`}>
+                        {actif ? 'Désactiver' : 'Activer'}
+                      </button>
+                      <button type="button" onClick={() => handleDelete(item)} disabled={enCours}
+                        className="h-8 rounded-md px-2.5 text-xs font-medium text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        title="Refusée si l'itinéraire est utilisé par une ligne">
+                        Supprimer
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
 
@@ -221,7 +219,7 @@ export default function ItineraireListe() {
           onLimitChange={(l) => { setLimit(l); setPage(1); }}
           itemLabel="itinéraire"
         />
-      </div>
+      </section>
 
       <ItineraireModal
         isOpen={modalOpen}

@@ -24,6 +24,7 @@ import {
   FiTrendingUp,
   FiClipboard,
   FiAward,
+  FiSliders,
 } from 'react-icons/fi';
 import { useState } from "react";
 
@@ -70,10 +71,11 @@ const CATEGORIES = [
     modules: [
       { label: 'Clients bénéficiaires', desc: 'Base de données clients', path: '/dossiers-communs/AllClientBeneficiairePage', defaultTab: null, icon: FiUserCheck, color: 'green' },
       { label: 'Profilage', desc: 'Profils des bénéficiaires', path: '/dossiers-communs/pageProfilage', defaultTab: null, icon: FiUser, color: 'teal' },
+      { label: 'Profils et notes clients', desc: 'Traits, habitudes et notes', path: '/dossiers-communs/pageClients', defaultTab: null, icon: FiSliders, color: 'blue' },
       { label: 'Documents clients', desc: 'Passeport, CIN et pièces', path: '/dossiers-communs/pagePassport', defaultTab: null, icon: FiFileText, color: 'cyan' },
       { label: 'SMS Anniversaire', desc: 'Fidélité et anniversaires', path: '/dossiers-communs/pageAnniversaire', defaultTab: null, icon: FiMessageSquare, color: 'roseSombre' },
       { label: 'Liste des passagers', desc: 'Passagers par vol et dossier', path: '/dossiers-communs/pageListePassage', defaultTab: null, icon: FiList, color: 'navy' },
-      { label: 'Miles compagnies', desc: 'Miles des compagnies', path: '/dossiers-communs/pageMilesCompagnie', defaultTab: null, icon: FiAward, color: 'fluo' },
+      { label: 'Miles compagnies', desc: 'Miles des compagnies & Carte de fidélité', path: '/dossiers-communs/pageMilesCompagnie', defaultTab: null, icon: FiAward, color: 'fluo' },
     ],
   },
   {
@@ -95,8 +97,7 @@ const CATEGORIES = [
     iconColor: 'text-violet-700',
     iconBg: 'bg-violet-50',
     modules: [
-      { label: 'Paramètres de l’application', desc: 'Configuration générale', path: '/dossiers-communs/parametre', defaultTab: null, icon: FiSettings, color: 'violet' },
-      { label: 'Paramètres PDF', desc: 'Modèles, logo et cachet', path: '/dossiers-communs/parametrePdf', defaultTab: null, icon: FiFileText, color: 'violet' },
+      { label: 'Paramètres de l’application', desc: 'Identité de l’agence, PDF, notifications', path: '/dossiers-communs/parametre', defaultTab: null, icon: FiSettings, color: 'violet' },
       { label: 'Gestion des commentaires', desc: 'Gestion des commentaires', path: '/dossiers-communs/parametreCommentaire', defaultTab: null, icon: FiMessageSquare, color: 'violet' },
       { label: 'Paramètres utilisateurs', desc: 'Gestion des profils', path: '/dossiers-communs/parametreUtilisateur', defaultTab: null, icon: FiUsers, color: 'violet' },
       { label: 'Gestion des couleurs', desc: 'Palettes et thèmes', path: '/dossiers-communs/couleurs', defaultTab: null, icon: FiSettings, color: 'violet' },
@@ -135,7 +136,6 @@ const ACTIVE_COUNT = CATEGORIES.filter((category) => category.key !== 'parametre
 
 function HomePage() {
   const navigate = useNavigate();
-
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const settingsCategory = CATEGORIES.find(
@@ -147,18 +147,20 @@ function HomePage() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
+    <main className="min-h-screen bg-slate-200/60 text-slate-900">
       <div className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
 
-        {/* En-tête compact */}
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        {/* En-tête compact — touches aux couleurs de la société (marine / ciel), comme les modals et le back office */}
+        <header className="relative mb-6 flex flex-wrap items-center justify-between gap-4 pb-5">
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-slate-200" aria-hidden="true" />
+          <span className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-40 rounded-full bg-linear-to-r from-marine to-ciel" aria-hidden="true" />
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-marine-fonce to-marine-clair text-ciel shadow-sm shadow-marine/20">
               <FiFolder size={20} />
             </div>
 
             <div>
-              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+              <h1 className="text-xl font-semibold tracking-tight">
                 Liste des modules
               </h1>
               <p className="mt-0.5 text-sm text-slate-500">
@@ -168,7 +170,7 @@ function HomePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+            <span className="rounded-lg border border-ciel/40 bg-ciel-clair px-3 py-2 text-sm font-semibold text-marine">
               {ACTIVE_COUNT} modules
             </span>
 
@@ -182,8 +184,8 @@ function HomePage() {
                   border transition-colors
                   ${
                     settingsOpen
-                      ? "border-slate-400 bg-slate-100 text-slate-900"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      ? "border-marine bg-marine text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-marine/40 hover:text-marine"
                   }`}
               >
                 <FiSettings size={18} />
@@ -194,8 +196,8 @@ function HomePage() {
                   overflow-hidden rounded-xl border border-slate-200
                   bg-white p-2 shadow-xl">
 
-                  <p className="px-3 py-2 text-xs font-semibold uppercase
-                    tracking-wider text-slate-400">
+                  <p className="px-3 py-2 text-2xs font-medium uppercase
+                    tracking-wide text-slate-500">
                     Paramètres globaux
                   </p>
 
@@ -212,7 +214,7 @@ function HomePage() {
                         }}
                         className="flex w-full items-center gap-3 rounded-lg
                           px-3 py-2.5 text-left text-sm text-slate-700
-                          transition-colors hover:bg-slate-50 hover:text-slate-900"
+                          transition-colors hover:bg-ciel-clair/60 hover:text-marine"
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center
                           justify-center rounded-lg bg-slate-100 text-slate-600">
@@ -253,7 +255,7 @@ function HomePage() {
                   </div>
 
                   <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-slate-800">
+                    <h2 className="text-sm font-semibold text-slate-800">
                       {category.label}
                     </h2>
                     <p className="text-xs text-slate-500">
@@ -261,8 +263,8 @@ function HomePage() {
                     </p>
                   </div>
 
-                  <div className="ml-auto hidden h-px flex-1 bg-slate-200 sm:block" />
-                  <span className="shrink-0 text-xs text-slate-400">
+                  <div className="ml-auto hidden h-px flex-1 bg-linear-to-r from-slate-300 to-transparent sm:block" />
+                  <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-2xs font-semibold text-slate-500 ring-1 ring-slate-200">
                     {category.modules.length}
                   </span>
                 </div>
@@ -272,7 +274,7 @@ function HomePage() {
                   {category.modules.map((mod) => {
                     const Icon = mod.icon;
                     const colors = COLOR_MAP[mod.color] ?? COLOR_MAP.blue;
-                    const isLocked = Boolean((mod as any).locked);
+                    const isLocked = Boolean((mod as { locked?: boolean }).locked);
 
                     if (isLocked) {
                       return (
@@ -294,7 +296,7 @@ function HomePage() {
                             </p>
                           </div>
 
-                          <span className="shrink-0 text-[10px] font-medium text-slate-500">
+                          <span className="shrink-0 text-2xs font-medium text-slate-500">
                             En cours
                           </span>
                         </div>
@@ -312,10 +314,10 @@ function HomePage() {
                               : undefined,
                           })
                         }
-                        className={`group flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-left transition-colors duration-150 ${colors.hoverBorder} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1`}
+                        className={`group flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-left transition duration-150 hover:shadow-sm ${colors.hoverBorder} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marine/40 focus-visible:ring-offset-1`}
                       >
                         <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${colors.iconBg} ${colors.iconText}`}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${colors.iconBg} ${colors.iconText} transition-transform group-hover:scale-105`}
                         >
                           <Icon size={18} />
                         </div>
@@ -331,7 +333,7 @@ function HomePage() {
 
                         <FiArrowRight
                           size={15}
-                          className="shrink-0 text-white transition-colors group-hover:text-slate-700"
+                          className="shrink-0 text-white transition group-hover:translate-x-0.5 group-hover:text-marine"
                         />
                       </button>
                     );

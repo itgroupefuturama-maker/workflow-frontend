@@ -79,7 +79,7 @@ const FilterCell: React.FC<{ label: string; last?: boolean; children: React.Reac
   label, last, children,
 }) => (
   <div className={`flex flex-col gap-0.5 px-4 py-2.5 ${!last ? 'border-r border-gray-100' : ''} min-w-[130px]`}>
-    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{label}</span>
+    <span className="text-2xs font-bold text-gray-400 uppercase tracking-wider">{label}</span>
     {children}
   </div>
 );
@@ -234,7 +234,7 @@ const PageListePassage: React.FC = () => {
             <FiArrowLeft size={20} />
           </button>
           <div>
-            <h2 className="text-3xl font-black text-gray-900">Liste Passager</h2>
+            <h2 className="text-3xl font-bold text-gray-900">Liste Passager</h2>
             <p className="text-gray-500 font-medium italic text-sm">Gestion des comptes des client bénéficiaire.</p>
           </div>
         </div>
@@ -345,7 +345,7 @@ const PageListePassage: React.FC = () => {
         {/* ── Ligne 2 : raccourcis + badges actifs + compteur ── */}
         <div className="flex items-center gap-2 px-4 py-2 bg-gray-50/60 border-b border-gray-100 flex-wrap">
           {/* Raccourcis */}
-          <span className="text-[11px] text-gray-400 font-bold uppercase tracking-widest mr-1">Période :</span>
+          <span className="text-2xs text-gray-400 font-bold uppercase tracking-wider mr-1">Période :</span>
           {shortcuts.map(([key, label]) => (
             <button key={key} onClick={() => applyDateShortcut(key)}
               className="px-3 py-0.5 text-xs font-bold border border-gray-200 rounded-full bg-white text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 transition-all">
@@ -388,7 +388,7 @@ const PageListePassage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-50 text-sm">
               <thead className="bg-blue-800">
-                <tr className="text-[11px] font-black text-white uppercase tracking-widest">
+                <tr className="text-2xs font-bold text-white uppercase tracking-wider">
                   <th className="px-5 py-4 text-left whitespace-nowrap">Date départ</th>
                   <th className="px-5 py-4 text-left whitespace-nowrap">Heure départ</th>
                   <th className="px-5 py-4 text-left whitespace-nowrap">Heure arrivée</th>
@@ -419,7 +419,7 @@ const PageListePassage: React.FC = () => {
                       <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.heureArrive}</td>
                       <td className="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">{p.nom}</td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className="bg-indigo-50 text-indigo-600 text-xs font-black px-2.5 py-0.5 rounded-full">
+                        <span className="bg-indigo-50 text-indigo-600 text-xs font-bold px-2.5 py-0.5 rounded-full">
                           {p.pnr}
                         </span>
                       </td>
@@ -428,7 +428,7 @@ const PageListePassage: React.FC = () => {
                       <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.itineraire}</td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.typeVol}</td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`text-xs font-black px-2.5 py-0.5 rounded-full ${statusStyle[p.status] ?? 'bg-gray-100 text-gray-600'}`}>
+                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${statusStyle[p.status] ?? 'bg-gray-100 text-gray-600'}`}>
                           {formatStatut(p.status)}
                         </span>
                       </td>

@@ -127,10 +127,10 @@ const PageDetailProspectionAssurance = () => {
               </button>
               <div>
                 <div className="flex items-center gap-2 mb-0.5">
-                  <h1 className="font-black text-slate-900 text-base">Détail Prospection</h1>
+                  <h1 className="font-bold text-slate-900 text-base">Détail Prospection</h1>
                   <Badge status={devis.statut} />
                 </div>
-                <p className="text-[11px] text-slate-500 font-medium">
+                <p className="text-2xs text-slate-500 font-medium">
                   Réf : <span className="text-slate-700 font-bold">{devis.reference}</span>
                   {' '}• Dossier : <span className="text-slate-700 font-bold">{numeroDos}</span>
                 </p>
@@ -143,14 +143,14 @@ const PageDetailProspectionAssurance = () => {
                 <button
                   onClick={() => devisDetail && previewPdf(devisDetail, 'direction')}
                   disabled={pdfLoading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-2xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
                 >
                   <Eye size={12} className="text-slate-400" /> Aperçu Direction
                 </button>
                 <button
                   onClick={handleDevisDirection}
                   disabled={pdfLoading}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-2xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
                   title="Télécharger direction"
                 >
                   <Download size={12} className="text-slate-400" />
@@ -159,14 +159,14 @@ const PageDetailProspectionAssurance = () => {
                 <button
                   onClick={() => devisDetail && previewPdf(devisDetail, 'client')}
                   disabled={pdfLoading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-2xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
                 >
                   <Eye size={12} className="text-teal-500" /> Aperçu Client
                 </button>
                 <button
                   onClick={handleDevisClient}
                   disabled={pdfLoading}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-2xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50 transition"
                   title="Télécharger client"
                 >
                   <Download size={12} className="text-teal-500" />
@@ -179,21 +179,21 @@ const PageDetailProspectionAssurance = () => {
               <button
                 disabled={!canEnvoyer || !canManageAssurance}
                 onClick={handleEnvoyer}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 hover:bg-indigo-100 disabled:opacity-40 transition"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-2xs font-bold rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 hover:bg-indigo-100 disabled:opacity-40 transition"
               >
                 <Send size={13} /> Envoyer
               </button>
               <button
                 disabled={devis.statut !== 'DEVIS_A_APPROUVER' || !canManageAssurance}
                 onClick={handleApprouver}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100 disabled:opacity-40 transition"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-2xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100 disabled:opacity-40 transition"
               >
                 <CheckCircle size={13} /> Approuver
               </button>
               <button
                 disabled={devis.statut !== 'DEVIS_APPROUVE' || !canManageAssurance}
                 onClick={handleCreateEntete}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-30 transition"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-2xs font-bold rounded-xl bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-30 transition"
               >
                 <ShieldCheck size={13} /> Créer Assurance
               </button>
@@ -222,17 +222,17 @@ const PageDetailProspectionAssurance = () => {
               <table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-700 text-white">
-                    <th colSpan={4} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                    <th colSpan={4} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                       <div className="flex items-center gap-2">
                         <Info size={12} /> Résumé du devis
                       </div>
                     </th>
                   </tr>
                   <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Référence</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Client facturé</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Fournisseur</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-right">Total général</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Référence</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Client facturé</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Fournisseur</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-right">Total général</th>
                   </tr>
                 </thead>
                 <thead>
@@ -248,11 +248,11 @@ const PageDetailProspectionAssurance = () => {
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex flex-col">
                         <span className="text-xs font-semibold text-gray-800">{prospectionAssurance.fournisseur.libelle}</span>
-                        <span className="text-[10px] text-gray-400 font-mono">{prospectionAssurance.fournisseur.code}</span>
+                        <span className="text-2xs text-gray-400 font-mono">{prospectionAssurance.fournisseur.code}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <span className="text-sm font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-3 py-1 rounded-lg font-mono">
+                      <span className="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-3 py-1 rounded-lg font-mono">
                         {fmtNum(devis.totalGeneral)} Ar
                       </span>
                     </td>
@@ -263,15 +263,15 @@ const PageDetailProspectionAssurance = () => {
                     <td colSpan={4} className="px-4 py-1.5">
                       <div className="flex items-center gap-1.5">
                         <Info size={10} className="text-slate-500" />
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Informations complémentaires</span>
+                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Informations complémentaires</span>
                       </div>
                     </td>
                   </tr>
                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Statut</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Évolution suivi</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Date création</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Dossier</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Statut</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Évolution suivi</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Date création</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Dossier</th>
                   </tr>
                   <tr className="hover:bg-gray-50 transition border-b border-gray-100">
                     <td className="px-4 py-2.5 whitespace-nowrap">
@@ -293,13 +293,13 @@ const PageDetailProspectionAssurance = () => {
                     <td colSpan={4} className="px-4 py-1.5">
                       <div className="flex items-center gap-1.5">
                         <Clock size={10} className="text-slate-500" />
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Suivi chronologique</span>
+                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Suivi chronologique</span>
                       </div>
                     </td>
                   </tr>
                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Envoi au client</th>
-                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Approbation</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Envoi au client</th>
+                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Approbation</th>
                   </tr>
                   <tr className="hover:bg-gray-50 transition">
                     <td className="px-4 py-2.5" colSpan={2}>
@@ -338,24 +338,24 @@ const PageDetailProspectionAssurance = () => {
               <table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-700 text-white">
-                    <th colSpan={7} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                    <th colSpan={7} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                       <div className="flex items-center gap-2">
                         <FileText size={12} />
                         Détail des lignes de calcul
-                        <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                        <span className="bg-white/20 text-white text-2xs px-1.5 py-0.5 rounded-full font-bold">
                           {assuranceProspectionLignes.length}
                         </span>
                       </div>
                     </th>
                   </tr>
                   <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Période</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Durée</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Devise</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-right">Prix assureur (dev.)</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-right">Commission (dev.)</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-right">Prix client (dev.)</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-right">Prix client (Ar)</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Période</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Durée</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Devise</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-right">Prix assureur (dev.)</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-right">Commission (dev.)</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-right">Prix client (dev.)</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-right">Prix client (Ar)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -364,15 +364,15 @@ const PageDetailProspectionAssurance = () => {
                       <tr key={ligne.id} className={`hover:bg-gray-50 transition ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'}`}>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <p className="text-xs font-bold text-slate-700">{fmtDate(ligne.dateDepart)}</p>
-                          <p className="text-[10px] text-slate-400">au {fmtDate(ligne.dateRetour)}</p>
+                          <p className="text-2xs text-slate-400">au {fmtDate(ligne.dateRetour)}</p>
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
-                          <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-lg font-mono font-bold text-[10px]">
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-lg font-mono font-bold text-2xs">
                             {ligne.duree}j
                           </span>
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
-                          <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                          <span className="text-2xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
                             {ligne.assuranceTarifPlein.devise}
                           </span>
                         </td>
@@ -392,7 +392,7 @@ const PageDetailProspectionAssurance = () => {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                          <span className="text-sm font-black text-emerald-700 font-mono">
+                          <span className="text-sm font-bold text-emerald-700 font-mono">
                             {ligne.assuranceTarifPlein.prixClientAriary.toLocaleString()} Ar
                           </span>
                         </td>
@@ -401,17 +401,17 @@ const PageDetailProspectionAssurance = () => {
                       {/* ─── Sous-ligne : détail Ariary ─── */}
                       <tr key={`${ligne.id}-ar`} className="bg-slate-100 border-b border-slate-200">
                         <td colSpan={3} className="px-4 py-1.5">
-                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Détail Ariary</span>
+                          <span className="text-2xs font-semibold text-slate-400 uppercase tracking-wide">Détail Ariary</span>
                         </td>
                         <td className="px-4 py-1.5 text-right" colSpan={2}>
-                          <span className="text-[10px] text-slate-400">Net assureur : </span>
-                          <span className="text-[10px] font-bold text-slate-600 font-mono">
+                          <span className="text-2xs text-slate-400">Net assureur : </span>
+                          <span className="text-2xs font-bold text-slate-600 font-mono">
                             {ligne.assuranceTarifPlein.prixAssureurAriary.toLocaleString()} Ar
                           </span>
                         </td>
                         <td className="px-4 py-1.5 text-right" colSpan={2}>
-                          <span className="text-[10px] text-slate-400">Taux : </span>
-                          <span className="text-[10px] font-bold text-slate-600 font-mono">
+                          <span className="text-2xs text-slate-400">Taux : </span>
+                          <span className="text-2xs font-bold text-slate-600 font-mono">
                             {fmtNum(ligne.tauxChange)}
                           </span>
                         </td>
@@ -421,11 +421,11 @@ const PageDetailProspectionAssurance = () => {
 
                   {/* ─── Total général ─── */}
                   <tr className="bg-slate-700">
-                    <td colSpan={6} className="px-4 py-3 text-[11px] font-black text-white uppercase tracking-wider">
+                    <td colSpan={6} className="px-4 py-3 text-2xs font-bold text-white uppercase tracking-wider">
                       Total Général
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <span className="text-sm font-black text-emerald-300 font-mono">
+                      <span className="text-sm font-bold text-emerald-300 font-mono">
                         {fmtNum(devis.totalGeneral)} Ar
                       </span>
                     </td>

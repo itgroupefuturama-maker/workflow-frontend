@@ -20,7 +20,7 @@ function formatDate(d?: string | null) {
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-type FilterDoc      = 'TOUS' | 'PASSEPORT' | 'LAISSE_PASSER' | 'CIN';
+type FilterDoc      = 'TOUS' | 'PASSEPORT' | 'LAISSE_PASSER' | 'CIN' | 'OCI';
 type FilterType     = 'TOUS' | 'ADULTE' | 'ENFANT' | 'BEBE' | 'JEUNE';
 type ValidityBucket = 'CRITIQUE' | 'ATTENTION_BAS' | 'ATTENTION_HAUT' | 'BIENTOT' | 'VALIDE';
 type SortKey        =
@@ -89,7 +89,7 @@ const Dropdown: React.FC<{
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-1.5 px-3 py-[7px] text-[12px] border rounded-lg transition-colors
+        className={`flex items-center gap-1.5 px-3 py-[7px] text-xs border rounded-lg transition-colors
           ${active
             ? 'border-slate-400 bg-slate-100 text-slate-900 font-medium'
             : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-700'}`}
@@ -97,7 +97,7 @@ const Dropdown: React.FC<{
         {icon}
         <span>{label}</span>
         {!!badge && (
-          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-900 text-white text-[10px] font-medium">
+          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-900 text-white text-2xs font-medium">
             {badge}
           </span>
         )}
@@ -116,13 +116,13 @@ const Dropdown: React.FC<{
 };
 
 const DdLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="text-[10px] font-medium text-slate-400 uppercase tracking-wider px-2 pt-2 pb-1">{children}</p>
+  <p className="text-2xs font-medium text-slate-400 uppercase tracking-wider px-2 pt-2 pb-1">{children}</p>
 );
 
 const DdItem: React.FC<{ onClick: () => void; active?: boolean; children: React.ReactNode }> = ({ onClick, active, children }) => (
   <div
     onClick={onClick}
-    className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-[12px] transition-colors
+    className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs transition-colors
       ${active ? 'bg-slate-100 text-slate-900 font-medium' : 'text-slate-700 hover:bg-slate-50'}`}
   >
     {children}
@@ -140,7 +140,7 @@ const Dot: React.FC<{ color: string }> = ({ color }) => (
 const ActiveChip: React.FC<{ label: string; onRemove: () => void }> = ({ label, onRemove }) => (
   <button
     onClick={onRemove}
-    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border border-slate-200 text-slate-500 bg-slate-50 hover:border-slate-300 hover:text-slate-700 transition-colors"
+    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-2xs border border-slate-200 text-slate-500 bg-slate-50 hover:border-slate-300 hover:text-slate-700 transition-colors"
   >
     <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -233,7 +233,7 @@ const PagePassport: React.FC = () => {
   // chips des filtres actifs
   const activeChips: { label: string; onRemove: () => void }[] = [];
   if (filterDoc !== 'TOUS') {
-    const labels: Record<string, string> = { PASSEPORT: 'Passeport', CIN: 'CIN', LAISSE_PASSER: 'Laissez-passer' };
+    const labels: Record<string, string> = { PASSEPORT: 'Passeport', CIN: 'CIN', LAISSE_PASSER: 'Laissez-passer', OCI: 'OCI (Inde)' };
     activeChips.push({ label: labels[filterDoc], onRemove: () => setFilterDoc('TOUS') });
   }
   if (filterType !== 'TOUS') {
@@ -260,7 +260,7 @@ const PagePassport: React.FC = () => {
           ← Retour
         </button>
         <h1 className="text-xl font-medium text-slate-900 mb-1">Documents clients</h1>
-        <p className="text-[13px] text-slate-500 mb-5">
+        <p className="text-tableau text-slate-500 mb-5">
           {meta.total} document{meta.total > 1 ? 's' : ''} au total · Passeports, CIN et laissez-passer
         </p>
       </div>
@@ -276,14 +276,14 @@ const PagePassport: React.FC = () => {
           <input
             type="text" placeholder="Nom, prénom, référence..." value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-8 pr-4 py-[7px] text-[12px] bg-white border border-slate-200 rounded-full
+            className="w-full pl-8 pr-4 py-[7px] text-xs bg-white border border-slate-200 rounded-full
               focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
           />
         </div>
 
         {/* Filtre type doc */}
         <Dropdown
-          label={filterDoc === 'TOUS' ? 'Type de doc' : { PASSEPORT: 'Passeport', CIN: 'CIN', LAISSE_PASSER: 'Laissez-passer' }[filterDoc]}
+          label={filterDoc === 'TOUS' ? 'Type de doc' : { PASSEPORT: 'Passeport', CIN: 'CIN', LAISSE_PASSER: 'Laissez-passer', OCI: 'OCI (Inde)' }[filterDoc]}
           icon={<svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0" /></svg>}
           active={filterDoc !== 'TOUS'}
         >
@@ -292,6 +292,7 @@ const PagePassport: React.FC = () => {
           <DdItem onClick={() => setFilterDoc('PASSEPORT')} active={filterDoc === 'PASSEPORT'}><Dot color="#378add" />Passeport</DdItem>
           <DdItem onClick={() => setFilterDoc('CIN')} active={filterDoc === 'CIN'}><Dot color="#7f77dd" />CIN</DdItem>
           <DdItem onClick={() => setFilterDoc('LAISSE_PASSER')} active={filterDoc === 'LAISSE_PASSER'}><Dot color="#b4b2a9" />Laissez-passer</DdItem>
+          <DdItem onClick={() => setFilterDoc('OCI')} active={filterDoc === 'OCI'}><Dot color="#d97706" />OCI (Inde)</DdItem>
         </Dropdown>
 
         {/* Filtre type client */}
@@ -323,7 +324,7 @@ const PagePassport: React.FC = () => {
             ['BIENTOT',        '#eab308', 'Bientôt — 9 à 12 mois'],
             ['VALIDE',         '#22c55e', 'Valide — plus de 12 mois'],
           ] as [ValidityBucket, string, string][]).map(([bucket, color, label]) => (
-            <label key={bucket} className="flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-[12px] text-slate-700 hover:bg-slate-50 transition-colors">
+            <label key={bucket} className="flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs text-slate-700 hover:bg-slate-50 transition-colors">
               <input type="checkbox" checked={validityFilter.has(bucket)} onChange={() => toggleValidity(bucket)} className="rounded" />
               <Dot color={color} />
               {label}
@@ -377,7 +378,7 @@ const PagePassport: React.FC = () => {
       {/* Tableau */}
       <div className="flex-1 min-h-0 overflow-hidden mx-7 mb-6 border border-slate-300 rounded-xl flex flex-col">
         <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">
-          <span className="text-[12px] text-slate-400">
+          <span className="text-xs text-slate-400">
             {loadingList ? 'Chargement...' : `${filtered.length} résultat${filtered.length > 1 ? 's' : ''}`}
           </span>
         </div>
@@ -390,7 +391,7 @@ const PagePassport: React.FC = () => {
           )}
 
           {error && (
-            <div className="m-4 px-4 py-3 rounded-lg bg-red-50 border border-red-100 text-red-600 text-[13px]">{error}</div>
+            <div className="m-4 px-4 py-3 rounded-lg bg-red-50 border border-red-100 text-red-600 text-tableau">{error}</div>
           )}
 
           {!loadingList && !error && (
@@ -410,13 +411,13 @@ const PagePassport: React.FC = () => {
                     <th
                       key={label}
                       onClick={sortAsc ? () => cycleSortKey(sortAsc, sortDesc!) : undefined}
-                      className={`text-left text-[11px] font-medium text-white px-4 py-2.5 bg-blue-600
+                      className={`text-left text-2xs font-medium text-white px-4 py-2.5 bg-blue-600
                         border-r last:border-r-0 select-none whitespace-nowrap
                         ${sortAsc ? 'cursor-pointer hover:text-slate-700' : ''}`}
                     >
                       {label}
                       {sortAsc && (
-                        <span className="ml-1 opacity-40 text-[10px]">
+                        <span className="ml-1 opacity-40 text-2xs">
                           {sortKey === sortAsc || sortKey === sortDesc ? '▲' : '⇅'}
                         </span>
                       )}
@@ -427,7 +428,7 @@ const PagePassport: React.FC = () => {
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-12 text-slate-400 text-[13px]">
+                    <td colSpan={8} className="text-center py-12 text-slate-400 text-tableau">
                       Aucun document trouvé.
                     </td>
                   </tr>
@@ -441,28 +442,28 @@ const PagePassport: React.FC = () => {
 
                     return (
                       <tr key={info.id} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-2.5 text-[12px] border-r border-slate-100">
+                        <td className="px-4 py-2.5 text-xs border-r border-slate-100">
                           <span className="font-medium text-slate-900">{info.nom}</span>{' '}
                           <span className="text-slate-500">{info.prenom}</span>
                         </td>
                         <td className="px-4 py-2.5 border-r border-slate-100">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-medium
                             ${isPass ? 'bg-blue-50 text-blue-800'
                             : isCin  ? 'bg-purple-50 text-purple-800'
                                      : 'bg-slate-100 text-slate-600'}`}>
                             {isPass ? 'Passeport' : isCin ? 'CIN' : 'Laissez-passer'}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 text-[11px] font-mono text-slate-500 tracking-wide border-r border-slate-100">
+                        <td className="px-4 py-2.5 text-2xs font-mono text-slate-500 tracking-wide border-r border-slate-100">
                           {info.referenceDoc}
                         </td>
-                        <td className="px-4 py-2.5 text-[12px] text-slate-500 border-r border-slate-100">
+                        <td className="px-4 py-2.5 text-xs text-slate-500 border-r border-slate-100">
                           {info.nationalite}
                         </td>
-                        <td className="px-4 py-2.5 text-[12px] text-slate-500 border-r border-slate-100">
+                        <td className="px-4 py-2.5 text-xs text-slate-500 border-r border-slate-100">
                           {formatDate(info.dateDelivranceDoc)}
                         </td>
-                        <td className="px-4 py-2.5 text-[12px] border-r border-slate-100">
+                        <td className="px-4 py-2.5 text-xs border-r border-slate-100">
                           {validity ? (
                             <span className="flex items-center gap-1.5">
                               <span className={`w-2 h-2 rounded-full flex-shrink-0 ${validity.dot}`} />
@@ -473,7 +474,7 @@ const PagePassport: React.FC = () => {
                             <span className="text-slate-300">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-[12px] text-slate-500 border-r border-slate-100">
+                        <td className="px-4 py-2.5 text-xs text-slate-500 border-r border-slate-100">
                           {info.clientType
                             ? info.clientType[0] + info.clientType.slice(1).toLowerCase()
                             : '—'}
@@ -484,12 +485,12 @@ const PagePassport: React.FC = () => {
                               href={`${API_URL}/${info.document}`}
                               target="_blank" rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              className="text-[11px] text-blue-500 hover:text-blue-700 transition-colors"
+                              className="text-2xs text-blue-500 hover:text-blue-700 transition-colors"
                             >
                               Voir →
                             </a>
                           ) : (
-                            <span className="text-slate-300 text-[11px]">—</span>
+                            <span className="text-slate-300 text-2xs">—</span>
                           )}
                         </td>
                       </tr>

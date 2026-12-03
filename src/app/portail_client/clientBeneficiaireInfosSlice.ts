@@ -1,6 +1,15 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axiosInstance from '../../service/Axios';
 
+/** Type de document d'une identité. OCI (Overseas Citizenship of India) n'est PAS un document de voyage :
+ *  refusé à la réservation (DOCUMENT_NON_VOYAGE) et à la création d'une personne externe. */
+export type TypeDocIdentite = 'LAISSE_PASSER' | 'PASSEPORT' | 'CIN' | 'OCI';
+/** Types proposés dans les formulaires, dans l'ordre d'affichage */
+export const TYPES_DOC_IDENTITE: TypeDocIdentite[] = ['PASSEPORT', 'LAISSE_PASSER', 'CIN', 'OCI'];
+export const LIBELLE_TYPE_DOC: Record<TypeDocIdentite, string> = {
+  PASSEPORT: 'Passeport', LAISSE_PASSER: 'Laissez-passer', CIN: 'CIN', OCI: 'OCI (Inde)',
+};
+
 export interface ClientBeneficiaireInfo {
   id: string;
   clientbeneficiaireId: string;  // ← minuscule maintenant
@@ -8,7 +17,7 @@ export interface ClientBeneficiaireInfo {
   nom: string;
   nationalite: string;
   clientType: 'ADULTE' | 'ENFANT' | 'BEBE' | 'JEUNE' | null; // ← peut être null
-  typeDoc: 'LAISSE_PASSER' | 'PASSEPORT' | 'CIN';
+  typeDoc: TypeDocIdentite;
   referenceDoc: string;
   document: string | null;       // ← c'est la référence doc maintenant (pas un File)
   referenceCin?: string | null;
@@ -103,7 +112,7 @@ export const createClientBeneficiaireInfos = createAsyncThunk<
     nom: string;
     nationalite: string;
     clientType: 'ADULTE' | 'ENFANT' | 'BEBE' | 'JEUNE';
-    typeDoc: 'LAISSE_PASSER' | 'PASSEPORT' | 'CIN';
+    typeDoc: TypeDocIdentite;
     referenceDoc: string;
     referenceCin?: string;
     dateDelivranceDoc: string;
@@ -165,7 +174,7 @@ export const updateClientBeneficiaireInfo = createAsyncThunk<
     nom: string;
     nationalite: string;
     clientType: 'ADULTE' | 'ENFANT' | 'BEBE' | 'JEUNE';
-    typeDoc: 'LAISSE_PASSER' | 'PASSEPORT' | 'CIN';
+    typeDoc: TypeDocIdentite;
     referenceDoc: string;
     referenceCin?: string;
     dateDelivranceDoc: string;

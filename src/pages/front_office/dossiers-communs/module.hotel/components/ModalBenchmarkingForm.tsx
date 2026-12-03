@@ -134,7 +134,7 @@ const ModalBenchmarkingForm: React.FC<Props> = ({
         {/* ── Header ── */}
         <div className="bg-gray-950 px-6 py-5 flex items-center justify-between shrink-0">
           <div>
-            <p className="text-gray-400 text-xs uppercase tracking-widest mb-0.5">Création</p>
+            <p className="text-gray-400 text-xs uppercase tracking-wider mb-0.5">Création</p>
             <h3 className="text-white font-bold text-base tracking-wide">Nouveau Benchmarking</h3>
           </div>
           <button
@@ -342,7 +342,7 @@ const inputClass =
 
 const Section = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div>
-    <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">{label}</p>
+    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">{label}</p>
     {children}
   </div>
 );

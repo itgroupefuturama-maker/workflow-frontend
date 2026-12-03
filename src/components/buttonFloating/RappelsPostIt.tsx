@@ -58,8 +58,8 @@
 //         <>
 //           <div className="flex items-center gap-2 animate-in fade-in">
 //             <div className="w-2 h-2 bg-indigo-500 animate-pulse" />
-//             <h2 className="text-xs font-bold uppercase tracking-widest text-slate-700">
-//               Rappels <span className="ml-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 text-[10px]">{todos.length}</span>
+//             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+//               Rappels <span className="ml-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 text-2xs">{todos.length}</span>
 //             </h2>
 //           </div>
           
@@ -103,7 +103,7 @@
 //         {showAddTodo && (
 //           <form onSubmit={handleCreate} className="p-4 bg-slate-50/50 border-b border-slate-100 space-y-3">
 //             <div className="space-y-1">
-//               <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Tâche</label>
+//               <label className="text-2xs font-bold text-slate-400 uppercase ml-1">Tâche</label>
 //               <input 
 //                 type="text" 
 //                 placeholder="Ex: Relancer le client..." 
@@ -114,7 +114,7 @@
 //               />
 //             </div>
 //             <div className="space-y-1">
-//               <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Échéance</label>
+//               <label className="text-2xs font-bold text-slate-400 uppercase ml-1">Échéance</label>
 //               <input 
 //                 type="datetime-local" 
 //                 value={newTodo.moment} 
@@ -136,7 +136,7 @@
 //               <div className="p-3 bg-slate-50 rounded-full mb-3">
 //                 <FiClock size={24} />
 //               </div>
-//               <p className="text-[11px] font-medium italic">Aucun rappel pour le moment</p>
+//               <p className="text-2xs font-medium italic">Aucun rappel pour le moment</p>
 //             </div>
 //           ) : (
 //             todos.map((todo) => (
@@ -146,8 +146,8 @@
 //                       <input value={editForm.objet} onChange={(e) => setEditForm({ ...editForm, objet: e.target.value })} className="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-indigo-500" />
 //                       <input type="datetime-local" value={editForm.moment} onChange={(e) => setEditForm({ ...editForm, moment: e.target.value })} className="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-indigo-500" />
 //                       <div className="flex gap-2 text-white">
-//                         <button onClick={() => { onSaveEdit(todo.rappel.id, editForm.objet, editForm.moment); setEditingId(null); }} className="flex-1 bg-slate-900 text-[10px] py-2 rounded-lg font-bold">ENREGISTRER</button>
-//                         <button onClick={() => setEditingId(null)} className="px-3 bg-slate-100 text-slate-500 text-[10px] py-2 rounded-lg font-bold">ANNULER</button>
+//                         <button onClick={() => { onSaveEdit(todo.rappel.id, editForm.objet, editForm.moment); setEditingId(null); }} className="flex-1 bg-slate-900 text-2xs py-2 rounded-lg font-bold">ENREGISTRER</button>
+//                         <button onClick={() => setEditingId(null)} className="px-3 bg-slate-100 text-slate-500 text-2xs py-2 rounded-lg font-bold">ANNULER</button>
 //                       </div>
 //                    </div>
 //                 ) : (
@@ -157,7 +157,7 @@
 //                         <h4 className={`text-sm font-semibold truncate transition-all ${todo.rappel?.status === "FAIT" ? "line-through text-slate-300" : "text-slate-700 group-hover:text-indigo-600"}`}>
 //                           {todo.rappel?.objet}
 //                         </h4>
-//                         <p className="text-[10px] text-slate-400 mt-0.5 font-medium uppercase tracking-tighter">
+//                         <p className="text-2xs text-slate-400 mt-0.5 font-medium uppercase tracking-tighter">
 //                           📅 {new Date(todo.rappel?.moment).toLocaleString()}
 //                         </p>
 //                       </div>
@@ -169,7 +169,7 @@
 //                     <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-50">
 //                       <button 
 //                         onClick={() => onToggleDone(todo.rappel.id)} 
-//                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
+//                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-2xs font-bold transition-all ${
 //                           todo.rappel?.status === "FAIT" ? "bg-slate-50 text-slate-400" : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
 //                         }`}
 //                       >
@@ -183,7 +183,7 @@
 //                       {todo.status === "ACTIF" && (
 //                         <button 
 //                           onClick={() => onDeactivate(todo.rappel.id)} 
-//                           className="ml-auto text-[9px] font-black text-slate-400 hover:text-orange-500 uppercase tracking-tighter transition-colors"
+//                           className="ml-auto text-2xs font-bold text-slate-400 hover:text-orange-500 uppercase tracking-tighter transition-colors"
 //                         >
 //                           Désactiver
 //                         </button>

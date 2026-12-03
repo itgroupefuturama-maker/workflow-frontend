@@ -35,7 +35,7 @@ function renderMarkdown(text: string): React.ReactNode[] {
     result.push(
       <ul key={key++} className="list-disc list-inside space-y-0.5 my-1">
         {listBuffer.map((item, i) => (
-          <li key={i} className="text-[12px] text-slate-600 leading-relaxed">{item}</li>
+          <li key={i} className="text-tableau text-slate-700 leading-relaxed">{item}</li>
         ))}
       </ul>
     );
@@ -45,13 +45,13 @@ function renderMarkdown(text: string): React.ReactNode[] {
   for (const line of lines) {
     if (line.startsWith('### ')) {
       flushList();
-      result.push(<p key={key++} className="text-[12px] font-semibold text-slate-700 mt-1">{line.slice(4)}</p>);
+      result.push(<p key={key++} className="text-tableau font-semibold text-slate-800 mt-2">{line.slice(4)}</p>);
     } else if (line.startsWith('## ')) {
       flushList();
-      result.push(<p key={key++} className="text-[13px] font-semibold text-slate-800 mt-1.5">{line.slice(3)}</p>);
+      result.push(<p key={key++} className="text-sm font-semibold text-slate-900 mt-3">{line.slice(3)}</p>);
     } else if (line.startsWith('# ')) {
       flushList();
-      result.push(<p key={key++} className="text-[14px] font-bold text-slate-900 mt-2">{line.slice(2)}</p>);
+      result.push(<p key={key++} className="text-base font-semibold text-slate-900 mt-3">{line.slice(2)}</p>);
     } else if (line.startsWith('- ') || line.startsWith('* ')) {
       listBuffer.push(line.slice(2));
     } else if (line.trim() === '') {
@@ -59,12 +59,16 @@ function renderMarkdown(text: string): React.ReactNode[] {
       result.push(<div key={key++} className="h-1" />);
     } else {
       flushList();
-      result.push(<p key={key++} className="text-[12px] text-slate-600 leading-relaxed">{line}</p>);
+      result.push(<p key={key++} className="text-tableau text-slate-700 leading-relaxed">{line}</p>);
     }
   }
   flushList();
   return result;
 }
+
+// Extrait lisible (sans #, -, *) pour l'aperçu d'un article
+const extrait = (text: string) =>
+  text.split('\n').map((l) => l.replace(/^#{1,3}\s+|^[-*]\s+/, '').trim()).filter(Boolean).join(' · ');
 
 // ── Éditeur Markdown ──────────────────────────────────────────────────────
 
@@ -95,18 +99,18 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({ value, onChange, rows =
         {(['H1', 'H2', 'H3'] as const).map((h) => (
           <button key={h} type="button"
             onClick={() => insertSyntax(`\n${'#'.repeat(parseInt(h[1]))} `)}
-            className="px-2 py-0.5 text-[11px] font-bold text-slate-600 rounded hover:bg-slate-200 transition-colors"
+            className="px-2 py-0.5 text-2xs font-bold text-slate-600 rounded hover:bg-slate-200 transition-colors"
           >{h}</button>
         ))}
         <span className="w-px h-3 bg-slate-200 mx-1" />
         <button type="button" onClick={() => insertSyntax('\n- ')}
-          className="px-2 py-0.5 text-[11px] text-slate-500 rounded hover:bg-slate-200 transition-colors">
+          className="px-2 py-0.5 text-2xs text-slate-500 rounded hover:bg-slate-200 transition-colors">
           • Liste
         </button>
         <div className="flex items-center gap-0.5 ml-auto">
           {(['Éditer', 'Aperçu'] as const).map((label) => (
             <button key={label} type="button" onClick={() => setPreview(label === 'Aperçu')}
-              className={`px-2 py-0.5 text-[11px] rounded transition-colors
+              className={`px-2 py-0.5 text-2xs rounded transition-colors
                 ${(label === 'Aperçu') === preview
                   ? 'bg-white border border-slate-200 text-slate-700'
                   : 'text-slate-400 hover:text-slate-600'}`}>
@@ -117,19 +121,19 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({ value, onChange, rows =
       </div>
       {preview ? (
         <div className="px-3 py-2 min-h-[80px]">
-          {value.trim() ? renderMarkdown(value) : <p className="text-[12px] text-slate-300 italic">Aucun contenu.</p>}
+          {value.trim() ? renderMarkdown(value) : <p className="text-xs text-slate-300 italic">Aucun contenu.</p>}
         </div>
       ) : (
         <textarea
           value={value} onChange={(e) => onChange(e.target.value)} rows={rows}
           placeholder="Contenu..."
-          className="w-full px-3 py-2 text-[12px] bg-transparent focus:outline-none placeholder:text-slate-300 resize-none font-mono leading-relaxed"
+          className="w-full px-3 py-2 text-xs bg-transparent focus:outline-none placeholder:text-slate-300 resize-none font-mono leading-relaxed"
         />
       )}
       <div className="flex gap-3 px-3 py-1 border-t border-slate-100 bg-slate-50/50">
-        <span className="text-[10px] text-slate-300"># Titre</span>
-        <span className="text-[10px] text-slate-300">## Sous-titre</span>
-        <span className="text-[10px] text-slate-300">- liste</span>
+        <span className="text-2xs text-slate-300"># Titre</span>
+        <span className="text-2xs text-slate-300">## Sous-titre</span>
+        <span className="text-2xs text-slate-300">- liste</span>
       </div>
     </div>
   );
@@ -156,6 +160,7 @@ const ArticleCard: React.FC<ArticleCardProps> = ({
   const [editSousThemeLibre, setEditSousThemeLibre] = useState('');
   const [editTitre, setEditTitre] = useState(item.titre);
   const [editContenu, setEditContenu] = useState(item.contenu);
+  const [ouvert, setOuvert] = useState(false);
 
   const themeObj = themes.find((t) => t.nom === editTheme);
   const subThemes = themeObj?.subThemes ?? [];
@@ -181,15 +186,15 @@ const ArticleCard: React.FC<ArticleCardProps> = ({
 
   if (isEditing) {
     return (
-      <div className="border border-dashed border-slate-300 rounded-xl bg-white p-4 flex flex-col gap-3">
+      <div className="mb-3 flex flex-col gap-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
         {/* Thème */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Thème</label>
+          <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Thème</label>
           <div className="flex flex-wrap gap-1.5 mb-1">
             {themes.map((t) => (
               <button key={t.id} type="button"
                 onClick={() => { setEditTheme(t.nom); setEditThemeLibre(''); setEditSousTheme(''); setEditSousThemeLibre(''); }}
-                className={`px-2.5 py-0.5 rounded-full border text-[11px] transition-colors
+                className={`px-2.5 py-0.5 rounded-full border text-2xs transition-colors
                   ${editTheme === t.nom && !editThemeLibre
                     ? 'border-slate-400 bg-slate-100 text-slate-700'
                     : 'border-slate-200 text-slate-400 bg-white hover:bg-slate-50'}`}>
@@ -200,18 +205,18 @@ const ArticleCard: React.FC<ArticleCardProps> = ({
           <input type="text" placeholder="Ou nouveau thème..."
             value={editThemeLibre}
             onChange={(e) => { setEditThemeLibre(e.target.value); setEditTheme(''); setEditSousTheme(''); setEditSousThemeLibre(''); }}
-            className="w-full px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
+            className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
           />
         </div>
         {/* Sous-thème */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Sous-thème</label>
+          <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Sous-thème</label>
           {subThemes.length > 0 && !editThemeLibre && (
             <div className="flex flex-wrap gap-1.5 mb-1">
               {subThemes.map((s) => (
                 <button key={s.id} type="button"
                   onClick={() => { setEditSousTheme(s.nom); setEditSousThemeLibre(''); }}
-                  className={`px-2.5 py-0.5 rounded-full border text-[11px] transition-colors
+                  className={`px-2.5 py-0.5 rounded-full border text-2xs transition-colors
                     ${editSousTheme === s.nom && !editSousThemeLibre
                       ? 'border-slate-400 bg-slate-100 text-slate-700'
                       : 'border-slate-200 text-slate-400 bg-white hover:bg-slate-50'}`}>
@@ -223,30 +228,30 @@ const ArticleCard: React.FC<ArticleCardProps> = ({
           <input type="text" placeholder="Ou nouveau sous-thème..."
             value={editSousThemeLibre}
             onChange={(e) => { setEditSousThemeLibre(e.target.value); setEditSousTheme(''); }}
-            className="w-full px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
+            className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
           />
         </div>
         {/* Titre */}
         <div className="flex flex-col gap-1">
-          <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Titre</label>
+          <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Titre</label>
           <input type="text" placeholder="Titre de l'article..."
             value={editTitre} onChange={(e) => setEditTitre(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
+            className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 text-slate-800"
           />
         </div>
         {/* Contenu */}
         <div className="flex flex-col gap-1 flex-1">
-          <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Contenu</label>
+          <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Contenu</label>
           <MarkdownEditor value={editContenu} onChange={setEditContenu} rows={5} />
         </div>
         {/* Actions */}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={handleCancel}
-            className="px-3 py-1.5 text-[12px] border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors">
+            className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors">
             Annuler
           </button>
           <button type="button" onClick={handleSubmit} disabled={!canSubmit || loadingItems}
-            className={`px-3 py-1.5 text-[12px] rounded-lg transition-colors
+            className={`px-3 py-1.5 text-xs rounded-lg transition-colors
               ${canSubmit && !loadingItems
                 ? 'bg-slate-900 text-white hover:bg-slate-700'
                 : 'bg-slate-100 text-slate-400 cursor-not-allowed'}`}>
@@ -257,31 +262,45 @@ const ArticleCard: React.FC<ArticleCardProps> = ({
     );
   }
 
+  const date = new Date(item.updatedAt ?? item.createdAt);
   return (
-    <div className="py-3.5 border-b border-slate-100 last:border-none flex gap-4 items-start group">
-      <div className="w-[3px] self-stretch rounded-full flex-shrink-0 mt-0.5" style={{ background: accent }} />
-      <div className="flex-1 min-w-0">
-        <p className="text-[14px] font-medium text-slate-900 mb-1 group-hover:text-blue-500 transition-colors cursor-pointer">
-          {item.titre}
-        </p>
-        <p className="text-[12px] text-slate-500 leading-relaxed line-clamp-2">
-          {item.contenu}
-        </p>
-        <div className="flex gap-2 mt-2 items-center">
-          <span className="text-[11px] text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
-            {subThemeName}
-          </span>
-          <span className="text-[11px] text-slate-400">
-            {new Date(item.createdAt).getFullYear()}
-          </span>
+    <article className="group relative mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+      <span className="absolute inset-y-0 left-0 w-1" style={{ background: accent }} aria-hidden="true" />
+      <div className="py-3.5 pl-5 pr-4">
+        <div className="flex items-start gap-3">
+          <button type="button" onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert} className="min-w-0 flex-1 text-left">
+            <h3 className="text-sm font-semibold text-slate-900 group-hover:text-slate-950">{item.titre}</h3>
+            {!ouvert && (
+              <p className="mt-1 line-clamp-2 text-tableau leading-relaxed text-slate-500">
+                {extrait(item.contenu) || <span className="italic text-slate-400">Aucun contenu</span>}
+              </p>
+            )}
+          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button type="button" onClick={() => setOuvert((o) => !o)}
+              className="h-8 rounded-md px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+              {ouvert ? 'Réduire' : 'Lire'}
+            </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); setIsEditing(true); }} title="Modifier l'article"
+              className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50">
+              Modifier
+            </button>
+          </div>
+        </div>
+
+        {ouvert && (
+          <div className="mt-3 border-t border-slate-100 pt-3">
+            {item.contenu.trim() ? renderMarkdown(item.contenu) : <p className="text-tableau italic text-slate-400">Aucun contenu.</p>}
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center gap-2 text-2xs text-slate-500">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">{subThemeName}</span>
+          <span className="text-slate-300">·</span>
+          <span>Mis à jour le {date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
         </div>
       </div>
-      <button
-        onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
-        className="opacity-0 group-hover:opacity-100 transition-opacity text-[11px] text-slate-500 border border-slate-200 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 flex-shrink-0">
-        ✎ Modifier
-      </button>
-    </div>
+    </article>
   );
 };
 
@@ -329,6 +348,7 @@ const PageBaseConnaissance = () => {
   const [showNewThemeInput, setShowNewThemeInput] = useState(false);
   const [newThemeValue, setNewThemeValue] = useState('');
   const [savingTheme, setSavingTheme] = useState(false);
+  const [recherche, setRecherche] = useState('');
 
   useEffect(() => { dispatch(fetchThemes()); }, [dispatch]);
 
@@ -408,110 +428,135 @@ const PageBaseConnaissance = () => {
   const themeIdx = themes.findIndex((t) => t.nom === selectedTheme);
   const accent = DOTS[themeIdx % DOTS.length];
   const inlineFormCanSubmit = !!selectedTheme && !!(formSubThemeLibre.trim() || formSubTheme) && !!formTitre.trim();
+  // Recherche dans les articles du sous-thème affiché (titre + contenu)
+  const q = recherche.trim().toLowerCase();
+  const articles = q ? items.filter((i) => i.titre.toLowerCase().includes(q) || i.contenu.toLowerCase().includes(q)) : items;
+  const champCls = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-tableau text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200';
 
   return (
-    <div className="flex flex-col h-full text-sm font-sans overflow-hidden bg-white">
+    <div className="flex h-full flex-col overflow-hidden bg-slate-50 font-sans text-sm text-slate-900">
 
-      {/* Header */}
-      <div className="px-7 pt-6 pb-0 shrink-0">
-        <button onClick={() => navigate(-1)} className="text-slate-400 hover:text-slate-600 text-sm mb-3 block">← Retour</button>
-        <h1 className="text-xl font-medium text-slate-900 mb-1">Base de connaissance</h1>
-        <p className="text-[13px] text-slate-500 mb-5">Ressources et articles accessibles à tous, organisés par thèmes.</p>
-      </div>
-
-      {/* Grille de thèmes */}
-      <div className="px-7 shrink-0">
-        {loadingThemes && <p className="text-xs text-slate-400 mb-3">Chargement...</p>}
-        <div className="grid grid-cols-6 gap-1.5 mb-0">
-          {themes.map((theme, idx) => (
-            <button
-              key={theme.id}
-              onClick={() => handleSelectTheme(theme.nom)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[12px] transition-all text-left overflow-hidden
-                ${selectedTheme === theme.nom
-                  ? 'bg-white border-slate-400 text-slate-900 font-medium'
-                  : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-white hover:text-slate-800 hover:border-slate-300'}`}
-            >
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: DOTS[idx % DOTS.length] }} />
-              <span className="flex-1 truncate">{theme.nom}</span>
-              <span className="text-[11px] text-slate-400 ml-auto shrink-0">{theme.subThemes.length}</span>
+      {/* ── En-tête ── */}
+      <header className="z-10 shrink-0 border-b border-slate-200 bg-white px-6 py-4">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={() => navigate(-1)} title="Retour"
+              className="rounded-lg p-2 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900">
+              <span aria-hidden="true" className="text-lg leading-none">←</span>
             </button>
-          ))}
-          {showNewThemeInput ? (
-            <div className="flex items-center gap-1 px-2 py-1.5 bg-slate-50 border border-dashed border-slate-300 rounded-lg">
-              <input
-                autoFocus type="text" value={newThemeValue} disabled={savingTheme}
-                onChange={(e) => setNewThemeValue(e.target.value)}
-                onKeyDown={handleNewThemeKeyDown}
-                onBlur={() => { setShowNewThemeInput(false); setNewThemeValue(''); }}
-                placeholder="Nom du thème..."
-                className="flex-1 text-[12px] bg-transparent focus:outline-none placeholder:text-slate-300 text-slate-800"
-              />
-              <span className="text-[10px] text-slate-400">↵</span>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-slate-900">Base de connaissance</h1>
+              <p className="text-xs text-slate-500">Procédures et articles de référence, organisés par thèmes.</p>
             </div>
-          ) : (
-            <button
-              onClick={() => setShowNewThemeInput(true)}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-slate-200 text-[12px] text-slate-400 hover:text-slate-600 hover:border-slate-300 transition-colors"
-            >
-              + Thème
-            </button>
-          )}
+          </div>
+          <div className="relative min-w-[240px] max-w-md flex-1">
+            <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true">⌕</span>
+            <input type="text" value={recherche} onChange={(e) => setRecherche(e.target.value)}
+              placeholder={selectedSubTheme ? `Rechercher dans « ${selectedSubTheme} »…` : 'Rechercher un article…'}
+              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-9 text-sm outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-200" />
+            {recherche && (
+              <button type="button" onClick={() => setRecherche('')} title="Effacer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">✕</button>
+            )}
+          </div>
+          <button type="button" onClick={() => setShowInlineForm(true)} disabled={!selectedTheme}
+            className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40">
+            + Nouvel article
+          </button>
         </div>
-      </div>
+      </header>
 
-      {/* Divider */}
-      <div className="mx-7 my-3.5 border-b border-slate-100 shrink-0" />
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 overflow-hidden">
 
-      {/* Sous-thèmes pills */}
-      {activeTabTheme && activeTabTheme.subThemes.length > 0 && (
-        <div className="px-7 flex flex-wrap gap-1.5 mb-3.5 shrink-0">
-          {activeTabTheme.subThemes.map((sub) => (
-            <button
-              key={sub.id}
-              onClick={() => handleSelectSubTheme(sub, activeTabTheme)}
-              className={`px-3.5 py-1 rounded-full border text-[12px] transition-all
-                ${selectedSubTheme === sub.nom && selectedTheme === activeTabTheme.nom
-                  ? 'bg-slate-100 border-slate-400 text-slate-800 font-medium'
-                  : 'border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-700'}`}
-            >
-              {sub.nom}
-            </button>
-          ))}
-        </div>
-      )}
+        {/* ── Colonne des thèmes ── */}
+        <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4">
+          <p className="mb-2 px-5 text-2xs font-semibold uppercase tracking-wide text-slate-400">Thèmes</p>
+          {loadingThemes && <p className="px-5 text-xs text-slate-400">Chargement…</p>}
+          <nav className="flex flex-col gap-0.5 px-2">
+            {themes.map((theme, idx) => {
+              const actif = selectedTheme === theme.nom;
+              return (
+                <div key={theme.id}>
+                  <button type="button" onClick={() => handleSelectTheme(theme.nom)}
+                    className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-tableau transition-colors ${
+                      actif ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: DOTS[idx % DOTS.length] }} />
+                    <span className="flex-1 truncate" title={theme.nom}>{theme.nom}</span>
+                    <span className="text-2xs font-normal text-slate-400">{theme.subThemes.length}</span>
+                  </button>
+                  {actif && theme.subThemes.length > 0 && (
+                    <div className="mb-1 ml-[22px] mt-0.5 flex flex-col border-l border-slate-200 pl-2">
+                      {theme.subThemes.map((sub) => {
+                        const subActif = selectedSubTheme === sub.nom;
+                        return (
+                          <button key={sub.id} type="button" onClick={() => handleSelectSubTheme(sub, theme)}
+                            className={`truncate rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              subActif ? 'bg-slate-900 font-medium text-white' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'}`}
+                            title={sub.nom}>
+                            {sub.nom}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
 
-      {/* Zone scrollable */}
-      <div className="flex-1 overflow-y-auto px-7 pb-6 min-h-0">
+          <div className="mt-3 px-2">
+            {showNewThemeInput ? (
+              <div className="flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2">
+                <input
+                  autoFocus type="text" value={newThemeValue} disabled={savingTheme}
+                  onChange={(e) => setNewThemeValue(e.target.value)}
+                  onKeyDown={handleNewThemeKeyDown}
+                  onBlur={() => { setShowNewThemeInput(false); setNewThemeValue(''); }}
+                  placeholder="Nom du thème, puis Entrée"
+                  className="flex-1 bg-transparent text-tableau text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+              </div>
+            ) : (
+              <button type="button" onClick={() => setShowNewThemeInput(true)}
+                className="w-full rounded-md border border-dashed border-slate-200 px-3 py-2 text-left text-tableau text-slate-400 transition-colors hover:border-slate-300 hover:text-slate-600">
+                + Nouveau thème
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* ── Articles ── */}
+        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {error && (
-          <div className="mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-100 text-red-600 text-[13px]">{error}</div>
+          <div className="mb-4 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-tableau text-red-600">{error}</div>
         )}
 
         {selectedSubTheme && (
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[12px] text-slate-400">
-              {loadingItems ? 'Chargement...' : `${items.length} article${items.length !== 1 ? 's' : ''} · ${selectedSubTheme}`}
-            </span>
-            <button
-              onClick={() => setShowInlineForm(true)}
-              className="flex items-center gap-1 px-3 py-1 text-[12px] border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors"
-            >
-              + Ajouter
-            </button>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-slate-400">{selectedTheme}</p>
+              <h2 className="text-base font-semibold text-slate-900">
+                {selectedSubTheme}
+                <span className="ml-2 text-sm font-normal text-slate-400">
+                  {loadingItems ? 'Chargement…' : `${articles.length} article${articles.length !== 1 ? 's' : ''}${q ? ` sur ${items.length}` : ''}`}
+                </span>
+              </h2>
+            </div>
           </div>
         )}
 
         {/* Formulaire inline */}
         {showInlineForm && (
-          <div className="border border-slate-200 rounded-xl bg-slate-50 p-4 mb-3 flex flex-col gap-3">
+          <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+            <p className="text-sm font-semibold text-slate-900">Nouvel article · {selectedTheme}</p>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Sous-thème</label>
+              <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Sous-thème</label>
               {activeTabTheme && activeTabTheme.subThemes.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-1">
                   {activeTabTheme.subThemes.map((s) => (
                     <button key={s.id} type="button"
                       onClick={() => { setFormSubTheme(s.nom); setFormSubThemeLibre(''); }}
-                      className={`px-2.5 py-0.5 rounded-full border text-[11px] transition-colors
+                      className={`px-2.5 py-0.5 rounded-full border text-2xs transition-colors
                         ${formSubTheme === s.nom && !formSubThemeLibre
                           ? 'border-slate-400 bg-white text-slate-700'
                           : 'border-slate-200 text-slate-400 bg-white hover:bg-slate-50'}`}>
@@ -523,28 +568,28 @@ const PageBaseConnaissance = () => {
               <input type="text" placeholder="Ou nouveau sous-thème..."
                 value={formSubThemeLibre}
                 onChange={(e) => { setFormSubThemeLibre(e.target.value); setFormSubTheme(''); }}
-                className="w-full px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 bg-white text-slate-800"
+                className={champCls}
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Titre</label>
+              <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Titre</label>
               <input type="text" placeholder="Titre de l'article..."
                 value={formTitre} onChange={(e) => setFormTitre(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-[12px] border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 placeholder:text-slate-300 bg-white text-slate-800"
+                className={champCls}
               />
             </div>
             <div className="flex flex-col gap-1 flex-1">
-              <label className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Contenu</label>
+              <label className="text-2xs text-slate-400 uppercase tracking-wider font-medium">Contenu</label>
               <MarkdownEditor value={formContenu} onChange={setFormContenu} rows={5} />
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowInlineForm(false)}
-                className="px-3 py-1.5 text-[12px] border border-slate-200 rounded-lg text-slate-500 hover:bg-white transition-colors">
+                className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-500 hover:bg-white transition-colors">
                 Annuler
               </button>
               <button type="button" onClick={handleInlineSubmit}
                 disabled={!inlineFormCanSubmit || loadingItems}
-                className={`px-3 py-1.5 text-[12px] rounded-lg transition-colors
+                className={`px-3 py-1.5 text-xs rounded-lg transition-colors
                   ${inlineFormCanSubmit && !loadingItems
                     ? 'bg-slate-900 text-white hover:bg-slate-700'
                     : 'bg-slate-100 text-slate-400 cursor-not-allowed'}`}>
@@ -563,7 +608,7 @@ const PageBaseConnaissance = () => {
           </div>
         )}
 
-        {!loadingItems && items.map((item) => (
+        {!loadingItems && articles.map((item) => (
           <ArticleCard
             key={item.id}
             item={item}
@@ -575,17 +620,24 @@ const PageBaseConnaissance = () => {
           />
         ))}
 
-        {!loadingItems && !showInlineForm && selectedSubTheme && items.length === 0 && !error && (
-          <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-            <p className="text-[13px]">Aucun article dans ce sous-thème.</p>
+        {!loadingItems && !showInlineForm && selectedSubTheme && articles.length === 0 && !error && (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white py-14 text-slate-400">
+            <p className="text-tableau">{q ? `Aucun article ne correspond à « ${recherche} ».` : 'Aucun article dans ce sous-thème.'}</p>
+            {!q && (
+              <button type="button" onClick={() => setShowInlineForm(true)}
+                className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                + Écrire le premier article
+              </button>
+            )}
           </div>
         )}
 
         {!selectedSubTheme && !loadingItems && (
           <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-            <p className="text-[13px]">Sélectionnez un sous-thème pour voir les articles.</p>
+            <p className="text-tableau">Choisissez un thème puis un sous-thème dans la colonne de gauche.</p>
           </div>
         )}
+        </main>
       </div>
     </div>
   );

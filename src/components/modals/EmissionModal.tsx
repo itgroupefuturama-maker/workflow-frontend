@@ -9,6 +9,7 @@ import type { BilletEntete } from '../../app/front_office/billetSlice';
 import { useBilletPassagerPdf } from '../../pages/front_office/dossiers-communs/module.pdf/pdf.generation/hooks/usePdfGenerator';
 import FenetreBilletPdf from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/FenetreBilletPdf';
 import { buildBilletData, collectExigences } from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/billetPassagerPdf';
+import { groupeDeLigne } from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/packageLigne';
 
 interface PassagerEmission {
   billetId: string;           // ID du billet (de la table billet)
@@ -41,6 +42,12 @@ const fmt = (value: any, suffix = '') => {
   return suffix ? `${txt} ${suffix}` : txt;
 };
 
+// Correction (ligne déjà CLOTURER) : on repart du taux saisi ; ligne de package : taux figé du package
+const tauxInitial = (
+  l: { emissionTauxChange?: number | null; resaTauxEchange?: number | null } | null | undefined,
+  tauxPackage: number | null,
+) => tauxPackage || l?.emissionTauxChange || l?.resaTauxEchange || 4850;
+
 const EmissionModal: React.FC<EmissionModalProps> = ({
   isOpen,
   onClose,
@@ -52,9 +59,11 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
   // Billet agence (PDF) : aperçu, ou génération jointe comme e-billet du passager
   const { preview: apercuPdf, generateFile, loading: pdfLoading } = useBilletPassagerPdf();
   const [pdfPassager, setPdfPassager] = useState<number | null>(null);
-  // Correction (ligne déjà CLOTURER) : on repart de la saisie précédente (taux, numéros, PDF)
-  const tauxInitial = (l: any) => l?.emissionTauxChange || l?.resaTauxEchange || 4850;
-  const [tauxChange, setTauxChange] = useState<number | ''>(tauxInitial(ligne));
+  // Ligne de package (FRONTEND_PROMPT_PACKAGE_BILLET_LOT4.md §2) : émise au taux figé du package,
+  // le taux envoyé est ignoré par le backend ; on envoie quand même celui du package.
+  const groupePackage = groupeDeLigne(ligne, billetEntete);
+  const tauxPackage = groupePackage ? Number(groupePackage.tauxEchange) || null : null;
+  const [tauxChange, setTauxChange] = useState<number | ''>(tauxInitial(ligne, tauxPackage));
   const [passagers, setPassagers] = useState<PassagerEmission[]>([]);
   // Justificatif du paiement à la compagnie (un par ligne)
   const [preuveAchat, setPreuveAchat] = useState<File | null>(null);
@@ -64,7 +73,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
   useEffect(() => {
     if (!isOpen || !ligne?.billet?.length) return;
 
-    setTauxChange(tauxInitial(ligne));
+    setTauxChange(tauxInitial(ligne, tauxPackage));
     setPreuveAchat(null);
     setPassagers(
       ligne.billet.map((b: any) => {
@@ -82,7 +91,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     );
     // Plus de retéléchargement des anciens e-billets : grâce à nouveauPjBillet, seuls les fichiers
     // remplacés sont envoyés (FRONTEND_PROMPT_PJ_BILLET_ET_PREUVE_ACHAT.md)
-  }, [isOpen, ligne]);
+  }, [isOpen, ligne, tauxPackage]);
 
   // Fermeture avec la touche Échap
   useEffect(() => {
@@ -178,6 +187,8 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
   const pl = ligne?.prospectionLigne || {};
   const completed = passagers.filter(p => p.numeroBillet.trim() && (p.pjBillet || p.pjExistant)).length;
 
+  // Package avec prix total : les prix client des lignes sont « Inclus »
+  const inclus = !!groupePackage?.avecTotal;
   const tarifRows = [
     {
       label: 'Billet',
@@ -282,7 +293,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
                             i % 2 === 0 ? 'border-l border-slate-200' : ''
                           }`}
                         >
-                          {v}
+                          {inclus && i >= 2 ? <span className="text-xs font-medium text-violet-700">Inclus</span> : v}
                         </td>
                       ))}
                     </tr>
@@ -292,7 +303,18 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </div>
           </section>
 
-          {/* Taux de change */}
+          {/* Taux de change (figé pour une ligne de package) */}
+          {groupePackage ? (
+            <section className="rounded-md border border-violet-200 bg-violet-50/50 px-4 py-3">
+              <p className="text-sm font-medium text-slate-800">
+                Taux figé du package : <span className="tabular-nums">{fmt(tauxPackage, 'Ar')}</span>
+                <span className="ml-1 text-xs font-normal text-slate-500">/ {groupePackage.devise}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Package {groupePackage.libelle} : la ligne est émise au taux du package, les montants d'émission sont égaux aux montants initiaux.
+              </p>
+            </section>
+          ) : (
           <section>
             <label htmlFor="taux-change" className="mb-1.5 block text-sm font-medium text-slate-700">
               Taux de change <span className="text-red-500">*</span>
@@ -315,6 +337,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </div>
             <p className="mt-1.5 text-xs text-slate-500">Valeur d'une unité de devise en Ariary.</p>
           </section>
+          )}
 
           {/* Preuve d'achat (une pour la ligne) */}
           <section>
@@ -401,7 +424,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
                         <span className="mb-1.5 block text-xs font-medium text-slate-600">
                           E-billet compagnie {!estCorrection && <span className="text-red-500">*</span>}
                         </span>
-                        <span className="-mt-1 mb-1.5 block text-[11px] text-slate-400">
+                        <span className="-mt-1 mb-1.5 block text-2xs text-slate-400">
                           Le billet électronique émis par la compagnie pour ce passager
                         </span>
                         <ChampPreuve

@@ -102,7 +102,7 @@ export function MiniaturePreuve({
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" title={libelle} className="inline-block">
       {estPdf(chemin) ? (
-        <span className={`${dims} flex items-center justify-center gap-1 rounded border border-slate-200 bg-red-50 text-[10px] font-bold text-red-600 hover:opacity-80`}>
+        <span className={`${dims} flex items-center justify-center gap-1 rounded border border-slate-200 bg-red-50 text-2xs font-bold text-red-600 hover:opacity-80`}>
           <FiFileText size={14} /> PDF
         </span>
       ) : (

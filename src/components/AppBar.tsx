@@ -1,11 +1,14 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { FiBell, FiUser, FiChevronDown, FiLogOut, FiX, FiTrash2, FiHome, FiCheck, FiSettings, FiWifiOff } from "react-icons/fi";
+import { FiBell, FiUser, FiChevronDown, FiLogOut, FiX, FiTrash2, FiHome, FiCheck, FiSettings, FiWifiOff, FiUsers, FiShield, FiGrid } from "react-icons/fi";
+import { useEstAdmin } from '../hooks/useEstAdmin';
+import { toggleClientPanel } from '../app/front_office/clientPanelSlice';
 import { useState, useRef, useEffect, useCallback } from "react";
 import { logout } from '../app/authSlice';
 import { useDispatch, useSelector } from 'react-redux';
 import { persistor, store, type AppDispatch, type RootState } from '../app/store';
 import { setCurrentClientFactureId } from '../app/front_office/dossierCommunSlice';
-import { ICONE_NOTIFICATION, lienNotification, onNotification, onNotificationsChangees, type AppNotification } from '../service/notifications';
+import { ICONE_NOTIFICATION, clientFactureDeNotification, lienNotification, onNotification, onNotificationsChangees, type AppNotification } from '../service/notifications';
+import { ouvrirClientPanelSur } from '../app/front_office/clientPanelSlice';
 import logo from '../assets/logo.jpg';
 import axiosInstance from '../service/Axios';
 import { toast } from './Toast/toast';
@@ -68,6 +71,7 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
   const lastNotifIdRef = useRef<string | null>(null);
 
   const user = useSelector((state: RootState) => state.auth.user);
+  const estAdmin = useEstAdmin();
   const notificationTick = useSelector((state: RootState) => state.ui.notificationTick);
 
   // ── Fermeture au clic extérieur ──────────────────────────────────────────────
@@ -179,6 +183,13 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
         toast.error('Impossible de marquer la notification comme lue');
       }
     }
+    // Client facturé modifié par Odoo : ouvrir sa fiche dans le panneau
+    const clientFactureId = clientFactureDeNotification(n);
+    if (clientFactureId) {
+      setOpenNotifications(false);
+      dispatch(ouvrirClientPanelSur(clientFactureId));
+      return;
+    }
     const lien = lienNotification(n);
     if (!lien) return;
     // Sélectionne le dossier de la notification s'il est déjà chargé (la page Billet lit le client facturé
@@ -260,16 +271,19 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
   const collapsed = useSelector((state: RootState) => state.ui.sidebarCollapsed);
   const socketConnected = useSelector((state: RootState) => state.ui.socketConnected);
+  const clientPanelOpen = useSelector((state: RootState) => state.clientPanel.open);
+  const alerteClientDossier = useSelector((state: RootState) => state.clientPanel.alerteClientDossier);
 
   return (
     <>
-      <header className={`stick p-1 top-0 px-4 bg-slate-700 border-b border-slate-600`}>
+      <header className={`stick relative p-1 top-0 px-4 bg-slate-700 border-b border-slate-600`}>
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-marine-clair via-ciel/70 to-transparent" aria-hidden="true" />
         <div className="h-10 flex items-center justify-between gap-4">
 
           {/* ── Gauche : Logo + Accueil ── */}
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-              <div className="h-8 w-8 rounded-lg overflow-hidden border border-gray-100 shadow-sm">
+              <div className="h-8 w-8 rounded-lg overflow-hidden ring-1 ring-white/20 shadow-sm transition group-hover:ring-ciel/60">
                 <img src={logo} alt="Logo" className="h-full w-full object-cover" />
               </div>
               {!collapsed ? (
@@ -283,13 +297,13 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
             {!isBackOffice && paths.length > 0 && (
               <nav className="ml-3 hidden md:flex items-center text-sm font-medium">
-                <div className="h-4 w-px bg-slate-600 mx-2" />
+                <div className="h-5 w-px bg-white/10 mx-2" />
                 <button
                   onClick={() => navigate("/")}
-                  className="flex items-center gap-2 bg-slate-600 hover:bg-slate-500 text-slate-100 py-2 px-5 ml-4 rounded-2xl transition-colors cursor-pointer"
+                  className="flex items-center gap-2 rounded-lg bg-white/5 px-3 py-1.5 text-slate-100 ring-1 ring-white/10 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
                 >
-                  <FiHome size={20} />
-                  <span className="text-sm font-semibold">Accueil</span>
+                  <FiHome size={15} className="text-ciel" />
+                  <span className="text-xs font-semibold">Accueil</span>
                 </button>
               </nav>
             )}
@@ -298,10 +312,57 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
           {/* ── Droite : Actions ── */}
           <div className="flex items-center gap-1.5">
 
-            {/* <button className="flex items-center gap-2 p-2 text-slate-100 bg-slate-600 hover:text-slate-100 hover:bg-slate-500 rounded-lg transition-all">
-              <FiUsers size={17} />
-              <span className="text-sm font-semibold">Bénéficiaire</span>
-            </button> */}
+            {/* ── Bascule front office ↔ back office (administrateurs uniquement) ──
+                Le login mène toujours au front office ; /parametre reste protégé par ProtectedRoute adminOnly. */}
+            {estAdmin && (
+              <div role="group" aria-label="Espace de travail"
+                className="flex items-center rounded-lg bg-slate-800/60 p-0.5 ring-1 ring-white/10">
+                {([
+                  { cle: 'front', actif: !isBackOffice, vers: '/', icone: <FiGrid size={14} />, libelle: 'Front office', titre: 'Aller au front office' },
+                  { cle: 'back', actif: isBackOffice, vers: '/parametre', icone: <FiShield size={14} />, libelle: 'Administration', titre: 'Ouvrir le back office (administration)' },
+                ]).map((e) => (
+                  <button
+                    key={e.cle}
+                    type="button"
+                    onClick={() => { if (!e.actif) navigate(e.vers); }}
+                    aria-pressed={e.actif}
+                    title={e.actif ? `Vous êtes dans : ${e.libelle}` : e.titre}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
+                      e.actif
+                        ? 'cursor-default bg-linear-to-r from-marine to-marine-clair text-white shadow-sm shadow-black/20 ring-1 ring-ciel/30'
+                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span className={e.actif ? 'text-ciel' : ''}>{e.icone}</span>
+                    <span className="hidden sm:inline">{e.libelle}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* ── Fiche client (front office) : ouvre le panneau à droite — PLAN_FICHE_CLIENT.md ── */}
+            {!isBackOffice && (
+              <button
+                onClick={() => dispatch(toggleClientPanel())}
+                aria-pressed={clientPanelOpen}
+                title={alerteClientDossier ? 'Fiche client — ce client a une alerte' : 'Fiche client'}
+                aria-label={alerteClientDossier ? 'Fiche client (alerte sur le client du dossier)' : 'Fiche client'}
+                className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                  clientPanelOpen
+                    ? 'bg-linear-to-r from-marine to-marine-clair text-white shadow-sm shadow-black/20 ring-1 ring-ciel/30'
+                    : 'bg-white/5 text-slate-100 ring-1 ring-white/10 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {alerteClientDossier && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+                  </span>
+                )}
+                <FiUsers size={14} className="text-ciel" />
+                <span className="hidden sm:inline">Fiche client</span>
+              </button>
+            )}
 
             {/* ── Indicateur hors ligne — visible uniquement si le socket est déconnecté ── */}
             {!socketConnected && (
@@ -333,11 +394,11 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
                 aria-label={unreadCount > 0 ? `Notifications (${unreadCount} non lues)` : 'Notifications'}
                 aria-expanded={openNotifications}
                 title="Notifications"
-                className="relative p-2 text-slate-100 hover:text-slate-100 hover:bg-slate-500 rounded-lg transition-all"
+                className={`relative rounded-lg p-2 text-slate-100 transition-all hover:bg-white/10 hover:text-white ${openNotifications ? 'bg-white/10 ring-1 ring-white/15' : ''}`}
               >
                 <FiBell size={17} />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 h-4 w-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute top-0.5 right-0.5 h-4 min-w-4 px-0.5 bg-red-500 text-white text-2xs font-bold rounded-full flex items-center justify-center ring-2 ring-slate-700">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
@@ -347,9 +408,9 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
                 <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-999">
 
                   {/* Header notifs */}
-                  <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                  <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-linear-to-r from-ciel-clair/70 to-white">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-gray-900">Notifications</h3>
+                      <h3 className="text-sm font-semibold text-marine">Notifications</h3>
                       {unreadCount > 0 && (
                         <span className="text-xs font-semibold text-white bg-red-500 px-1.5 py-0.5 rounded-full">
                           {unreadCount}
@@ -387,12 +448,12 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
                             <div
                               key={notif.id}
                               className={`flex items-start gap-3 px-4 py-3 group hover:bg-gray-50 transition-colors ${
-                                !notif.isRead ? 'bg-blue-50/40' : ''
+                                !notif.isRead ? 'bg-ciel-clair/40' : ''
                               }`}
                             >
                               {/* Indicateur lu/non lu */}
                               <div className="shrink-0 mt-1.5">
-                                <span className={`block w-2 h-2 rounded-full ${!notif.isRead ? 'bg-blue-500' : 'bg-gray-200'}`} />
+                                <span className={`block w-2 h-2 rounded-full ${!notif.isRead ? 'bg-marine-clair ring-2 ring-ciel/30' : 'bg-gray-200'}`} />
                               </div>
 
                               {/* Contenu */}
@@ -436,7 +497,7 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
                   <div className="px-4 py-2.5 border-t border-gray-100">
                     <button
                       onClick={() => { setOpenNotifications(false); navigate('/dossiers-communs/notifications'); }}
-                      className="w-full text-center text-xs font-medium text-gray-500 hover:text-gray-800 transition-colors py-1"
+                      className="w-full text-center text-xs font-medium text-gray-500 hover:text-marine transition-colors py-1"
                     >
                       Voir toutes les notifications
                     </button>
@@ -445,7 +506,7 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
               )}
             </div>
 
-            <div className="w-px h-5 bg-slate-600 mx-1" />
+            <div className="w-px h-5 bg-white/10 mx-1" />
             </>)}
 
             {/* ── Menu utilisateur ── */}
@@ -454,17 +515,18 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
                 onClick={() => setOpenUserMenu((prev) => !prev)}
                 aria-label="Menu utilisateur"
                 aria-expanded={openUserMenu}
-                className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-500 rounded-lg transition-all"
+                className={`flex items-center gap-2 px-2 py-1 rounded-lg transition-all hover:bg-white/10 ${openUserMenu ? 'bg-white/10' : ''}`}
               >
                 {/* Avatar */}
-                <div className="h-7 w-7 bg-slate-900 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0">
+                <div className="relative h-7 w-7 bg-linear-to-br from-marine to-marine-clair rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0 ring-1 ring-ciel/30">
                   {user?.prenom?.[0]?.toUpperCase() ?? 'A'}
+                  <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-slate-700 ${socketConnected ? 'bg-emerald-400' : 'bg-slate-400'}`} aria-hidden="true" />
                 </div>
                 <div className="hidden lg:flex flex-col items-start leading-none">
                   <span className="text-xs font-semibold text-slate-100">
                     {user ? `${user.prenom} ${user.nom}` : 'Administrateur'}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-0.5 font-medium">En ligne</span>
+                  <span className="text-2xs text-slate-400 mt-0.5 font-medium">{socketConnected ? 'En ligne' : 'Hors ligne'}</span>
                 </div>
                 <FiChevronDown
                   size={13}
@@ -474,8 +536,8 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
               {openUserMenu && (
                 <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-50">
-                  <div className="px-4 py-2.5 border-b border-gray-50 mb-1">
-                    <p className="text-xs font-semibold text-gray-800 truncate">
+                  <div className="px-4 py-2.5 border-b border-gray-100 mb-1 bg-linear-to-r from-ciel-clair/70 to-white -mt-1.5 rounded-t-xl pt-3">
+                    <p className="text-xs font-semibold text-marine truncate">
                       {user ? `${user.prenom} ${user.nom}` : 'Administrateur'}
                     </p>
                     <p className="text-xs text-gray-400 truncate mt-0.5" title={user?.email}>{user?.email}</p>
@@ -483,7 +545,7 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
                   <button
                     onClick={() => { setOpenProfileModal(true); setOpenUserMenu(false); }}
-                    className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-gray-600 hover:bg-ciel-clair/50 hover:text-marine transition-colors"
                   >
                     <FiUser size={14} />
                     Mon profil
@@ -493,7 +555,7 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
                   <button
                     onClick={() => { navigate('/dossiers-communs/parametre', { state: { key: 'utilisateurs' } }) }}
-                    className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-gray-600 hover:bg-ciel-clair/50 hover:text-marine transition-colors"
                   >
                     <FiSettings size={14} />
                     Paramètres
@@ -523,21 +585,22 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
             className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
           >
             {/* Header modal */}
-            <div className="bg-gray-950 px-6 py-5 relative">
+            <div className="relative overflow-hidden bg-linear-to-r from-marine-fonce via-marine to-marine-clair px-6 py-5">
+              <span className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-ciel/25 blur-2xl" aria-hidden="true" />
               <button
                 onClick={() => setOpenProfileModal(false)}
                 aria-label="Fermer"
-                className="absolute top-4 right-4 p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+                className="absolute top-4 right-4 p-1.5 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-all"
               >
                 <FiX size={16} />
               </button>
-              <div className="flex items-center gap-4">
-                <div className="h-14 w-14 bg-white rounded-xl flex items-center justify-center text-2xl font-black text-gray-900 shrink-0">
+              <div className="relative flex items-center gap-4">
+                <div className="h-14 w-14 bg-white rounded-xl flex items-center justify-center text-2xl font-bold text-marine shrink-0 ring-2 ring-ciel/40">
                   {user.prenom[0].toUpperCase()}
                 </div>
                 <div>
                   <h2 className="text-white font-bold text-lg">{user.prenom} {user.nom}</h2>
-                  <p className="text-gray-400 text-xs mt-0.5">{user.email}</p>
+                  <p className="text-ciel-clair/80 text-xs mt-0.5">{user.email}</p>
                 </div>
               </div>
             </div>
@@ -578,10 +641,10 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
                       {p.profile.modules?.length > 0 && (
                         <div className="mb-2">
-                          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Modules</p>
+                          <p className="text-2xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Modules</p>
                           <div className="flex flex-wrap gap-1">
                             {p.profile.modules.map((m) => (
-                              <span key={m.moduleId} className="px-2 py-0.5 bg-white border border-gray-200 text-gray-700 rounded text-[11px] font-medium">
+                              <span key={m.moduleId} className="px-2 py-0.5 bg-white border border-gray-200 text-gray-700 rounded text-2xs font-medium">
                                 {m.module.nom}
                               </span>
                             ))}
@@ -591,10 +654,10 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
 
                       {p.profile.privileges?.length > 0 && (
                         <div>
-                          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Privilèges</p>
+                          <p className="text-2xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Privilèges</p>
                           <div className="flex flex-wrap gap-1">
                             {p.profile.privileges.map((pr) => (
-                              <span key={pr.privilegeId} className="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded text-[11px] font-medium">
+                              <span key={pr.privilegeId} className="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded text-2xs font-medium">
                                 {pr.privilege.privilege}
                               </span>
                             ))}

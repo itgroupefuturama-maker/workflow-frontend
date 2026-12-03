@@ -9,7 +9,7 @@ export interface Todo {
     id: string;
     objet: string;
     moment: string;
-    status: 'FAIT' | 'INACTIF' | 'SUPPRIMER';
+    status: 'FAIT' | 'INACTIF' | 'SUPPRIMER' | 'INACHEVE';
     type: 'NORMAL' | 'URGENT' | 'FAIBLE';
   };
   prestation: {
@@ -19,6 +19,8 @@ export interface Todo {
     dossierCommunColab:{
       id: string;
       userId: string;
+      /** Dossier commun du rappel : sert à ouvrir le bon dossier depuis le planning */
+      dossierCommunId?: string;
       module: {
         code: string;
         nom: string;
@@ -26,6 +28,8 @@ export interface Todo {
     }
   };
   status: 'ACTIF' | 'INACTIF';
+  /** Tâche créée par une demande d'hôtel (lien direct vers la demande) */
+  demandeHotelId?: string | null;
 }
 
 export interface PaginationMeta {

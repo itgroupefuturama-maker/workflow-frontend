@@ -59,7 +59,7 @@ const PanneauMilesClient = ({ client, isOpen, onClose }: Props) => {
         {/* ── Header ──────────────────────────────────────────────────── */}
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <div>
-            <p className="text-[11px] text-gray-400 mb-0.5 uppercase tracking-wide">Historiques miles</p>
+            <p className="text-2xs text-gray-400 mb-0.5 uppercase tracking-wide">Historiques miles</p>
             <h3 className="text-sm font-semibold text-gray-900">{nom}</h3>
           </div>
           <button
@@ -74,7 +74,7 @@ const PanneauMilesClient = ({ client, isOpen, onClose }: Props) => {
         <div className="shrink-0 px-5 py-4 border-b border-gray-100 bg-gray-50/60 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[11px] text-gray-400 mb-0.5">Solde actuel</p>
+              <p className="text-2xs text-gray-400 mb-0.5">Solde actuel</p>
               <p className="text-2xl font-bold text-gray-900 tabular-nums">
                 {soldeCourant.toLocaleString('fr-FR')}
                 <span className="text-xs font-normal text-gray-400 ml-1">miles</span>
@@ -153,10 +153,10 @@ const PanneauMilesClient = ({ client, isOpen, onClose }: Props) => {
                   <div className="min-w-0">
                     <p className="text-xs text-gray-800 leading-snug">{tx.description}</p>
                     {tx.numeroCommande && (
-                      <p className="text-[11px] text-gray-400 mt-0.5 font-mono">{tx.numeroCommande}</p>
+                      <p className="text-2xs text-gray-400 mt-0.5 font-mono">{tx.numeroCommande}</p>
                     )}
                     {tx.module && (
-                      <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[11px] font-medium ${
+                      <span className={`inline-block mt-1 px-2 py-0.5 rounded text-2xs font-medium ${
                         moduleColor[tx.module.nom] ?? moduleColor.default
                       }`}>
                         {tx.module.nom}
@@ -172,7 +172,7 @@ const PanneauMilesClient = ({ client, isOpen, onClose }: Props) => {
                   }`}>
                     {tx.gainMiles > 0 ? '+' : ''}{tx.gainMiles.toLocaleString('fr-FR')}
                   </p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">
+                  <p className="text-2xs text-gray-400 mt-0.5">
                     {new Date(tx.date).toLocaleDateString('fr-FR')}
                   </p>
                 </div>
@@ -182,13 +182,13 @@ const PanneauMilesClient = ({ client, isOpen, onClose }: Props) => {
               {tx.montantCommande !== null && (
                 <div className="mt-2.5 ml-11 flex items-center gap-4">
                   <div>
-                    <p className="text-[11px] text-gray-400">Montant commande</p>
+                    <p className="text-2xs text-gray-400">Montant commande</p>
                     <p className="text-xs font-semibold text-gray-700">
                       {tx.montantCommande.toLocaleString('fr-FR')} Ar
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-gray-400">Solde après</p>
+                    <p className="text-2xs text-gray-400">Solde après</p>
                     <p className="text-xs font-semibold text-gray-700 tabular-nums">
                       {tx.soldeMiles.toLocaleString('fr-FR')}
                     </p>

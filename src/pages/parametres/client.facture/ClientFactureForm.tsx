@@ -7,7 +7,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 // du client et d'ajout/suppression de bénéficiaire sont conservées en commentaire
 // ci-dessous pour une éventuelle réactivation future.
 // Seule l'assignation du responsable reste gérée dans notre application.
-import { assignUserToClientFacture } from '../../../app/back_office/clientFacturesSlice';
+import {
+  assignUserToClientFacture,
+  updateTypeClientFacture,
+  TYPES_CLIENT,
+  type TypeClient,
+} from '../../../app/back_office/clientFacturesSlice';
+import TypeClientBadge from '../../../components/ui/TypeClientBadge';
 // import {
 //   createClientFacture,
 //   updateClientFacture,
@@ -16,9 +22,9 @@ import { assignUserToClientFacture } from '../../../app/back_office/clientFactur
 //   fetchClientFactures,
 // } from '../../../app/back_office/clientFacturesSlice';
 import type { RootState, AppDispatch } from '../../../app/store';
-import { FiArrowLeft, FiChevronDown, FiChevronUp, FiLoader } from 'react-icons/fi';
-// import { FiTrash2, FiSearch, FiUserPlus } from 'react-icons/fi';
-import { useRef } from 'react';
+import { FiArrowLeft, FiLoader, FiSearch, FiX } from 'react-icons/fi';
+// import { FiTrash2, FiUserPlus } from 'react-icons/fi';
+import { toast } from '../../../components/Toast/toast';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -49,14 +55,17 @@ const ClientFactureFormPage = () => {
   const isEdit = !!id;
   const currentClient = clients.find(c => c.id === id);
 
-  const scrollAssocRef = useRef<HTMLDivElement>(null);
-  // const scrollAvailRef = useRef<HTMLDivElement>(null);
+  // Filtre local de la liste des bénéficiaires rattachés
+  const [rechercheBenef, setRechercheBenef] = useState('');
 
   // const [isSubmitting, setIsSubmitting] = useState(false);
   // const [message, setMessage] = useState({ text: '', isError: false });
   // const [searchTerm, setSearchTerm] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [isSavingResponsable, setIsSavingResponsable] = useState(false);
+  // Type de client (PLAN_FICHE_CLIENT.md étape 8) — seul champ commercial modifiable ici avec le responsable.
+  const [selectedType, setSelectedType] = useState<TypeClient>('SIMPLE');
+  const [isSavingType, setIsSavingType] = useState(false);
 
   const [formData, setFormData] = useState({
     code: 'CLT-001',
@@ -125,8 +134,24 @@ const ClientFactureFormPage = () => {
       if (currentClient.user?.id) {
         setSelectedUserId(currentClient.user.id);
       }
+      setSelectedType(currentClient.typeClient ?? 'SIMPLE');
     }
   }, [isEdit, currentClient]);
+
+  const typeActuel: TypeClient = currentClient?.typeClient ?? 'SIMPLE';
+  const typeChanged = selectedType !== typeActuel;
+
+  const handleUpdateType = async () => {
+    if (!isEdit || !id || !typeChanged) return;
+    setIsSavingType(true);
+    try {
+      const res = await dispatch(updateTypeClientFacture({ id, typeClient: selectedType }));
+      if (updateTypeClientFacture.fulfilled.match(res)) toast.success('Type de client enregistré');
+      else toast.error(res.payload ?? "Le type de client n'a pas pu être enregistré");
+    } finally {
+      setIsSavingType(false);
+    }
+  };
 
   // const handleSubmit = async () => {
   //   setIsSubmitting(true);
@@ -164,7 +189,9 @@ const ClientFactureFormPage = () => {
     setIsSavingResponsable(true);
     try {
       if (selectedUserId) {
-        await dispatch(assignUserToClientFacture({ id, userId: selectedUserId }));
+        const res = await dispatch(assignUserToClientFacture({ id, userId: selectedUserId }));
+        if (assignUserToClientFacture.fulfilled.match(res)) toast.success('Responsable enregistré');
+        else toast.error("Le responsable n'a pas pu être enregistré");
       }
     } finally {
       setIsSavingResponsable(false);
@@ -204,415 +231,276 @@ const ClientFactureFormPage = () => {
   //   );
   // }, [allBeneficiaires, currentClient, searchTerm]);
 
-  const ScrollIndicator = ({ listRef }: { listRef: React.RefObject<HTMLDivElement | null> }) => {
-    const scroll = (direction: 'up' | 'down') => {
-      listRef.current?.scrollBy({ 
-        top: direction === 'up' ? -100 : 100, 
-        behavior: 'smooth' 
-      });
-    };
+  // ── Affichage (lecture seule : les données du client sont gérées dans Odoo) ──
+  // Les anciens formulaires de création / modification et d'ajout de bénéficiaires sont dans l'historique git.
+  const pct = (v: number | null | undefined) =>
+    v === null || v === undefined ? '—' : `${Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
+  const beneficiaires = currentClient?.beneficiaires ?? [];
+  const qB = rechercheBenef.trim().toLowerCase();
+  const beneficiairesFiltres = qB
+    ? beneficiaires.filter((l) => `${l.clientBeneficiaire?.libelle ?? ''} ${l.clientBeneficiaire?.code ?? ''}`.toLowerCase().includes(qB))
+    : beneficiaires;
+  const responsable = users.find((u) => u.id === selectedUserId);
 
-    return (
-      <div className="flex gap-2">
-        <button 
-          type="button" 
-          onClick={() => scroll('up')} 
-          className="p-2 hover:bg-gray-100 rounded-lg text-gray-600 transition-colors"
-          title="Défiler vers le haut"
-        >
-          <FiChevronUp size={16} />
-        </button>
-        <button 
-          type="button" 
-          onClick={() => scroll('down')} 
-          className="p-2 hover:bg-gray-100 rounded-lg text-gray-600 transition-colors"
-          title="Défiler vers le bas"
-        >
-          <FiChevronDown size={16} />
-        </button>
-      </div>
-    );
-  };
+  const TAUX_VOL = [
+    { id: 'tauxBase', label: 'Taux de base', fort: true },
+    { id: 'volDomestique', label: 'Vol domestique' },
+    { id: 'volRegional', label: 'Vol régional' },
+    { id: 'longCourrier', label: 'Long courrier' },
+  ] as const;
+  const TAUX_CREDIT = [
+    { id: 'auComptant', label: 'Au comptant', credit: 'CREDIT_0' },
+    { id: 'credit15jrs', label: '15 jours', credit: 'CREDIT_15' },
+    { id: 'credit30jrs', label: '30 jours', credit: 'CREDIT_30' },
+    { id: 'credit60jrs', label: '60 jours', credit: 'CREDIT_60' },
+    { id: 'credit90jrs', label: '90 jours', credit: 'CREDIT_90' },
+  ] as const;
+
+  const carteCls = 'rounded-lg border border-slate-200 bg-white shadow-sm';
+  const titreCarteCls = 'text-sm font-semibold text-slate-900';
 
   return (
-    <div className="bg-gray-50 min-h-screen">
-      {/* Header */}
-      <div className="border-b border-gray-200 bg-white sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 py-6 flex items-center gap-4">
-          <button 
-            onClick={() => navigate(-1)} 
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors text-gray-600"
-            title="Retour"
-          >
-            <FiArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className="text-2xl font-semibold text-gray-900">
-              {isEdit ? 'Modifier le client' : 'Nouveau client'}
-            </h1>
-            <p className="text-sm text-gray-500 mt-1">Configurez les paramètres et bénéficiaires</p>
+    <div className="flex h-full flex-col overflow-hidden bg-slate-50 font-sans text-sm text-slate-900">
+
+      {/* ── En-tête ── */}
+      <header className="shrink-0 border-b border-slate-200 bg-white px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <button type="button" onClick={() => navigate(-1)} title="Retour"
+              className="rounded-lg p-2 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900">
+              <FiArrowLeft size={18} />
+            </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900">
+                  {isEdit ? (formData.libelle || 'Client facturé') : 'Nouveau client'}
+                </h1>
+                {isEdit && formData.code && (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs font-medium text-slate-600">{formData.code}</span>
+                )}
+                {isEdit && currentClient && (
+                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${
+                    formData.statut === 'ACTIF' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200'}`}>
+                    {formData.statut === 'ACTIF' ? 'Actif' : 'Inactif'}
+                  </span>
+                )}
+                {isEdit && currentClient && <TypeClientBadge type={typeActuel} />}
+              </div>
+              <p className="text-xs text-slate-500">Paramètres commerciaux et bénéficiaires du client.</p>
+            </div>
           </div>
+          <p className="rounded-md bg-slate-50 px-3 py-1.5 text-xs text-slate-500 ring-1 ring-inset ring-slate-200">
+            Données gérées dans Odoo : seuls le type de client et le responsable se modifient ici.
+          </p>
         </div>
-      </div>
+      </header>
 
-      {/* Message de notification — désactivé avec les actions (plus rien ne peut le déclencher) */}
-      {/* {message.text && (
-        <div className={`fixed top-24 right-6 z-50 px-6 py-4 rounded-lg shadow-lg flex items-center gap-3 animate-in fade-in slide-in-from-top-2 duration-300 ${
-          message.isError
-            ? 'bg-red-50 text-red-800 border border-red-200'
-            : 'bg-green-50 text-green-800 border border-green-200'
-        }`}>
-          {message.isError ? <FiTrash2 size={18} /> : <FiUserPlus size={18} />}
-          <span className="text-sm font-medium">{message.text}</span>
-        </div>
-      )} */}
+      <main className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        {isEdit && !currentClient ? (
+          <div className="mx-auto max-w-6xl rounded-lg border border-dashed border-slate-300 bg-white py-16 text-center text-slate-400">
+            <p className="text-tableau">Client introuvable. Revenez à la liste et ouvrez-le de nouveau.</p>
+          </div>
+        ) : (
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
 
-      {/* Contenu principal */}
-      <div className="max-w-7xl mx-auto px-6 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
-          {/* Colonne principale : Formulaire */}
-          <div className="lg:col-span-2 space-y-6">
-            
-            {/* Section : Identité */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h2 className="text-sm font-semibold text-gray-900 mb-6">Identité du client</h2>
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  {/* <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Code</label>
-                    <input 
-                      type="text" 
-                      value={formData.code} 
-                      onChange={e => setFormData({ ...formData, code: e.target.value })} 
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                      placeholder="CLT-001"
-                      required
-                    />
-                  </div> */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Nom & Prenom (Libellé)</label>
-                    <input
-                      type="text"
-                      value={formData.libelle}
-                      onChange={e => setFormData({ ...formData, libelle: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                      placeholder="Nom du client"
-                      required
-                      disabled
-                    />
-                  </div>
-                {/* </div> */}
+          {/* ── Colonne principale ── */}
+          <div className="space-y-6 lg:col-span-2">
 
-                {/* <div className="grid grid-cols-2 gap-4"> */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Profil de risque</label>
-                    {/* Odoo gère désormais cette donnée — dropdown remplacé par un champ simple
-                    <select
-                      value={formData.profilRisque}
-                      onChange={e => setFormData({ ...formData, profilRisque: e.target.value as any })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                    >
-                      <option value="FAIBLE">Faible</option>
-                      <option value="MOYEN">Moyen</option>
-                      <option value="ELEVE">Élevé</option>
-                      <option value="TRES_ELEVE">Très élevé</option>
-                    </select>
-                    */}
-                    <input
-                      type="text"
-                      value={PROFIL_RISQUE_LABELS[formData.profilRisque] ?? formData.profilRisque}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                      disabled
-                      readOnly
-                    />
-                  </div>
-                  {/* <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Statut</label>
-                    <select 
-                      value={formData.statut} 
-                      onChange={e => setFormData({ ...formData, statut: e.target.value as any })} 
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                    >
-                      <option value="ACTIF">Actif</option>
-                      <option value="INACTIF">Inactif</option>
-                    </select>
-                  </div> */}
-                </div>
-              </div>
-            </div>
-
-            {/* Section : Configuration commerciale */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h2 className="text-sm font-semibold text-gray-900 mb-6">Configuration commerciale</h2>
-              <div className="space-y-4">
-                
-                {/* Taux et crédit par défaut */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Taux de base (%)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.tauxBase}
-                      onChange={e => setFormData({ ...formData, tauxBase: parseFloat(e.target.value) || 0 })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                      disabled
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Crédit par défaut</label>
-                    {/* Odoo gère désormais cette donnée — dropdown remplacé par un champ simple
-                    <select
-                      value={formData.creditdefault}
-                      onChange={e => setFormData({ ...formData, creditdefault: e.target.value as any })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                    >
-                      <option value="CREDIT_0">Au comptant (0j)</option>
-                      <option value="CREDIT_15">Crédit 15 jours</option>
-                      <option value="CREDIT_30">Crédit 30 jours</option>
-                      <option value="CREDIT_60">Crédit 60 jours</option>
-                      <option value="CREDIT_90">Crédit 90 jours</option>
-                    </select>
-                    */}
-                    <input
-                      type="text"
-                      value={CREDIT_DEFAULT_LABELS[formData.creditdefault] ?? formData.creditdefault}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                      disabled
-                      readOnly
-                    />
-                  </div>
-                </div>
-
-                {/* Tarification par type de transport */}
+            {/* Identité */}
+            <section className={carteCls}>
+              <div className="border-b border-slate-100 px-5 py-3.5"><h2 className={titreCarteCls}>Identité</h2></div>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-3">
                 <div>
-                  <p className="text-xs font-medium text-gray-600 uppercase mb-4">Tarification par type de transport</p>
-                  <div className="grid grid-cols-4 gap-4">
-                    {[
-                      { id: 'volDomestique', label: 'Vol domestique' },
-                      { id: 'volRegional', label: 'Vol régional' },
-                      { id: 'longCourrier', label: 'Long courrier' },
-                      { id: 'auComptant', label: 'Au comptant' },
-                    ].map(field => (
-                      <div key={field.id}>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">{field.label} (%)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={(formData as any)[field.id]}
-                          onChange={e => setFormData({ ...formData, [field.id]: parseFloat(e.target.value) || 0 })}
-                          className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 text-sm placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                          disabled
-                        />
-                      </div>
-                    ))}
-                  </div>
+                  <dt className="text-xs text-slate-500">Nom (libellé)</dt>
+                  <dd className="mt-0.5 font-medium text-slate-900">{formData.libelle || '—'}</dd>
                 </div>
-
-                {/* Conditions de crédit */}
                 <div>
-                  <p className="text-xs font-medium text-gray-600 uppercase mb-4">Conditions de crédit</p>
-                  <div className="grid grid-cols-4 gap-4">
-                    {[
-                      { id: 'credit15jrs', label: 'Crédit 15j' },
-                      { id: 'credit30jrs', label: 'Crédit 30j' },
-                      { id: 'credit60jrs', label: 'Crédit 60j' },
-                      { id: 'credit90jrs', label: 'Crédit 90j' },
-                    ].map(field => (
-                      <div key={field.id}>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">{field.label} (%)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={(formData as any)[field.id]}
-                          onChange={e => setFormData({ ...formData, [field.id]: parseFloat(e.target.value) || 0 })}
-                          className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 text-sm placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                          disabled
-                        />
-                      </div>
-                    ))}
-                  </div>
+                  <dt className="text-xs text-slate-500">Profil de risque</dt>
+                  <dd className="mt-0.5">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      {PROFIL_RISQUE_LABELS[formData.profilRisque] ?? formData.profilRisque ?? '—'}
+                    </span>
+                  </dd>
                 </div>
-              </div>
-            </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Crédit par défaut</dt>
+                  <dd className="mt-0.5 font-medium text-slate-900">{CREDIT_DEFAULT_LABELS[formData.creditdefault] ?? formData.creditdefault ?? '—'}</dd>
+                </div>
+                {/* Coordonnées : lecture seule, Odoo fait foi (lot 1 §2) */}
+                {([
+                  ['Téléphone', currentClient?.telephone],
+                  ['WhatsApp', currentClient?.whatsapp],
+                  ['Email', currentClient?.email],
+                ] as const).map(([label, valeur]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-slate-500">{label}</dt>
+                    <dd className={`mt-0.5 break-all ${valeur ? 'font-medium text-slate-900' : 'text-xs italic text-slate-400'}`}>{valeur || 'Non renseigné'}</dd>
+                  </div>
+                ))}
+                <div className="sm:col-span-3">
+                  <dt className="text-xs text-slate-500">Adresse</dt>
+                  <dd className={`mt-0.5 ${currentClient?.adresse ? 'font-medium text-slate-900' : 'text-xs italic text-slate-400'}`}>{currentClient?.adresse || 'Non renseignée'}</dd>
+                </div>
+              </dl>
+            </section>
 
-            {/* Section : Responsable */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h2 className="text-sm font-semibold text-gray-900 mb-6">Responsable du client</h2>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-3">Sélectionner un responsable</label>
-                <select
-                  value={selectedUserId || ''}
-                  onChange={(e) => setSelectedUserId(e.target.value || null)}
-                  className="w-full px-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                  disabled={!isEdit || isSavingResponsable}
-                >
-                  <option value="">-- Pas de responsable assigné --</option>
-                  {users.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.prenom} {user.nom} • {user.email}
-                    </option>
-                  ))}
-                </select>
-
-                {isEdit && (
-                  <button
-                    onClick={handleUpdateResponsable}
-                    disabled={!responsableChanged || isSavingResponsable}
-                    className={`mt-3 px-5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors ${
-                      !responsableChanged || isSavingResponsable
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'bg-blue-600 text-white hover:bg-blue-700'
-                    }`}
+            {/* Type de client */}
+            {isEdit && (
+              <section className={carteCls}>
+                <div className="border-b border-slate-100 px-5 py-3.5">
+                  <h2 className={titreCarteCls}>Type de client</h2>
+                  <p className="text-xs text-slate-500">Niveau du client, affiché dans la fiche client et les listes.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 px-5 py-4">
+                  <select
+                    value={selectedType}
+                    onChange={(e) => setSelectedType(e.target.value as TypeClient)}
+                    disabled={isSavingType}
+                    aria-label="Type de client"
+                    className="h-10 min-w-50 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-slate-200 disabled:opacity-50"
                   >
-                    {isSavingResponsable ? <FiLoader className="animate-spin" size={16} /> : null}
-                    {isSavingResponsable ? 'Enregistrement...' : 'Enregistrer le responsable'}
+                    {TYPES_CLIENT.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                  <TypeClientBadge type={selectedType} />
+                  <button type="button" onClick={handleUpdateType}
+                    disabled={!typeChanged || isSavingType}
+                    className="flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40">
+                    {isSavingType && <FiLoader className="animate-spin" size={14} />}
+                    {isSavingType ? 'Enregistrement…' : 'Enregistrer'}
                   </button>
-                )}
-              </div>
-
-              {selectedUserId && (
-                <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-blue-200 flex items-center justify-center text-blue-700 font-semibold text-sm">
-                      {users.find(u => u.id === selectedUserId)?.prenom?.[0]}
-                      {users.find(u => u.id === selectedUserId)?.nom?.[0]}
-                    </div>
-                    <div>
-                      <p className="font-medium text-gray-900 text-sm">
-                        {users.find(u => u.id === selectedUserId)?.prenom}{' '}
-                        {users.find(u => u.id === selectedUserId)?.nom}
-                      </p>
-                      <p className="text-xs text-gray-600">
-                        {users.find(u => u.id === selectedUserId)?.email}
-                      </p>
-                    </div>
-                  </div>
                 </div>
-              )}
-            </div>
-          </div>
+              </section>
+            )}
 
-          {/* Colonne droite : Bénéficiaires */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg border border-gray-200 p-6 h-full flex flex-col">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-sm font-semibold text-gray-900">Bénéficiaires</h2>
-                {currentClient?.beneficiaires && currentClient.beneficiaires.length > 3 && (
-                  <ScrollIndicator listRef={scrollAssocRef} />
-                )}
-              </div>
-
-              {isEdit ? (
-                <>
-                  {/* Liste des bénéficiaires associés */}
-                  <div 
-                    ref={scrollAssocRef} 
-                    className="flex-1 space-y-2 mb-6 overflow-y-auto max-h-72 pr-2"
-                  >
-                    {currentClient?.beneficiaires.map(link => (
-                      <div key={link.clientBeneficiaireId} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors">
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium text-sm text-gray-900 truncate">{link.clientBeneficiaire?.libelle}</p>
-                          <p className="text-xs text-gray-500">{link.clientBeneficiaire?.code}</p>
-                        </div>
-                        {/* <button
-                          onClick={() => handleRemoveBeneficiaire(link.clientBeneficiaireId)}
-                          className="text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 rounded-lg transition-colors ml-2 flex-shrink-0"
-                          title="Supprimer"
-                        >
-                          <FiTrash2 size={16} />
-                        </button> */}
+            {/* Configuration commerciale */}
+            <section className={carteCls}>
+              <div className="border-b border-slate-100 px-5 py-3.5"><h2 className={titreCarteCls}>Configuration commerciale</h2></div>
+              <div className="grid grid-cols-1 gap-6 px-5 py-4 md:grid-cols-2">
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide" style={{ color: '#4f46e5' }}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" /> Commission par type de vol
+                  </p>
+                  <dl className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                    {TAUX_VOL.map((t) => (
+                      <div key={t.id} className="flex items-center justify-between px-3 py-2">
+                        <dt className="text-tableau text-slate-600">{t.label}</dt>
+                        <dd className={`tabular-nums text-tableau ${'fort' in t ? 'font-semibold text-slate-900' : 'text-slate-800'}`}>{pct(formData[t.id])}</dd>
                       </div>
                     ))}
-                    {(!currentClient || currentClient.beneficiaires.length === 0) && (
-                      <p className="text-center text-gray-400 text-sm py-6">Aucun bénéficiaire</p>
+                  </dl>
+                </div>
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide" style={{ color: '#d97706' }}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-600" /> Commission par crédit
+                  </p>
+                  <dl className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                    {TAUX_CREDIT.map((t) => {
+                      const parDefaut = formData.creditdefault === t.credit;
+                      return (
+                        <div key={t.id} className={`flex items-center justify-between px-3 py-2 ${parDefaut ? 'bg-amber-50/60' : ''}`}>
+                          <dt className="flex items-center gap-2 text-tableau text-slate-600">
+                            {t.label}
+                            {parDefaut && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-2xs font-semibold text-amber-800">par défaut</span>}
+                          </dt>
+                          <dd className="tabular-nums text-tableau text-slate-800">{pct(formData[t.id])}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                </div>
+              </div>
+            </section>
+
+            {/* Responsable */}
+            <section className={carteCls}>
+              <div className="border-b border-slate-100 px-5 py-3.5">
+                <h2 className={titreCarteCls}>Responsable du client</h2>
+                <p className="text-xs text-slate-500">Agent qui suit ce client dans l'application.</p>
+              </div>
+              <div className="px-5 py-4">
+                {responsable && (
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+                      {responsable.prenom?.[0]}{responsable.nom?.[0]}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-tableau font-medium text-slate-900">{responsable.prenom} {responsable.nom}</p>
+                      <p className="truncate text-xs text-slate-500">{responsable.email}</p>
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={selectedUserId || ''}
+                    onChange={(e) => setSelectedUserId(e.target.value || null)}
+                    disabled={!isEdit || isSavingResponsable}
+                    className="h-10 min-w-[260px] flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-slate-200 disabled:opacity-50"
+                  >
+                    <option value="">— Aucun responsable —</option>
+                    {users.map((user) => (
+                      <option key={user.id} value={user.id}>{user.prenom} {user.nom} · {user.email}</option>
+                    ))}
+                  </select>
+                  {isEdit && (
+                    <button type="button" onClick={handleUpdateResponsable}
+                      disabled={!responsableChanged || isSavingResponsable}
+                      className="flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40">
+                      {isSavingResponsable && <FiLoader className="animate-spin" size={14} />}
+                      {isSavingResponsable ? 'Enregistrement…' : 'Enregistrer'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* ── Bénéficiaires ── */}
+          <aside className={`${carteCls} flex flex-col self-start lg:sticky lg:top-0`}>
+            <div className="border-b border-slate-100 px-5 py-3.5">
+              <h2 className={titreCarteCls}>
+                Bénéficiaires <span className="ml-1 font-normal text-slate-400">{beneficiaires.length}</span>
+              </h2>
+            </div>
+            {isEdit ? (
+              <>
+                {beneficiaires.length > 5 && (
+                  <div className="relative px-5 pt-3">
+                    <FiSearch size={14} className="pointer-events-none absolute left-8 top-1/2 mt-1.5 -translate-y-1/2 text-slate-400" />
+                    <input type="text" value={rechercheBenef} onChange={(e) => setRechercheBenef(e.target.value)}
+                      placeholder="Filtrer…"
+                      className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-8 text-tableau outline-none focus:bg-white focus:ring-2 focus:ring-slate-200" />
+                    {rechercheBenef && (
+                      <button type="button" onClick={() => setRechercheBenef('')} title="Effacer"
+                        className="absolute right-8 top-1/2 mt-1.5 -translate-y-1/2 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
                     )}
                   </div>
-
-                  {/* Ajouter des bénéficiaires — désactivé, géré via Odoo désormais
-                  <div className="border-t border-gray-200 pt-4">
-                    <p className="text-xs font-medium text-gray-600 uppercase mb-3">Ajouter des bénéficiaires</p>
-
-                    <div className="relative mb-3">
-                      <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                      <input
-                        type="text"
-                        placeholder="Rechercher..."
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                        className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-300 rounded-lg text-sm placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                      />
-                    </div>
-
-                    <div
-                      ref={scrollAvailRef}
-                      className="space-y-2 max-h-64 overflow-y-auto pr-2"
-                    >
-                      {availableBeneficiaires.map(ben => (
-                        <button
-                          key={ben.id}
-                          onClick={() => handleAddBeneficiaire(ben.id)}
-                          className="w-full text-left p-3 hover:bg-blue-50 rounded-lg transition-colors border border-gray-200 hover:border-blue-300 flex justify-between items-center gap-2"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="font-medium text-sm text-gray-900 truncate">{ben.libelle}</p>
-                            <p className="text-xs text-gray-500">{ben.code}</p>
-                          </div>
-                          <FiUserPlus className="text-blue-600 flex-shrink-0" size={16} />
-                        </button>
-                      ))}
-                      {availableBeneficiaires.length === 0 && (
-                        <p className="text-center text-gray-400 text-sm py-4">
-                          {searchTerm ? 'Aucun résultat' : 'Tous les bénéficiaires sont associés'}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  */}
-                </>
-              ) : (
-                <div className="flex items-center justify-center text-center py-12 text-gray-400">
-                  <p className="text-sm">Les bénéficiaires pourront être ajoutés après la création du client</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Boutons d'action en bas */}
-      <div className="border-t border-gray-200 bg-white sticky bottom-0 z-30">
-        <div className="max-w-7xl mx-auto px-6 py-6 flex justify-end gap-3">
-          <button 
-            onClick={() => navigate(-1)} 
-            className="px-6 py-2.5 border border-gray-300 rounded-lg font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            Annuler
-          </button>
-          {/* Bouton Enregistrer/Créer — désactivé, la gestion se fait maintenant via Odoo
-          <button
-            onClick={handleSubmit}
-            disabled={isSubmitting || (isEdit && !hasChanges) || isFormInvalid}
-            className={`px-8 py-2.5 rounded-lg font-medium flex items-center gap-2 transition-all duration-200 ${
-              (isEdit && !hasChanges) || isFormInvalid
-                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                : 'bg-blue-600 text-white hover:bg-blue-700 active:scale-95'
-            }`}
-          >
-            {isSubmitting ? (
-              <FiLoader className="animate-spin" size={18} />
-            ) : isEdit ? (
-              hasChanges ? 'Enregistrer' : 'Aucun changement'
+                )}
+                <ul className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto px-2 py-2">
+                  {beneficiairesFiltres.map((link) => (
+                    <li key={link.clientBeneficiaireId} className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-slate-50">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-2xs font-semibold text-slate-600">
+                        {(link.clientBeneficiaire?.libelle ?? '?').slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-tableau font-medium text-slate-900" title={link.clientBeneficiaire?.libelle}>{link.clientBeneficiaire?.libelle ?? '—'}</p>
+                        <p className="font-mono text-2xs text-slate-400">{link.clientBeneficiaire?.code}</p>
+                      </div>
+                    </li>
+                  ))}
+                  {beneficiairesFiltres.length === 0 && (
+                    <li className="py-8 text-center text-tableau text-slate-400">
+                      {qB ? 'Aucun bénéficiaire ne correspond.' : 'Aucun bénéficiaire rattaché.'}
+                    </li>
+                  )}
+                </ul>
+              </>
             ) : (
-              'Créer le client'
+              <p className="px-5 py-10 text-center text-tableau text-slate-400">Les bénéficiaires pourront être ajoutés après la création du client.</p>
             )}
-          </button>
-          */}
+          </aside>
         </div>
-      </div>
+        )}
+      </main>
     </div>
   );
 };

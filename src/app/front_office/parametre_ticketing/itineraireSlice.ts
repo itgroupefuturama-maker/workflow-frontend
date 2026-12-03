@@ -54,7 +54,12 @@ export interface ItinerairePayload {
   villeArriveeId: string;
   libelle?: string;
   statut?: 'ACTIF' | 'INACTIF';
+  /** Création uniquement : crée aussi l'itinéraire retour (Ville arrivée - Ville départ) */
+  avecRetour?: boolean;
 }
+
+/** Réponse de POST /itineraire : l'aller + le retour (null s'il n'a pas été demandé ou existait déjà) */
+export type ItineraireCree = Itineraire & { retour?: Itineraire | null };
 
 interface ItineraireState {
   items: Itineraire[];
@@ -112,12 +117,12 @@ export const fetchVillesByPays = createAsyncThunk(
   }
 );
 
-export const createItineraire = createAsyncThunk<Itineraire, ItinerairePayload, { rejectValue: string }>(
+export const createItineraire = createAsyncThunk<ItineraireCree, ItinerairePayload, { rejectValue: string }>(
   'itineraire/createItineraire',
   async (payload, { rejectWithValue }) => {
     try {
       const response = await axios.post('/itineraire', payload);
-      return response.data.data as Itineraire;
+      return (response.data.data ?? response.data) as ItineraireCree;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || "Erreur lors de la création de l'itinéraire");
     }

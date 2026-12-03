@@ -92,7 +92,7 @@ function ModalEnvoiSondage({
 
           {/* Choix du lien sondage */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1.5">
+            <label className="text-2xs font-bold text-slate-400 uppercase block mb-1.5">
               Lien sondage à envoyer
             </label>
             <div className="flex flex-col gap-2">
@@ -110,7 +110,7 @@ function ModalEnvoiSondage({
                   }`}
                 >
                   <span className="font-medium block truncate">{l.texte || 'Sondage sans titre'}</span>
-                  <span className={`text-[11px] font-mono block truncate mt-0.5 ${
+                  <span className={`text-2xs font-mono block truncate mt-0.5 ${
                     selectedLienId === l.id ? 'text-slate-300' : 'text-slate-400'
                   }`}>
                     {l.lienSondage}
@@ -125,7 +125,7 @@ function ModalEnvoiSondage({
 
           {/* Numéro destinataire */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-2">
+            <label className="text-2xs font-bold text-slate-400 uppercase block mb-2">
               Numéro destinataire
             </label>
             <div className="flex gap-2 mb-3">
@@ -146,7 +146,7 @@ function ModalEnvoiSondage({
                 >
                   {opt.label}
                   {opt.value && (
-                    <span className={`block text-[10px] mt-0.5 font-mono ${
+                    <span className={`block text-2xs mt-0.5 font-mono ${
                       numeroType === opt.key ? 'text-slate-300' : 'text-slate-400'
                     }`}>
                       {opt.value}
@@ -167,7 +167,7 @@ function ModalEnvoiSondage({
             )}
 
             {numeroType === 'libre' && numeroLibre && (
-              <p className="mt-1.5 text-[11px] text-slate-400 font-mono">
+              <p className="mt-1.5 text-2xs text-slate-400 font-mono">
                 Numéro formaté : <span className="text-slate-700 font-bold">{cleanNumero(numeroLibre)}</span>
               </p>
             )}
@@ -180,7 +180,7 @@ function ModalEnvoiSondage({
             )}
 
             {numeroFinal && numeroFinal.length !== 9 && (
-              <p className="mt-1.5 text-[11px] text-amber-600 font-medium flex items-center gap-1">
+              <p className="mt-1.5 text-2xs text-amber-600 font-medium flex items-center gap-1">
                 <AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Le numéro formaté fait {numeroFinal.length} chiffres au lieu de 9 — vérifiez la saisie.
               </p>
             )}
@@ -338,13 +338,13 @@ export default function TabSondage() {
 
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="font-medium text-slate-900">{row.clientBeneficiaire.libelle}</div>
-                      <div className="text-[11px] text-slate-400 uppercase tracking-tighter font-mono">
+                      <div className="text-2xs text-slate-400 uppercase tracking-tighter font-mono">
                         {row.clientBeneficiaire.code}
                       </div>
                     </td>
 
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`text-[11px] ${typeClientStyles[row.clientBeneficiaire.typeClient] ?? ''}`}>
+                      <span className={`text-2xs ${typeClientStyles[row.clientBeneficiaire.typeClient] ?? ''}`}>
                         ● {row.clientBeneficiaire.typeClient}
                       </span>
                     </td>
@@ -372,13 +372,13 @@ export default function TabSondage() {
                     </td>
 
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="text-[11px] font-mono text-slate-500">
+                      <span className="text-2xs font-mono text-slate-500">
                         {row.numeroEnvoie || <span className="text-slate-300">—</span>}
                       </span>
                     </td>
 
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-medium border ${statusStyles[row.status]}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-2xs font-medium border ${statusStyles[row.status]}`}>
                         {statusLabel[row.status]}
                       </span>
                     </td>
@@ -387,7 +387,7 @@ export default function TabSondage() {
                       <button
                         onClick={() => !isAcheve && setModalItem(row)}
                         disabled={isAcheve || isSending}
-                        className={`relative inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-medium
+                        className={`relative inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-2xs font-medium
                           transition-all duration-200 active:scale-95 disabled:opacity-50 select-none
                           bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100`}
                       >

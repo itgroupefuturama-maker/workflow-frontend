@@ -110,7 +110,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
           </button>
           <button
             onClick={() => setOpen(v => !v)}
-            className="flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded transition"
+            className="flex items-center gap-1 text-2xs text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded transition"
           >
             <svg
               width="11" height="11" fill="none" viewBox="0 0 24 24"
@@ -128,21 +128,21 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
       <div className="px-5 py-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
         {/* Hôtel */}
         <div className="col-span-2">
-          <p className="text-[10px] text-neutral-400 uppercase tracking-wide mb-0.5">Hôtel</p>
+          <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-0.5">Hôtel</p>
           <p className="text-sm font-semibold text-neutral-900">{bench?.hotel ?? '—'}</p>
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             {bench?.typeChambre && (
-              <span className="text-[10px] bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded font-medium">
+              <span className="text-2xs bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded font-medium">
                 {bench.typeChambre.type} · {bench.typeChambre.capacite} pers.
               </span>
             )}
             {bench?.plateforme && (
-              <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-medium">
+              <span className="text-2xs bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-medium">
                 {bench.plateforme.nom}
               </span>
             )}
             {bench?.isRefundable !== undefined && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${bench.isRefundable ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
+              <span className={`text-2xs px-1.5 py-0.5 rounded font-medium ${bench.isRefundable ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
                 {bench.isRefundable ? 'Remboursable' : 'Non remboursable'}
               </span>
             )}
@@ -152,33 +152,33 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
         {/* Séjour */}
         {enteteB && (
           <div>
-            <p className="text-[10px] text-neutral-400 uppercase tracking-wide mb-0.5">Séjour</p>
+            <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-0.5">Séjour</p>
             <p className="text-xs font-medium text-neutral-800">{fmtDate(enteteB.du)} → {fmtDate(enteteB.au)}</p>
-            <p className="text-[10px] text-neutral-500">{enteteB.nuite} nuit{enteteB.nuite > 1 ? 's' : ''} · {enteteB.ville}</p>
+            <p className="text-2xs text-neutral-500">{enteteB.nuite} nuit{enteteB.nuite > 1 ? 's' : ''} · {enteteB.ville}</p>
           </div>
         )}
 
         {/* Montant résa */}
         <div>
-          <p className="text-[10px] text-neutral-400 uppercase tracking-wide mb-0.5">Montant résa</p>
+          <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-0.5">Montant résa</p>
           <p className="text-sm font-semibold text-neutral-900 font-mono">{fmt(ligne.puResaMontantAriary)} Ar</p>
           {ligne.puResaMontantDevise > 0 && (
-            <p className="text-[10px] text-neutral-500 font-mono">{ligne.puResaMontantDevise} dev.</p>
+            <p className="text-2xs text-neutral-500 font-mono">{ligne.puResaMontantDevise} dev.</p>
           )}
         </div>
 
         {/* Commission */}
         <div>
-          <p className="text-[10px] text-neutral-400 uppercase tracking-wide mb-0.5">Commission</p>
+          <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-0.5">Commission</p>
           <p className="text-sm font-semibold text-emerald-700 font-mono">{fmt(ligne.commissionUnitaire)} Ar</p>
           {ligne.pourcentageCommission > 0 && (
-            <p className="text-[10px] text-neutral-500">{ligne.pourcentageCommission}%</p>
+            <p className="text-2xs text-neutral-500">{ligne.pourcentageCommission}%</p>
           )}
         </div>
 
         {/* Passagers */}
         <div>
-          <p className="text-[10px] text-neutral-400 uppercase tracking-wide mb-0.5">Passagers</p>
+          <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-0.5">Passagers</p>
           {ligne.passagers?.length > 0 ? (
             <div className="space-y-0.5">
               {ligne.passagers.map((p, i) => (
@@ -186,7 +186,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
                   <span className="text-neutral-400 mr-1">{i + 1}.</span>
                   {p.clientbeneficiaireInfo
                     ? `${p.clientbeneficiaireInfo.prenom} ${p.clientbeneficiaireInfo.nom}`
-                    : <span className="font-mono text-[10px] text-neutral-400">
+                    : <span className="font-mono text-2xs text-neutral-400">
                         {p.clientbeneficiaireInfoId?.slice(0, 10) ?? '—'}…
                       </span>
                   }
@@ -206,14 +206,14 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
 
             {/* ── Col 1 : Tarifs réservation ── */}
             <div>
-              <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-3">
+              <p className="text-2xs font-bold text-neutral-500 uppercase tracking-wide mb-3">
                 Tarifs réservation
               </p>
 
               {/* Benchmarking (référence) */}
               {bench?.deviseHotel?.length > 0 && (
                 <div className="mb-3">
-                  <p className="text-[10px] text-neutral-400 mb-1.5">Tarif référence (Benchmarking)</p>
+                  <p className="text-2xs text-neutral-400 mb-1.5">Tarif référence (Benchmarking)</p>
                   <div className="space-y-1.5">
                     {bench.deviseHotel.map(d => (
                       <div key={d.id} className="bg-white border border-neutral-200 rounded-lg px-3 py-2">
@@ -221,11 +221,11 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
                           <span className="text-xs font-bold font-mono text-neutral-800 bg-neutral-100 px-1.5 py-0.5 rounded">
                             {d.devise.devise}
                           </span>
-                          <span className="text-[10px] text-neutral-400">
+                          <span className="text-2xs text-neutral-400">
                             1 {d.devise.devise} = {fmt(d.tauxChange)} Ar
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-2xs">
                           <span className="text-neutral-500">Nuitée</span>
                           <span className="font-semibold text-neutral-800 font-mono">{d.nuiteDevise} {d.devise.devise}</span>
                           <span className="text-neutral-500">Nuitée</span>
@@ -244,16 +244,16 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
               {/* Réservation réelle */}
               {ligne.numeroResa && (
                 <div>
-                  <p className="text-[10px] text-neutral-400 mb-1.5 flex items-center gap-1.5">
+                  <p className="text-2xs text-neutral-400 mb-1.5 flex items-center gap-1.5">
                     Tarif réservation réelle
                     {ligne.devise && (
-                      <span className="text-[9px] font-bold font-mono text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
+                      <span className="text-2xs font-bold font-mono text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
                         {ligne.devise.devise}
                       </span>
                     )}
                   </p>
                   <div className="bg-white border border-blue-200 rounded-lg px-3 py-2.5 space-y-1.5">
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-2xs">
                       <span className="text-neutral-500">Taux de change</span>
                       <span className="font-semibold text-neutral-800 font-mono">
                         {ligne.devise ? `1 ${ligne.devise.devise} = ` : ''}{fmt(ligne.resaTauxChange)} Ar
@@ -282,12 +282,12 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
 
             {/* ── Col 2 : Confirmation ── */}
             <div>
-              <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-3">
+              <p className="text-2xs font-bold text-neutral-500 uppercase tracking-wide mb-3">
                 Tarifs confirmation
               </p>
               {ligne.puConfPrixNuitHotelAriary > 0 ? (
                 <div className="bg-white border border-green-200 rounded-lg px-3 py-2.5 space-y-1.5">
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-2xs">
                     <span className="text-neutral-500">Prix nuit hôtel</span>
                     <span className="font-semibold text-neutral-800 font-mono">{fmt(ligne.puConfPrixNuitHotelAriary)} Ar</span>
                     <span className="text-neutral-500">Montant nuit hôtel</span>
@@ -309,18 +309,18 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
               {/* Services inclus */}
               {enteteB?.benchService?.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-2">
+                  <p className="text-2xs font-bold text-neutral-500 uppercase tracking-wide mb-2">
                     Services inclus
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {enteteB.benchService.map(s => (
                       <span
                         key={s.id}
-                        className="inline-flex items-center gap-1 text-[10px] font-medium bg-white border border-neutral-200 text-neutral-700 px-2 py-1 rounded-lg"
+                        className="inline-flex items-center gap-1 text-2xs font-medium bg-white border border-neutral-200 text-neutral-700 px-2 py-1 rounded-lg"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
                         {s.serviceSpecifique.libelle}
-                        <span className="text-neutral-300 font-mono text-[9px]">{s.serviceSpecifique.code}</span>
+                        <span className="text-neutral-300 font-mono text-2xs">{s.serviceSpecifique.code}</span>
                       </span>
                     ))}
                   </div>
@@ -329,7 +329,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
 
               {/* Infos séjour complémentaires */}
               {enteteB && (
-                <div className="mt-4 space-y-1 text-[10px]">
+                <div className="mt-4 space-y-1 text-2xs">
                   <p className="font-bold text-neutral-500 uppercase tracking-wide mb-1.5">Infos séjour</p>
                   <div className="bg-white border border-neutral-200 rounded-lg px-3 py-2.5 space-y-1.5">
                     <div className="flex justify-between">
@@ -369,7 +369,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
 
             {/* ── Col 3 : Passagers détaillés ── */}
             <div>
-              <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-3">
+              <p className="text-2xs font-bold text-neutral-500 uppercase tracking-wide mb-3">
                 Passagers
                 <span className="ml-1.5 bg-neutral-200 text-neutral-600 px-1.5 py-0.5 rounded-full">
                   {ligne.passagers?.length ?? 0}
@@ -381,7 +381,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
                   {ligne.passagers.map((p, i) => (
                     <div key={p.id} className="bg-white border border-neutral-200 rounded-lg px-3 py-2.5">
                       <div className="flex items-start gap-2.5">
-                        <div className="w-6 h-6 bg-neutral-900 text-white rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                        <div className="w-6 h-6 bg-neutral-900 text-white rounded-full flex items-center justify-center text-2xs font-bold shrink-0 mt-0.5">
                           {i + 1}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -390,17 +390,17 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
                               <p className="text-xs font-semibold text-neutral-900">
                                 {p.clientbeneficiaireInfo.prenom} {p.clientbeneficiaireInfo.nom}
                               </p>
-                              <p className="text-[10px] text-neutral-500 font-mono mt-0.5">
+                              <p className="text-2xs text-neutral-500 font-mono mt-0.5">
                                 {p.clientbeneficiaireInfo.typeDoc} · {p.clientbeneficiaireInfo.referenceDoc}
                               </p>
                               {p.clientbeneficiaireInfo.tel && (
-                                <p className="text-[10px] text-neutral-400 mt-0.5">
+                                <p className="text-2xs text-neutral-400 mt-0.5">
                                   {p.clientbeneficiaireInfo.tel}
                                 </p>
                               )}
                             </>
                           ) : (
-                            <p className="text-[10px] text-neutral-400 font-mono">
+                            <p className="text-2xs text-neutral-400 font-mono">
                               {p.clientbeneficiaireInfoId?.slice(0, 14) ?? '—'}…
                             </p>
                           )}
@@ -410,14 +410,14 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
                       {/* Préférences de service (string[] de labels) */}
                       {p.servicePreference?.length > 0 && (
                         <div className="mt-2 pt-2 border-t border-neutral-100">
-                          <p className="text-[9px] text-neutral-400 uppercase tracking-wide mb-1">
+                          <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-1">
                             Préférences
                           </p>
                           <div className="flex flex-wrap gap-1">
                             {p.servicePreference.map((pref, idx) => (
                               <span
                                 key={idx}
-                                className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded font-medium"
+                                className="text-2xs bg-indigo-50 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded font-medium"
                               >
                                 {pref}
                               </span>
@@ -432,7 +432,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
                 <div className="border-2 border-dashed border-neutral-200 rounded-lg p-6 text-center">
                   <p className="text-xs text-neutral-400">Aucun passager assigné</p>
                   {ligne.statusLigne === 'INITIALE' && (
-                    <p className="text-[10px] text-neutral-300 mt-1">
+                    <p className="text-2xs text-neutral-300 mt-1">
                       Cliquez sur "Réserver" pour ajouter des passagers
                     </p>
                   )}
@@ -440,7 +440,7 @@ const LigneCard = ({ ligne, enteteStatut, onReserver, onConfirmer }: LigneCardPr
               )}
 
               {bench?.nombreChambre != null && (
-                <div className="mt-3 text-[10px] text-neutral-400 bg-white border border-neutral-100 rounded-lg px-3 py-2">
+                <div className="mt-3 text-2xs text-neutral-400 bg-white border border-neutral-100 rounded-lg px-3 py-2">
                   {bench.nombreChambre} chambre{bench.nombreChambre > 1 ? 's' : ''} · capacité {bench.typeChambre?.capacite ?? '?'} pers.
                 </div>
               )}
@@ -737,7 +737,7 @@ const HotelReservationDetail = () => {
 
                       {tab === 'lignes' && (
                         <span className={`
-                          inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[10px] font-bold
+                          inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-2xs font-bold
                           ${isActive 
                             ? 'bg-blue-50 text-blue-600' 
                             : 'bg-slate-200 text-slate-500'

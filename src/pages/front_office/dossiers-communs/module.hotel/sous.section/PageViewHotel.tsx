@@ -311,7 +311,7 @@ const PageViewHotel = () => {
                       }`}
                     >
                       Liste des Benchmarking
-                      <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${
+                      <span className={`ml-2 px-1.5 py-0.5 rounded-md text-2xs ${
                         activeTabSousSection === 'lignes' ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'
                       }`}>
                         {entetes.length}
@@ -623,37 +623,37 @@ const PageViewHotel = () => {
                                                               >
                                                                 {/* Badge devise */}
                                                                 <div className="flex items-center gap-1.5 mb-2">
-                                                                  <span className="text-[10px] font-bold text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded">
+                                                                  <span className="text-2xs font-bold text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded">
                                                                     {dv.devise?.devise}
                                                                   </span>
-                                                                  <span className="text-[10px] text-neutral-400">
+                                                                  <span className="text-2xs text-neutral-400">
                                                                     Taux : {dv.tauxChange?.toLocaleString('fr-FR')}
                                                                   </span>
                                                                 </div>
 
                                                                 <div className="grid grid-cols-4 gap-3">
                                                                   <div>
-                                                                    <p className="text-[10px] text-neutral-400 mb-0.5">Nuit/Devise</p>
+                                                                    <p className="text-2xs text-neutral-400 mb-0.5">Nuit/Devise</p>
                                                                     <p className="text-xs font-mono font-medium text-neutral-700">
                                                                       {Number(dv.nuiteDevise)?.toLocaleString('fr-FR')}
                                                                       {' '}{dv.devise?.devise}
                                                                     </p>
                                                                   </div>
                                                                   <div>
-                                                                    <p className="text-[10px] text-neutral-400 mb-0.5">Nuit/Ariary</p>
+                                                                    <p className="text-2xs text-neutral-400 mb-0.5">Nuit/Ariary</p>
                                                                     <p className="text-xs font-mono font-medium text-neutral-700">
                                                                       {Number(dv.nuiteAriary)?.toLocaleString('fr-FR')} Ar
                                                                     </p>
                                                                   </div>
                                                                   <div>
-                                                                    <p className="text-[10px] text-neutral-400 mb-0.5">Montant Devise</p>
+                                                                    <p className="text-2xs text-neutral-400 mb-0.5">Montant Devise</p>
                                                                     <p className="text-xs font-mono font-medium text-neutral-700">
                                                                       {Number(dv.montantDevise)?.toLocaleString('fr-FR')}
                                                                       {' '}{dv.devise?.devise}
                                                                     </p>
                                                                   </div>
                                                                   <div>
-                                                                    <p className="text-[10px] text-neutral-400 mb-0.5">Montant Ariary</p>
+                                                                    <p className="text-2xs text-neutral-400 mb-0.5">Montant Ariary</p>
                                                                     <p className="text-xs font-mono font-semibold text-neutral-800">
                                                                       {Number(dv.montantAriary)?.toLocaleString('fr-FR')} Ar
                                                                     </p>
@@ -765,7 +765,7 @@ const PageViewHotel = () => {
                   submitDisabled={!selectedFournisseurId || isBlocked}
                 >
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-widest mb-2">
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
                       Fournisseur <span className="text-red-500">*</span>
                     </label>
                     <select

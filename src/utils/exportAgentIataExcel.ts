@@ -1,6 +1,9 @@
 import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
-import type { EtatVenteLigne } from '../app/front_office/parametre_dashboard/dashboardSlice';
+import {
+  estAnnule, nombreBillets, prixAchatHT, prixAchatTTC, taxeAchat, telechargerClasseur, trierParDate, type LigneAchat,
+} from './etatVenteCompagnie';
+
+// Modèle Air France « RAPPORT de VENTES des AGENTS I.A.T.A ». Prix d'ACHAT uniquement (voir etatVenteCompagnie.ts).
 
 interface AgenceInfo {
   nom: string;
@@ -9,13 +12,12 @@ interface AgenceInfo {
 }
 
 interface AgentIataExportOptions {
-  lignes: EtatVenteLigne[];
-  fournisseurNom: string;   // filtre exact sur fournisseur.libelle
+  lignes: LigneAchat[];
+  fournisseurNom: string;   // nom de fichier
   codeCourt: string;        // ex: "AF" -> utilisé dans "Dû à AF"
   agence: AgenceInfo;
   periodeLabel: string;     // ex: "22 FEVRIER 2025 AU 01 MARS 2026"
   currency?: string;        // défaut "MGA"
-  statutAnnule?: string;    // défaut "annuler"
 }
 
 const YELLOW: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF9C4' } };
@@ -37,7 +39,7 @@ const setCell = (
   sheet: ExcelJS.Worksheet,
   row: number,
   col: number,
-  value: any,
+  value: ExcelJS.CellValue,
   opts?: { bold?: boolean; fill?: ExcelJS.Fill; align?: Partial<ExcelJS.Alignment>; numFmt?: string; border?: Partial<ExcelJS.Borders> }
 ) => {
   const cell = sheet.getCell(row, col);
@@ -94,7 +96,7 @@ function buildHeaderBlock(
 // ─── Onglet VENTES (regroupé par jour) ──────────────────────
 function buildVentesSheet(
   workbook: ExcelJS.Workbook,
-  data: EtatVenteLigne[],
+  data: LigneAchat[],
   agence: AgenceInfo,
   periodeLabel: string,
   currency: string,
@@ -131,8 +133,8 @@ function buildVentesSheet(
   row++;
 
   // ── Regroupement par jour ──
-  const parJour = data.reduce<Record<string, EtatVenteLigne[]>>((acc, l) => {
-    const key = formatDateShort(l.dateTransaction);
+  const parJour = data.reduce<Record<string, LigneAchat[]>>((acc, l) => {
+    const key = formatDateShort(l.dateEmission);
     if (!acc[key]) acc[key] = [];
     acc[key].push(l);
     return acc;
@@ -144,19 +146,12 @@ function buildVentesSheet(
   const ttcCells: string[] = [];
 
   Object.entries(parJour)
-    .sort(([, a], [, b]) => new Date(a[0].dateTransaction).getTime() - new Date(b[0].dateTransaction).getTime())
+    .sort(([, a], [, b]) => new Date(a[0].dateEmission).getTime() - new Date(b[0].dateEmission).getTime())
     .forEach(([dateKey, itemsJour]) => {
-      const nbBillets = itemsJour.reduce(
-        (s, l) =>
-          s +
-          (l.clientBeneficiaire
-            ?.flatMap((cb) => cb.clientbeneficiaireInfo?.flatMap((i) => i.billet.filter((b) => b.numeroBillet)) ?? [])
-            .length || 0),
-        0
-      );
-      const totalTTC = itemsJour.reduce((s, l) => s + l.fcCAriary, 0);
-      const totalTaxes = itemsJour.reduce((s, l) => s + l.montantTaxeAriary, 0);
-      const totalHT = totalTTC - totalTaxes;
+      const nbBillets = itemsJour.reduce((s, l) => s + nombreBillets(l), 0);
+      const totalHT = itemsJour.reduce((s, l) => s + prixAchatHT(l), 0);
+      const totalTaxes = itemsJour.reduce((s, l) => s + taxeAchat(l), 0);
+      const totalTTC = itemsJour.reduce((s, l) => s + prixAchatTTC(l), 0);
 
       setCell(sheet, row, 1, dateKey, { align: { horizontal: 'center' } });
       setCell(sheet, row, 2, String(nbBillets).padStart(2, '0'), { align: { horizontal: 'center' } });
@@ -208,7 +203,7 @@ function buildVentesSheet(
 // ─── Onglet REMBOURSEMENTS (une ligne par billet annulé) ────
 function buildRemboursementsSheet(
   workbook: ExcelJS.Workbook,
-  data: EtatVenteLigne[],
+  data: LigneAchat[],
   agence: AgenceInfo,
   periodeLabel: string,
   currency: string
@@ -249,18 +244,16 @@ function buildRemboursementsSheet(
   const taxCells: string[] = [];
   const ttcCells: string[] = [];
 
-  const sorted = data
-    .slice()
-    .sort((a, b) => new Date(a.dateTransaction).getTime() - new Date(b.dateTransaction).getTime());
+  const sorted = trierParDate(data);
 
   sorted.forEach((l) => {
-    const ttc = l.fcCAriary;
-    const taxes = l.montantTaxeAriary;
-    const ht = ttc - taxes;
+    const ht = prixAchatHT(l);
+    const taxes = taxeAchat(l);
+    const ttc = prixAchatTTC(l);
 
-    setCell(sheet, row, 1, formatDateShort(l.dateTransaction), { align: { horizontal: 'center' } });
-    setCell(sheet, row, 2, l.numDosPrestation, { align: { horizontal: 'center' } });
-    setCell(sheet, row, 3, l.prestation, { align: { horizontal: 'left' } });
+    setCell(sheet, row, 1, formatDateShort(l.dateEmission), { align: { horizontal: 'center' } });
+    setCell(sheet, row, 2, l.referenceLigne, { align: { horizontal: 'center' } });
+    setCell(sheet, row, 3, l.itineraire, { align: { horizontal: 'left' } });
     setCell(sheet, row, 4, ht, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
     setCell(sheet, row, 5, taxes, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
     setCell(sheet, row, 6, ttc, { numFmt: '#,##0.00', align: { horizontal: 'right' } });
@@ -320,25 +313,15 @@ export async function exportAgentIataExcel(opts: AgentIataExportOptions) {
     agence,
     periodeLabel,
     currency = 'MGA',
-    statutAnnule = 'annuler',
   } = opts;
 
-  const dataFournisseur = lignes.filter(
-    (l) => l.fournisseur?.libelle?.toLowerCase() === fournisseurNom.toLowerCase()
-  );
-
-  const ventesData = dataFournisseur.filter((l) => l.statutTransaction !== statutAnnule);
-  const remboursementsData = dataFournisseur.filter((l) => l.statutTransaction === statutAnnule);
+  const ventesData = lignes.filter((l) => !estAnnule(l));
+  const remboursementsData = lignes.filter(estAnnule);
 
   const workbook = new ExcelJS.Workbook();
 
   buildVentesSheet(workbook, ventesData, agence, periodeLabel, currency, codeCourt);
   buildRemboursementsSheet(workbook, remboursementsData, agence, periodeLabel, currency);
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const fileName = `Rapport_IATA_${fournisseurNom.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  saveAs(blob, fileName);
+  await telechargerClasseur(workbook, 'Rapport_IATA', fournisseurNom, periodeLabel);
 }

@@ -107,9 +107,9 @@ const ModalSendCadeau = ({ client, onClose, onSuccess }: Props) => {
         {/* Destinataire — toujours visible */}
         <div className="rounded-lg bg-gray-50 border border-gray-100 px-4 py-3 flex items-center justify-between">
           <div>
-            <p className="text-[11px] text-gray-400 mb-0.5">Destinataire</p>
+            <p className="text-2xs text-gray-400 mb-0.5">Destinataire</p>
             <p className="text-sm font-medium text-gray-900">{nom}</p>
-            <p className="text-[11px] text-gray-400">{client.clientBeneficiaire.code}</p>
+            <p className="text-2xs text-gray-400">{client.clientBeneficiaire.code}</p>
           </div>
           <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
             client.clientBeneficiaire.typeClient === 'GOLD'   ? 'bg-yellow-100 text-yellow-700' :
@@ -154,16 +154,16 @@ const ModalSendCadeau = ({ client, onClose, onSuccess }: Props) => {
                       </span>
                     </div>
                     <div className="mt-1.5 ml-5 flex gap-3">
-                      <span className="text-[11px] text-gray-400">
+                      <span className="text-2xs text-gray-400">
                         Miles : {c.milesInf.toLocaleString('fr-FR')} – {c.milesSup.toLocaleString('fr-FR')}
                       </span>
-                      <span className={`text-[11px] font-medium ${
+                      <span className={`text-2xs font-medium ${
                         c.status === 'ACTIF' ? 'text-green-600' : 'text-gray-400'
                       }`}>
                         {formatStatut(c.status)}
                       </span>
                     </div>
-                    <p className="mt-1 ml-5 text-[11px] text-gray-400">{c.proposition}</p>
+                    <p className="mt-1 ml-5 text-2xs text-gray-400">{c.proposition}</p>
                   </button>
                 ))}
 
@@ -200,7 +200,7 @@ const ModalSendCadeau = ({ client, onClose, onSuccess }: Props) => {
                 <GiftIcon size={13} strokeWidth={1.5} className="text-yellow-500 shrink-0" />
                 <div>
                   <p className="text-xs font-medium text-yellow-800">{cadeauSelectionne.cadeau}</p>
-                  <p className="text-[11px] text-yellow-600">{cadeauSelectionne.proposition}</p>
+                  <p className="text-2xs text-yellow-600">{cadeauSelectionne.proposition}</p>
                 </div>
               </div>
             )}

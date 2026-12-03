@@ -3,8 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { fetchEvolutionByYear } from '../../../../app/front_office/parametre_dashboard/dashboardSlice';
 import type { ModuleEvolution, MoisEvolution } from '../../../../app/front_office/parametre_dashboard/dashboardSlice';
 import type { AppDispatch, RootState } from '../../../../app/store';
-import { FiArrowLeft } from 'react-icons/fi';
-import { Calendar, LayoutDashboard } from 'lucide-react';
+import { FiArrowLeft, FiAlertCircle, FiRefreshCw } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import {
   Chart as ChartJS,
@@ -63,9 +62,9 @@ const formatMoney = (value: number) =>
 
 const TABS = [
   { id: 'dossiers',  label: 'Dossiers' },
-  { id: 'financier', label: 'CA / Commission / Engagement' },
-  { id: 'ca_detail', label: 'CA par Prestation' },
-  { id: 'fc_detail', label: 'Engagement par Prestation' },
+  { id: 'financier', label: 'CA · Commission · Engagement' },
+  { id: 'ca_detail', label: 'CA par prestation' },
+  { id: 'fc_detail', label: 'Engagement par prestation' },
 ];
 
 // ─── Options Chart.js ─────────────────────────────────────────
@@ -79,12 +78,12 @@ const baseOptions = {
   },
   scales: {
     x: {
-      grid: { color: 'rgba(0,0,0,0.04)' },
-      ticks: { font: { size: 11 }, autoSkip: false, maxRotation: 0 },
+      grid: { color: '#f1f5f9' },
+      ticks: { font: { size: 11 }, color: '#94a3b8', autoSkip: false, maxRotation: 0 },
     },
     y: {
-      grid: { color: 'rgba(0,0,0,0.04)' },
-      ticks: { font: { size: 11 } },
+      grid: { color: '#f1f5f9' },
+      ticks: { font: { size: 11 }, color: '#94a3b8' },
     },
   },
 };
@@ -109,7 +108,7 @@ const financierMonthOptions = {
   indexAxis: 'y' as const,
   scales: {
     x: {
-      grid: { color: 'rgba(0,0,0,0.04)' },
+      grid: { color: '#f1f5f9' },
       ticks: {
         font: { size: 11 },
         callback: (v: any) => {
@@ -120,8 +119,8 @@ const financierMonthOptions = {
       },
     },
     y: {
-      grid: { color: 'rgba(0,0,0,0.04)' },
-      ticks: { font: { size: 11 } },
+      grid: { color: '#f1f5f9' },
+      ticks: { font: { size: 11 }, color: '#94a3b8' },
     },
   },
 };
@@ -134,7 +133,7 @@ const donutOptions = {
     legend: {
       display: true,
       position: 'right' as const,
-      labels: { font: { size: 12 }, boxWidth: 12, padding: 12 },
+      labels: { font: { size: 11 }, color: '#475569', boxWidth: 10, padding: 10, usePointStyle: true },
     },
     tooltip: {
       callbacks: {
@@ -153,7 +152,7 @@ const donutMoneyOptions = {
     legend: {
       display: true,
       position: 'right' as const,
-      labels: { font: { size: 12 }, boxWidth: 12, padding: 12 },
+      labels: { font: { size: 11 }, color: '#475569', boxWidth: 10, padding: 10, usePointStyle: true },
     },
     tooltip: {
       callbacks: {
@@ -174,16 +173,19 @@ interface KpiCardProps {
 }
 
 const KpiCard: React.FC<KpiCardProps> = ({ label, value, sub, colorHex }) => (
-  <div className="bg-gray-50 rounded-xl p-4">
-    <p className="text-[11px] font-medium uppercase tracking-widest text-gray-400 mb-1">{label}</p>
-    <p className="text-2xl font-semibold truncate" style={{ color: colorHex }}>{value}</p>
-    <p className="text-[11px] text-gray-400 mt-1">{sub}</p>
+  <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
+    <p className="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wide text-slate-400">
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: colorHex }} />
+      <span className="truncate">{label}</span>
+    </p>
+    <p className="mt-1 truncate text-xl font-semibold tabular-nums text-slate-900">{value}</p>
+    <p className="mt-0.5 text-2xs text-slate-400">{sub}</p>
   </div>
 );
 
 interface LegendItemProps { color: string; label: string; dashed?: boolean; }
 const LegendItem: React.FC<LegendItemProps> = ({ color, label, dashed }) => (
-  <span className="flex items-center gap-1.5 text-xs text-gray-500">
+  <span className="flex items-center gap-1.5 text-2xs text-slate-500">
     <span
       className="inline-block w-2.5 h-2.5 rounded-sm"
       style={{
@@ -205,12 +207,14 @@ interface ChartCardProps {
 const ChartCard: React.FC<ChartCardProps> = ({
   title, subtitle, legend, children, height = 260,
 }) => (
-  <div className="bg-white border border-gray-100 rounded-2xl p-5">
-    <div className="mb-3">
-      <p className="text-sm font-medium text-gray-600">{title}</p>
-      {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+  <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="mb-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+      <div>
+        <p className="text-tableau font-semibold text-slate-800">{title}</p>
+        {subtitle && <p className="mt-0.5 text-xs text-slate-400">{subtitle}</p>}
+      </div>
+      {legend && <div className="flex flex-wrap gap-3">{legend}</div>}
     </div>
-    {legend && <div className="flex flex-wrap gap-3 mb-3">{legend}</div>}
     <div style={{ position: 'relative', height }}>
       {children}
     </div>
@@ -229,6 +233,7 @@ interface YearFilterProps {
   customStart: number;
   customEnd: number;
   onCustomRangeChange: (start: number, end: number) => void;
+  colorOf: (year: number) => string;
 }
 
 const YearFilter: React.FC<YearFilterProps> = ({
@@ -241,13 +246,10 @@ const YearFilter: React.FC<YearFilterProps> = ({
   customStart,
   customEnd,
   onCustomRangeChange,
+  colorOf,
 }) => {
-  const pillBase = "px-3.5 py-2 text-sm font-medium rounded-lg transition-colors border";
-  const pillActive   = "bg-indigo-600 text-white border-indigo-600";
-  const pillInactive = "bg-gray-50 text-gray-600 hover:bg-gray-100 border-gray-200";
-  const pillDisabled = "bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed";
-
   const comparisonLimitReached = comparisonYears.length >= MAX_COMPARISON_YEARS;
+  const selectCls = 'h-8 cursor-pointer rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200';
 
   // Le mois de début prend toujours le 1er jour, le mois de fin son dernier jour
   // (28/29/30/31 selon le mois et l'année de référence, pour gérer les années bissextiles).
@@ -255,92 +257,51 @@ const YearFilter: React.FC<YearFilterProps> = ({
   const lastDayEnd = getLastDayOfMonth(customEnd);
 
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 space-y-5">
-      {/* SECTION 1 : Année de référence */}
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
-          Année de référence
-        </p>
-        <select
-          value={referenceYear}
-          onChange={(e) => onReferenceYearChange(parseInt(e.target.value, 10))}
-          className="px-3 py-2.5 border border-gray-200 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-        >
-          {referenceYearOptions.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      {/* Année de référence */}
+      <label className="flex items-center gap-2 text-2xs font-medium text-slate-500">
+        Année
+        <select value={referenceYear} onChange={(e) => onReferenceYearChange(parseInt(e.target.value, 10))} className={`${selectCls} font-semibold`}>
+          {referenceYearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+      </label>
+
+      {/* Années de comparaison */}
+      <div className="flex flex-wrap items-center gap-1.5" title={`Jusqu'à ${MAX_COMPARISON_YEARS} années antérieures à ${referenceYear}`}>
+        <span className="mr-0.5 text-2xs font-medium text-slate-500">Comparer avec</span>
+        {comparisonYearOptions.slice(0, 6).map((y) => {
+          const active = comparisonYears.includes(y);
+          const disabled = !active && comparisonLimitReached;
+          return (
+            <button key={y} type="button" disabled={disabled} onClick={() => onToggleComparisonYear(y)}
+              className={[
+                'flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors',
+                active ? 'border-slate-900 bg-slate-900 text-white'
+                  : disabled ? 'cursor-not-allowed border-slate-100 text-slate-300'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900',
+              ].join(' ')}>
+              {active && <span className="h-1.5 w-1.5 rounded-full" style={{ background: colorOf(y) }} />}
+              {y}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Plage de mois */}
+      <div className="flex items-center gap-2 text-2xs font-medium text-slate-500">
+        Du
+        <select value={customStart} onChange={(e) => onCustomRangeChange(parseInt(e.target.value, 10), customEnd)} className={selectCls}>
+          {MOIS_LABELS.map((label, index) => <option key={index} value={index}>1 {label}</option>)}
+        </select>
+        au
+        <select value={customEnd} onChange={(e) => onCustomRangeChange(customStart, parseInt(e.target.value, 10))} className={selectCls}>
+          {MOIS_LABELS.map((label, index) => <option key={index} value={index}>{getLastDayOfMonth(index)} {label}</option>)}
         </select>
       </div>
 
-      {/* SECTION 2 : Années de comparaison */}
-      <div className="border-t border-gray-100 pt-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-1">
-          Années à comparer (jusqu'à {MAX_COMPARISON_YEARS})
-        </p>
-        <p className="text-[11px] text-gray-400 mb-3">
-          Uniquement des années antérieures à {referenceYear}. {comparisonYears.length}/{MAX_COMPARISON_YEARS} sélectionnée(s).
-        </p>
-        <div className="flex gap-2 flex-wrap">
-          {comparisonYearOptions.map((y) => {
-            const active = comparisonYears.includes(y);
-            const disabled = !active && comparisonLimitReached;
-            return (
-              <button
-                key={y}
-                type="button"
-                disabled={disabled}
-                onClick={() => onToggleComparisonYear(y)}
-                className={`${pillBase} ${active ? pillActive : disabled ? pillDisabled : pillInactive}`}
-              >
-                {y}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* SECTION 3 : Plage de mois */}
-      <div className="border-t border-gray-100 pt-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
-          Plage de mois
-        </p>
-        <div className="grid grid-cols-2 gap-4 max-w-md">
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-2">
-              Mois de début
-            </label>
-            <select
-              value={customStart}
-              onChange={(e) => onCustomRangeChange(parseInt(e.target.value, 10), customEnd)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-            >
-              {MOIS_LABELS.map((label, index) => (
-                <option key={index} value={index}>{label} (jour 1)</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-2">
-              Mois de fin
-            </label>
-            <select
-              value={customEnd}
-              onChange={(e) => onCustomRangeChange(customStart, parseInt(e.target.value, 10))}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-            >
-              {MOIS_LABELS.map((label, index) => (
-                <option key={index} value={index}>{label} (jour {getLastDayOfMonth(index)})</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded-lg max-w-md">
-          <p className="text-xs text-indigo-700 font-medium">
-            <Calendar size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Période retenue : du 1 {MOIS_LABELS[customStart]} au {lastDayEnd} {MOIS_LABELS[customEnd]} (base {referenceYear})
-          </p>
-        </div>
-      </div>
+      <p className="ml-auto text-xs text-slate-400">
+        Période : <span className="font-medium text-slate-700">1 {MOIS_LABELS[customStart]} – {lastDayEnd} {MOIS_LABELS[customEnd]} {referenceYear}</span>
+      </p>
     </div>
   );
 };
@@ -594,67 +555,63 @@ const PageTableauBord: React.FC = () => {
   // ─────────────────────────────────────────────────────────────
 
   return (
-    <div className="p-6 space-y-4 bg-white">
+    <div className="flex h-full flex-col overflow-hidden bg-slate-50 font-sans text-sm text-slate-900">
 
-      {/* HEADER */}
-      <div className="flex items-center gap-4 pb-4 border-b border-gray-100">
-        <button
-          onClick={() => navigate(-1)}
-          className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded-xl bg-white hover:bg-gray-50 transition-colors"
-        >
-          <FiArrowLeft size={18} />
-        </button>
-        <div>
-          <h2 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
-            <LayoutDashboard className="text-indigo-600" size={20} />
-            Tableau de bord
-          </h2>
-          <p className="text-sm text-gray-400 italic">Vue d'ensemble des performances</p>
-        </div>
-      </div>
-
-      {/* FILTRAGE ANNÉES + PLAGE DE MOIS */}
-      <YearFilter
-        referenceYear={referenceYear}
-        referenceYearOptions={referenceYearOptions}
-        onReferenceYearChange={handleReferenceYearChange}
-        comparisonYears={comparisonYears}
-        comparisonYearOptions={comparisonYearOptions}
-        onToggleComparisonYear={handleToggleComparisonYear}
-        customStart={customStart}
-        customEnd={customEnd}
-        onCustomRangeChange={(start, end) => {
-          setCustomStart(start);
-          setCustomEnd(end);
-        }}
-      />
-
-      {/* TABS */}
-      <div className="flex gap-1 border-b border-gray-100">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${
-              activeTab === tab.id
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-gray-400 hover:text-gray-600'
-            }`}
-          >
-            {tab.label}
+      {/* ── En-tête : retour, titre et onglets sur une seule ligne ── */}
+      <header className="shrink-0 border-b border-slate-200 bg-white px-4">
+        <div className="flex h-12 items-center gap-3">
+          <button type="button" onClick={() => navigate(-1)} title="Retour"
+            className="rounded-lg p-1.5 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900">
+            <FiArrowLeft size={16} />
           </button>
-        ))}
+          <h1 className="whitespace-nowrap text-base font-semibold tracking-tight text-slate-900">Tableau de bord</h1>
+          <p className="hidden truncate text-xs text-slate-400 xl:block">Vue d'ensemble des performances</p>
+          <div className="h-5 w-px shrink-0 bg-slate-200" />
+          <nav className="flex h-full items-stretch gap-5">
+            {TABS.map((tab) => (
+              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
+                className={`relative whitespace-nowrap text-tableau font-medium transition-colors ${activeTab === tab.id ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'}`}>
+                {tab.label}
+                <span className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full ${activeTab === tab.id ? 'bg-slate-900' : 'bg-transparent'}`} />
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      {/* ── Filtres : années et plage de mois ── */}
+      <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2">
+        <YearFilter
+          referenceYear={referenceYear}
+          referenceYearOptions={referenceYearOptions}
+          onReferenceYearChange={handleReferenceYearChange}
+          comparisonYears={comparisonYears}
+          comparisonYearOptions={comparisonYearOptions}
+          onToggleComparisonYear={handleToggleComparisonYear}
+          customStart={customStart}
+          customEnd={customEnd}
+          onCustomRangeChange={(start, end) => {
+            setCustomStart(start);
+            setCustomEnd(end);
+          }}
+          colorOf={getYearColor}
+        />
       </div>
 
+      <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
       {isLoading && (
-        <p className="text-sm text-gray-400 animate-pulse pt-4">Chargement des données...</p>
+        <div className="flex items-center justify-center py-20 text-slate-400">
+          <FiRefreshCw size={18} className="mr-3 animate-spin text-slate-500" /> Chargement des données…
+        </div>
       )}
       {!isLoading && hasError && (
-        <p className="text-sm text-red-500 pt-4">{errorMessage}</p>
+        <div className="flex items-center gap-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2.5 text-tableau text-red-700">
+          <FiAlertCircle size={18} /> <span>{errorMessage}</span>
+        </div>
       )}
 
       {!isLoading && !hasError && (
-        <div className="space-y-5">
+        <div className="space-y-4">
 
           {/* ══ DOSSIERS ══ */}
           {activeTab === 'dossiers' && (
@@ -700,8 +657,8 @@ const PageTableauBord: React.FC = () => {
               </div>
 
               {/* ─── Détail mois sélectionné par module ─── */}
-              <div className="border-t border-gray-100 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
+              <div className="border-t border-slate-200 pt-4">
+                <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">
                   Détail par prestation — {moisLabel}
                 </p>
 
@@ -722,20 +679,20 @@ const PageTableauBord: React.FC = () => {
                 </div>
 
                 {/* Tableau récap par module */}
-                <div className="mt-4 bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+                <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-gray-50 text-gray-400 text-xs uppercase tracking-wide">
-                        <th className="text-left px-4 py-3 font-medium">Module</th>
+                      <tr className="bg-slate-50 text-2xs font-semibold text-slate-500">
+                        <th className="text-left px-3 py-2.5 font-medium">Module</th>
                         {sortedYears.map((y) => (
-                          <th key={y} className="text-right px-4 py-3 font-medium whitespace-nowrap">Dossiers {y}</th>
+                          <th key={y} className="text-right px-3 py-2.5 font-medium whitespace-nowrap">Dossiers {y}</th>
                         ))}
                         {singleComparisonYear !== null && (
-                          <th className="text-right px-4 py-3 font-medium">Évolution</th>
+                          <th className="text-right px-3 py-2.5 font-medium">Évolution</th>
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-slate-100">
                       {moduleNamesMonth.map((name) => {
                         const curr = modulesByYearMonth[referenceYear]?.find((m) => m.moduleName === name)?.nombreDossiers ?? 0;
                         const prev = singleComparisonYear !== null
@@ -744,31 +701,31 @@ const PageTableauBord: React.FC = () => {
                         const diff = curr - prev;
                         const pct  = prev > 0 ? ((diff / prev) * 100).toFixed(1) : '—';
                         return (
-                          <tr key={name} className="hover:bg-gray-50 transition-colors">
-                            <td className="px-4 py-3 flex items-center gap-2">
+                          <tr key={name} className="transition-colors hover:bg-slate-50">
+                            <td className="px-3 py-2.5 flex items-center gap-2">
                               <span
                                 className="inline-block w-2.5 h-2.5 rounded-sm"
                                 style={{ background: getModuleColor(name) }}
                               />
-                              <span className="font-medium text-gray-700">{name}</span>
+                              <span className="font-medium text-slate-700">{name}</span>
                             </td>
                             {sortedYears.map((y) => (
-                              <td key={y} className="px-4 py-3 text-right text-gray-700">
+                              <td key={y} className="px-3 py-2.5 text-right tabular-nums text-slate-700">
                                 {modulesByYearMonth[y]?.find((m) => m.moduleName === name)?.nombreDossiers ?? 0}
                               </td>
                             ))}
                             {singleComparisonYear !== null && (
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-3 py-2.5 text-right">
                                 {prev > 0 ? (
                                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                                     diff >= 0
                                       ? 'bg-emerald-50 text-emerald-600'
-                                      : 'bg-red-50 text-red-500'
+                                      : 'bg-red-50 text-red-600'
                                   }`}>
                                     {diff >= 0 ? '+' : ''}{pct}%
                                   </span>
                                 ) : (
-                                  <span className="text-gray-300 text-xs">—</span>
+                                  <span className="text-slate-300 text-xs">—</span>
                                 )}
                               </td>
                             )}
@@ -787,7 +744,7 @@ const PageTableauBord: React.FC = () => {
             <>
               {financierByYear.map((f) => (
                 <div key={f.year}>
-                  <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{f.year}</p>
+                  <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">{f.year}</p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <KpiCard label="CA total"          value={formatMoney(f.totalCA)}   sub={`période ${f.year}`} colorHex={f.color} />
                     <KpiCard label="Engagement total"  value={formatMoney(f.totalFC)}   sub={`période ${f.year}`} colorHex={f.color} />
@@ -797,7 +754,7 @@ const PageTableauBord: React.FC = () => {
               ))}
 
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400 mt-1">
+                <p className="mb-2 mt-1 text-2xs font-semibold uppercase tracking-wide text-slate-400">
                   {moisLabel} {referenceYear}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -833,8 +790,8 @@ const PageTableauBord: React.FC = () => {
               </div>
 
               {/* ─── Détail mois sélectionné par module ─── */}
-              <div className="border-t border-gray-100 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
+              <div className="border-t border-slate-200 pt-4">
+                <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">
                   Détail par prestation — {moisLabel}
                 </p>
 
@@ -871,39 +828,39 @@ const PageTableauBord: React.FC = () => {
                 </div>
 
                 {/* Tableau récap */}
-                <div className="mt-4 bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+                <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-gray-50 text-gray-400 text-xs uppercase tracking-wide">
-                        <th rowSpan={2} className="text-left px-4 py-3 font-medium align-bottom">Module</th>
+                      <tr className="bg-slate-50 text-2xs font-semibold text-slate-500">
+                        <th rowSpan={2} className="text-left px-3 py-2.5 font-medium align-bottom">Module</th>
                         {sortedYears.map((y) => (
-                          <th key={y} colSpan={3} className="text-center px-4 py-2 font-medium border-l border-gray-100">{y}</th>
+                          <th key={y} colSpan={3} className="text-center px-4 py-2 font-medium border-l border-slate-100">{y}</th>
                         ))}
                       </tr>
-                      <tr className="bg-gray-50 text-gray-400 text-xs uppercase tracking-wide">
+                      <tr className="bg-slate-50 text-2xs font-semibold text-slate-500">
                         {sortedYears.map((y) => (
                           <React.Fragment key={y}>
-                            <th className="text-right px-4 py-2 font-medium border-l border-gray-100">CA</th>
+                            <th className="text-right px-4 py-2 font-medium border-l border-slate-100">CA</th>
                             <th className="text-right px-4 py-2 font-medium">Eng.</th>
                             <th className="text-right px-4 py-2 font-medium">Comm.</th>
                           </React.Fragment>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-slate-100">
                       {moduleNamesMonth.map((name) => (
-                        <tr key={name} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-4 py-3 flex items-center gap-2 whitespace-nowrap">
+                        <tr key={name} className="transition-colors hover:bg-slate-50">
+                          <td className="px-3 py-2.5 flex items-center gap-2 whitespace-nowrap">
                             <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: getModuleColor(name) }} />
-                            <span className="font-medium text-gray-700">{name}</span>
+                            <span className="font-medium text-slate-700">{name}</span>
                           </td>
                           {sortedYears.map((y) => {
                             const mod = modulesByYearMonth[y]?.find((m) => m.moduleName === name);
                             return (
                               <React.Fragment key={y}>
-                                <td className="px-4 py-3 text-right text-blue-600 font-semibold border-l border-gray-50 whitespace-nowrap">{formatMoney(mod?.chiffreAffaire ?? 0)}</td>
-                                <td className="px-4 py-3 text-right text-orange-500 font-semibold whitespace-nowrap">{formatMoney(mod?.engagementFournisseur ?? 0)}</td>
-                                <td className="px-4 py-3 text-right text-emerald-600 font-semibold whitespace-nowrap">{formatMoney(mod?.commission ?? 0)}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-blue-600 font-semibold border-l border-slate-100 whitespace-nowrap">{formatMoney(mod?.chiffreAffaire ?? 0)}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-orange-500 font-semibold whitespace-nowrap">{formatMoney(mod?.engagementFournisseur ?? 0)}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-emerald-600 font-semibold whitespace-nowrap">{formatMoney(mod?.commission ?? 0)}</td>
                               </React.Fragment>
                             );
                           })}
@@ -947,8 +904,8 @@ const PageTableauBord: React.FC = () => {
               </div>
 
               {/* ─── Détail mois sélectionné ─── */}
-              <div className="border-t border-gray-100 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
+              <div className="border-t border-slate-200 pt-4">
+                <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">
                   Détail CA par prestation — {moisLabel}
                 </p>
 
@@ -969,20 +926,20 @@ const PageTableauBord: React.FC = () => {
                 </div>
 
                 {/* Tableau récap CA */}
-                <div className="mt-4 bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+                <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-gray-50 text-gray-400 text-xs uppercase tracking-wide">
-                        <th className="text-left px-4 py-3 font-medium">Module</th>
+                      <tr className="bg-slate-50 text-2xs font-semibold text-slate-500">
+                        <th className="text-left px-3 py-2.5 font-medium">Module</th>
                         {sortedYears.map((y) => (
-                          <th key={y} className="text-right px-4 py-3 font-medium whitespace-nowrap">CA {y}</th>
+                          <th key={y} className="text-right px-3 py-2.5 font-medium whitespace-nowrap">CA {y}</th>
                         ))}
                         {singleComparisonYear !== null && (
-                          <th className="text-right px-4 py-3 font-medium">Évolution</th>
+                          <th className="text-right px-3 py-2.5 font-medium">Évolution</th>
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-slate-100">
                       {moduleNamesMonth.map((name) => {
                         const curr = modulesByYearMonth[referenceYear]?.find((m) => m.moduleName === name)?.chiffreAffaire ?? 0;
                         const prev = singleComparisonYear !== null
@@ -991,25 +948,25 @@ const PageTableauBord: React.FC = () => {
                         const diff = curr - prev;
                         const pct  = prev > 0 ? ((diff / prev) * 100).toFixed(1) : '—';
                         return (
-                          <tr key={name} className="hover:bg-gray-50 transition-colors">
-                            <td className="px-4 py-3 flex items-center gap-2">
+                          <tr key={name} className="transition-colors hover:bg-slate-50">
+                            <td className="px-3 py-2.5 flex items-center gap-2">
                               <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: getModuleColor(name) }} />
-                              <span className="font-medium text-gray-700">{name}</span>
+                              <span className="font-medium text-slate-700">{name}</span>
                             </td>
                             {sortedYears.map((y) => (
-                              <td key={y} className="px-4 py-3 text-right text-gray-700 whitespace-nowrap">
+                              <td key={y} className="px-3 py-2.5 text-right tabular-nums text-slate-700 whitespace-nowrap">
                                 {formatMoney(modulesByYearMonth[y]?.find((m) => m.moduleName === name)?.chiffreAffaire ?? 0)}
                               </td>
                             ))}
                             {singleComparisonYear !== null && (
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-3 py-2.5 text-right">
                                 {prev > 0 ? (
                                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                                    diff >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-500'
+                                    diff >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'
                                   }`}>
                                     {diff >= 0 ? '+' : ''}{pct}%
                                   </span>
-                                ) : <span className="text-gray-300 text-xs">—</span>}
+                                ) : <span className="text-slate-300 text-xs">—</span>}
                               </td>
                             )}
                           </tr>
@@ -1053,8 +1010,8 @@ const PageTableauBord: React.FC = () => {
               </div>
 
               {/* ─── Détail mois sélectionné ─── */}
-              <div className="border-t border-gray-100 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
+              <div className="border-t border-slate-200 pt-4">
+                <p className="mb-2 text-2xs font-semibold uppercase tracking-wide text-slate-400">
                   Détail engagement par prestation — {moisLabel}
                 </p>
 
@@ -1075,20 +1032,20 @@ const PageTableauBord: React.FC = () => {
                 </div>
 
                 {/* Tableau récap Engagement */}
-                <div className="mt-4 bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+                <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-gray-50 text-gray-400 text-xs uppercase tracking-wide">
-                        <th className="text-left px-4 py-3 font-medium">Module</th>
+                      <tr className="bg-slate-50 text-2xs font-semibold text-slate-500">
+                        <th className="text-left px-3 py-2.5 font-medium">Module</th>
                         {sortedYears.map((y) => (
-                          <th key={y} className="text-right px-4 py-3 font-medium whitespace-nowrap">Engagement {y}</th>
+                          <th key={y} className="text-right px-3 py-2.5 font-medium whitespace-nowrap">Engagement {y}</th>
                         ))}
                         {singleComparisonYear !== null && (
-                          <th className="text-right px-4 py-3 font-medium">Évolution</th>
+                          <th className="text-right px-3 py-2.5 font-medium">Évolution</th>
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50">
+                    <tbody className="divide-y divide-slate-100">
                       {moduleNamesMonth.map((name) => {
                         const curr = modulesByYearMonth[referenceYear]?.find((m) => m.moduleName === name)?.engagementFournisseur ?? 0;
                         const prev = singleComparisonYear !== null
@@ -1097,25 +1054,25 @@ const PageTableauBord: React.FC = () => {
                         const diff = curr - prev;
                         const pct  = prev > 0 ? ((diff / prev) * 100).toFixed(1) : '—';
                         return (
-                          <tr key={name} className="hover:bg-gray-50 transition-colors">
-                            <td className="px-4 py-3 flex items-center gap-2">
+                          <tr key={name} className="transition-colors hover:bg-slate-50">
+                            <td className="px-3 py-2.5 flex items-center gap-2">
                               <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: getModuleColor(name) }} />
-                              <span className="font-medium text-gray-700">{name}</span>
+                              <span className="font-medium text-slate-700">{name}</span>
                             </td>
                             {sortedYears.map((y) => (
-                              <td key={y} className="px-4 py-3 text-right text-gray-700 whitespace-nowrap">
+                              <td key={y} className="px-3 py-2.5 text-right tabular-nums text-slate-700 whitespace-nowrap">
                                 {formatMoney(modulesByYearMonth[y]?.find((m) => m.moduleName === name)?.engagementFournisseur ?? 0)}
                               </td>
                             ))}
                             {singleComparisonYear !== null && (
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-3 py-2.5 text-right">
                                 {prev > 0 ? (
                                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                                    diff >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-500'
+                                    diff >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'
                                   }`}>
                                     {diff >= 0 ? '+' : ''}{pct}%
                                   </span>
-                                ) : <span className="text-gray-300 text-xs">—</span>}
+                                ) : <span className="text-slate-300 text-xs">—</span>}
                               </td>
                             )}
                           </tr>
@@ -1130,6 +1087,7 @@ const PageTableauBord: React.FC = () => {
 
         </div>
       )}
+      </main>
     </div>
   );
 };

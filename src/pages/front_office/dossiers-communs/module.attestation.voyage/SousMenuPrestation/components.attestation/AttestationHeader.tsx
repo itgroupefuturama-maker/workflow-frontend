@@ -58,7 +58,7 @@ export const AttestationHeader = ({ numeroAttestation, navigate, isDetail = fals
               >
                 {/* Badge Numérique ou Check */}
                 <div className={`
-                  flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-bold transition-all
+                  flex items-center justify-center w-5 h-5 rounded-md text-2xs font-bold transition-all
                   ${step.done 
                     ? 'bg-emerald-100 text-emerald-600' 
                     : isActive 

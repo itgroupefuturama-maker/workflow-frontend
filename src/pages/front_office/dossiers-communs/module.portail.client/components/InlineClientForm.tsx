@@ -196,7 +196,7 @@ const InlineClientForm = ({ initialData, prefillPersons = [], userIdClient }: Pr
                 idx < step   ? 'bg-green-500' :
                 idx === step ? 'bg-blue-600'  : 'bg-gray-200'
               }`} />
-              <span className={`text-[10px] font-medium truncate ${
+              <span className={`text-2xs font-medium truncate ${
                 idx === step  ? 'text-blue-600'  :
                 idx < step    ? 'text-green-600' : 'text-gray-400'
               }`}>

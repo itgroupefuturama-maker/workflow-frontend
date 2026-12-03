@@ -35,7 +35,7 @@ const SidebarCard = ({ icon, iconBg, title, children }: SidebarCardProps) => (
 
 const Step = ({ num, children }: { num: number; children: React.ReactNode }) => (
   <div className="flex items-start gap-2 text-xs text-neutral-500 leading-relaxed">
-    <span className="w-4 h-4 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-[10px] font-medium shrink-0 mt-0.5">
+    <span className="w-4 h-4 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-2xs font-medium shrink-0 mt-0.5">
       {num}
     </span>
     <span>{children}</span>
@@ -167,7 +167,7 @@ const SpecificationClientForClient = () => {
               <FileText className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <p className="text-[11px] text-neutral-400 mb-0.5 uppercase tracking-wide">
+              <p className="text-2xs text-neutral-400 mb-0.5 uppercase tracking-wide">
                 Fiche de spécification
               </p>
               <h1 className="text-lg font-medium text-neutral-900">
@@ -175,7 +175,7 @@ const SpecificationClientForClient = () => {
               </h1>
             </div>
             {!isNewTab && (
-              <span className="ml-auto text-[11px] font-medium bg-blue-50 text-blue-700 px-3 py-1 rounded-full">
+              <span className="ml-auto text-2xs font-medium bg-blue-50 text-blue-700 px-3 py-1 rounded-full">
                 En cours
               </span>
             )}
@@ -210,7 +210,7 @@ const SpecificationClientForClient = () => {
             {!isNewTab && activeGroupe && (
               <div className="border border-neutral-100 rounded-lg overflow-hidden">
                 <div className="px-4 py-2.5 bg-neutral-50 border-b border-neutral-100">
-                  <p className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider">
+                  <p className="text-2xs font-medium text-neutral-400 uppercase tracking-wider">
                     Éléments enregistrés — Demande #{activeGroupe.numero}
                   </p>
                 </div>
@@ -289,14 +289,14 @@ const SpecificationClientForClient = () => {
             ) : (
               <>
                 <div className="flex flex-wrap gap-1">
-                  <span className="text-[11px] font-medium bg-green-50 text-green-700 px-2 py-0.5 rounded-full">
+                  <span className="text-2xs font-medium bg-green-50 text-green-700 px-2 py-0.5 rounded-full">
                     {groupes.length} complété{groupes.length > 1 ? 's' : ''}
                   </span>
-                  <span className="text-[11px] font-medium bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">
+                  <span className="text-2xs font-medium bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">
                     1 en cours
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400 mt-1">
+                <p className="text-2xs text-neutral-400 mt-1">
                   Retrouvez vos demandes dans les onglets ci-dessus.
                 </p>
               </>

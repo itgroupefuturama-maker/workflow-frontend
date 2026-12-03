@@ -1,12 +1,17 @@
 import { useRef } from "react";
+import { controlerDatesVol, minArrivee } from './datesVol';
 import { FiSave, FiX } from "react-icons/fi";
 import type { ItineraireCascade } from "../../../../../hooks/useItineraireCascade";
 
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { calculerPrixLigne } from './calculPrixLigne';
+import type { CreditEtat } from '../../../../../components/clientPanel/credit/credit';
+import { ApercuCreditLigne } from '../../../../../components/clientPanel/credit/IndicateursCredit';
 interface NewLineRowProps {
   newLine: any;
   commissionPct: number;
+  /** Crédit Odoo du client : aperçu « crédit après cette ligne » */
+  credit?: CreditEtat;
   cascade: ItineraireCascade;
   servicesDisponibles: any[];
   updateNewLineField: (field: string, value: any) => void;
@@ -25,6 +30,7 @@ interface NewLineRowProps {
 function NewLineRow({
   newLine,
   commissionPct,
+  credit,
   cascade,
   servicesDisponibles,
   updateNewLineField,
@@ -68,6 +74,10 @@ function NewLineRow({
     tauxTaxe: newLine.tauxTaxe,
     montantTaxeBilletUnitaireDevise: newLine.montantTaxeDevise,
   });
+
+  // Limite de crédit : l'aperçu prévient l'agent si la ligne fait dépasser la limite, sans bloquer.
+  // Le blocage se fait à la transformation du devis (Devis.tsx).
+  const montantClientTTC = mtBilletClientAriary + mtServiceClientAriary + mtPenaliteClientAriary;
 
   const autoReadonlyCls = "w-full min-w-[140px] px-3 py-2 border border-slate-200 rounded-lg text-sm text-right font-medium bg-slate-100 text-slate-600 cursor-not-allowed";
   const commissionCls   = "w-full min-w-[140px] px-3 py-2 border border-green-300 rounded-lg text-sm text-right font-bold bg-green-50 text-green-700 cursor-not-allowed";
@@ -140,16 +150,29 @@ function NewLineRow({
 
       {/* Date Arrivée */}
       <td className="px-4 py-3">
-        <input
-          type="datetime-local"
-          value={newLine.dateHeureArrive}
-          onChange={(e) => {
-            updateNewLineField('dateHeureArrive', e.target.value);
-            // const duree = calculerDureeVol(newLine.dateHeureDepart, e.target.value);
-            // if (duree) updateNewLineField('dureeVol', duree);
-          }}
-          className={inputClassName}
-        />
+        {(() => {
+          const ctrl = controlerDatesVol(newLine.dateHeureDepart, newLine.dateHeureArrive);
+          return (
+            <>
+              <input
+                type="datetime-local"
+                value={newLine.dateHeureArrive}
+                min={minArrivee(newLine.dateHeureDepart)}
+                onChange={(e) => {
+                  updateNewLineField('dateHeureArrive', e.target.value);
+                }}
+                className={`${inputClassName} ${ctrl.niveau === 'erreur' ? 'border-red-400 ring-1 ring-red-300' : ctrl.niveau === 'alerte' ? 'border-amber-400 ring-1 ring-amber-300' : ''}`}
+                aria-invalid={ctrl.niveau === 'erreur'}
+                title={ctrl.message || undefined}
+              />
+              {ctrl.niveau !== 'ok' && (
+                <p className={`mt-1 max-w-[220px] whitespace-normal text-2xs leading-snug ${ctrl.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>
+                  {ctrl.niveau === 'erreur' ? 'Arrivée avant le départ' : 'Avant le départ : changement de date ?'}
+                </p>
+              )}
+            </>
+          );
+        })()}
       </td>
 
       <td className="px-4 py-3">
@@ -235,6 +258,13 @@ function NewLineRow({
               <option key={v.id} value={v.id}>{v.ville}</option>
             ))}
           </select>
+          {/* Liste vide : aucun itinéraire ACTIF n'existe (ou erreur de chargement) */}
+          {!cascade.loading.paysDepart && cascade.paysDepartOptions.length === 0 && (
+            <p className="max-w-[200px] whitespace-normal text-2xs leading-snug text-amber-700">
+              {cascade.erreurPaysDepart ? 'Pays non chargés. ' : 'Aucun itinéraire actif : créez-en dans Paramètres › Itinéraires. '}
+              <button type="button" onClick={() => cascade.rechargerPaysDepart()} className="font-semibold underline">Recharger</button>
+            </p>
+          )}
         </div>
       </td>
 
@@ -398,36 +428,6 @@ function NewLineRow({
         />
       </td>
 
-      {/* PU Pénalité Cie Devise — grisé */}
-      <td className="px-4 py-3">
-        <input readOnly value={fmtDevise(puPenaliteCieDevise)}
-          className={autoReadonlyCls} />
-      </td>
-
-      {/* Mt Billet Cie Devise = PU * nombre — auto */}
-      <td className="px-4 py-3">
-        <input readOnly
-          value={fmtDevise(mtBilletCieDevise)}
-          className={autoReadonlyCls + " text-emerald-700"}
-        />
-      </td>
-
-      {/* Mt Service Cie Devise = PU * nombre — auto */}
-      <td className="px-4 py-3">
-        <input readOnly
-          value={fmtDevise(mtServiceCieDevise)}
-          className={autoReadonlyCls + " text-emerald-700"}
-        />
-      </td>
-
-      {/* Mt Pénalité Cie Devise — grisé */}
-      <td className="px-4 py-3">
-        <input readOnly
-          value={fmtDevise(mtPenaliteCieDevise)}
-          className={autoReadonlyCls}
-        />
-      </td>
-
       {/* Taux Taxe — saisie du % ou calculé si saisie par montant */}
       <td className="px-4 py-3">
         <div className="flex flex-col gap-1">
@@ -478,6 +478,36 @@ function NewLineRow({
       <td className="px-4 py-3">
         <input readOnly
           value={fmtAriary(montantTaxeAriary)}
+          className={autoReadonlyCls}
+        />
+      </td>
+
+      {/* PU Pénalité Cie Devise — grisé */}
+      <td className="px-4 py-3">
+        <input readOnly value={fmtDevise(puPenaliteCieDevise)}
+          className={autoReadonlyCls} />
+      </td>
+
+      {/* Mt Billet Cie Devise = PU * nombre — auto */}
+      <td className="px-4 py-3">
+        <input readOnly
+          value={fmtDevise(mtBilletCieDevise)}
+          className={autoReadonlyCls + " text-emerald-700"}
+        />
+      </td>
+
+      {/* Mt Service Cie Devise = PU * nombre — auto */}
+      <td className="px-4 py-3">
+        <input readOnly
+          value={fmtDevise(mtServiceCieDevise)}
+          className={autoReadonlyCls + " text-emerald-700"}
+        />
+      </td>
+
+      {/* Mt Pénalité Cie Devise — grisé */}
+      <td className="px-4 py-3">
+        <input readOnly
+          value={fmtDevise(mtPenaliteCieDevise)}
           className={autoReadonlyCls}
         />
       </td>
@@ -679,6 +709,11 @@ function NewLineRow({
             <FiX size={16} />
           </button>
         </div>
+        {credit && (
+          <div className="mt-1.5">
+            <ApercuCreditLigne etat={credit} montant={montantClientTTC} compact />
+          </div>
+        )}
       </td>
     </tr>
   );

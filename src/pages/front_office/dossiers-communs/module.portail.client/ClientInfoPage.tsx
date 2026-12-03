@@ -216,12 +216,12 @@ const ClientInfoPage = () => {
                       </div>
 
                       <div className="flex-1">
-                        <p className="text-blue-200 text-xs font-semibold uppercase tracking-widest mb-1">
+                        <p className="text-blue-200 text-xs font-semibold uppercase tracking-wider mb-1">
                           {client.userType === 'ASSURANCE'
                             ? `Assurance — ${client.assurance?.zoneDestination ?? '—'}`
                             : `Visa — ${client.visa?.pays ?? '—'}`}
                         </p>
-                        <h2 className="text-xl font-extrabold tracking-tight leading-tight capitalize">
+                        <h2 className="text-xl font-bold tracking-tight leading-tight capitalize">
                           {client.userType === 'ASSURANCE'
                             ? client.assurance?.assureur ?? '—'
                             : client.visa?.visaType ?? '—'}

@@ -45,11 +45,11 @@ export const ReporterDialog: React.FC<ReporterDialogProps> = ({ billet, onConfir
             </svg>
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-[15px] font-semibold text-slate-800">Reporter le billet</h3>
-            <p className="text-[12px] text-slate-500 mt-0.5 truncate">
+            <h3 className="text-base font-semibold text-slate-800">Reporter le billet</h3>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
               {nomComplet}
               {billet.numeroBillet && (
-                <span className="ml-1.5 font-mono text-[10px] bg-slate-100
+                <span className="ml-1.5 font-mono text-2xs bg-slate-100
                                  text-slate-600 px-1.5 py-0.5 rounded">
                   {billet.numeroBillet}
                 </span>
@@ -76,7 +76,7 @@ export const ReporterDialog: React.FC<ReporterDialogProps> = ({ billet, onConfir
               d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94
                  a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
           </svg>
-          <p className="text-[11px] text-amber-700 leading-relaxed">
+          <p className="text-2xs text-amber-700 leading-relaxed">
             Cette action va reporter le billet à une nouvelle date.
             Le passager devra être notifié du changement.
           </p>
@@ -84,7 +84,7 @@ export const ReporterDialog: React.FC<ReporterDialogProps> = ({ billet, onConfir
 
         {/* Champ date */}
         <div className="px-5 mb-5">
-          <label className="block text-[11px] font-semibold uppercase tracking-wider
+          <label className="block text-2xs font-semibold uppercase tracking-wider
                             text-slate-400 mb-1.5">
             Nouvelle date de départ
           </label>
@@ -94,7 +94,7 @@ export const ReporterDialog: React.FC<ReporterDialogProps> = ({ billet, onConfir
             onChange={e => setDate(e.target.value)}
             min={new Date().toISOString().slice(0, 16)}
             className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5
-                       text-[13px] text-slate-700 bg-slate-50
+                       text-tableau text-slate-700 bg-slate-50
                        focus:outline-none focus:ring-2 focus:ring-amber-400/40
                        focus:border-amber-400 transition-all"
           />

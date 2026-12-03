@@ -54,14 +54,14 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
         {/* En-tête informatif */}
         <div className="flex items-start gap-3 p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-700">
           <Info size={18} className="shrink-0 mt-0.5" />
-          <p className="text-[11px] font-medium leading-relaxed">
+          <p className="text-2xs font-medium leading-relaxed">
             Sélectionnez les lignes de calcul à consolider dans ce devis. 
             Le montant total sera automatiquement calculé en Ariary selon les tarifs en vigueur.
           </p>
         </div>
 
         <div className="space-y-3">
-          <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
+          <label className="text-2xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
             <Wallet size={12} /> Détail des prestations
           </label>
 
@@ -104,12 +104,12 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
                     <div className="grid grid-cols-2 gap-4 mb-3">
                       <div className="flex items-center gap-2 text-slate-500">
                         <Calendar size={13} />
-                        <span className="text-[10px] font-medium">
+                        <span className="text-2xs font-medium">
                           {new Date(ligne.dateDepart).toLocaleDateString()} <ArrowRight size={10} className="inline mx-1" /> {new Date(ligne.dateRetour).toLocaleDateString()}
                         </span>
                       </div>
                       <div className="text-right">
-                         <span className="px-2 py-0.5 bg-slate-200/50 rounded text-[9px] font-bold text-slate-600">
+                         <span className="px-2 py-0.5 bg-slate-200/50 rounded text-2xs font-bold text-slate-600">
                            {ligne.duree} JOURS
                          </span>
                       </div>
@@ -117,7 +117,7 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
 
                     {/* Détail Financier de la ligne */}
                     <div className={`flex items-center justify-between pt-3 border-t ${checked ? 'border-indigo-100' : 'border-slate-200/60'}`}>
-                      <div className="flex gap-3 text-[9px] font-semibold uppercase tracking-tighter">
+                      <div className="flex gap-3 text-2xs font-semibold uppercase tracking-tighter">
                         <div className="flex flex-col">
                           <span className="text-slate-400">Net Assureur</span>
                           <span className="text-slate-700">{t?.prixAssureurDevise} {t?.devise}</span>
@@ -128,8 +128,8 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-[9px] font-bold text-slate-400 leading-none">PRIX CLIENT</p>
-                        <p className={`text-sm font-black ${checked ? 'text-blue-700' : 'text-slate-900'}`}>
+                        <p className="text-2xs font-bold text-slate-400 leading-none">PRIX CLIENT</p>
+                        <p className={`text-sm font-bold ${checked ? 'text-blue-700' : 'text-slate-900'}`}>
                           {t?.prixClientAriary.toLocaleString()} Ar
                         </p>
                       </div>
@@ -145,11 +145,11 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
         <div className="relative overflow-hidden p-5 bg-blue-600 rounded-2xl text-white shadow-xl shadow-slate-200">
           <div className="relative z-10 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-100">Total Consolidation</p>
+              <p className="text-2xs font-bold uppercase tracking-wider text-slate-100">Total Consolidation</p>
               <p className="text-xs text-slate-200">{selectedLigneIds.length} ligne(s) sélectionnée(s)</p>
             </div>
             <div className="text-right">
-              <span className="text-2xl font-black text-white tabular-nums">
+              <span className="text-2xl font-bold text-white tabular-nums">
                 {calcTotal().toLocaleString()} <span className="text-sm font-medium text-slate-200">Ar</span>
               </span>
             </div>
@@ -161,7 +161,7 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
         </div>
 
         {createError && (
-          <div className="p-3 bg-red-50 border border-red-100 rounded-lg text-red-600 text-[11px] font-bold flex items-center gap-2">
+          <div className="p-3 bg-red-50 border border-red-100 rounded-lg text-red-600 text-2xs font-bold flex items-center gap-2">
             <AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />{createError}
           </div>
         )}
@@ -177,7 +177,7 @@ const ModalCreationDevis = ({ data, prestationId, onClose }: Props) => {
           <button
             type="submit"
             disabled={creating || selectedLigneIds.length === 0}
-            className="flex items-center gap-2 px-6 py-2.5 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-black rounded-xl shadow-lg shadow-blue-200 transition-all active:scale-95"
+            className="flex items-center gap-2 px-6 py-2.5 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-lg shadow-blue-200 transition-all active:scale-95"
           >
             {creating ? <Spinner /> : <ClipboardCheck size={14} />}
             {creating ? 'Génération...' : 'Confirmer et Créer le Devis'}

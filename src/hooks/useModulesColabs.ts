@@ -1,0 +1,73 @@
+// Modules actifs (dérivés des profils) avec leurs utilisateurs, et responsable suggéré par module
+// pour un client facturé (`/prestations/:moduleId/clientFact/:clientFactureId`).
+// Partagé par DossierCommunForm.tsx et la création rapide du panneau Fiche client.
+import { useEffect, useMemo, useState } from 'react';
+import { useSelector } from 'react-redux';
+import type { RootState } from '../app/store';
+import axiosInstance from '../service/Axios';
+import type { ModuleAttribution, UserAttribution } from '../app/back_office/profilesSlice';
+
+export interface ModuleDisponible {
+  id: string;
+  module: ModuleAttribution['module'];
+  users: ({ userId: string } & UserAttribution['user'])[];
+}
+
+export function useModulesColabs(clientFactureId: string | null) {
+  const { data: profiles } = useSelector((state: RootState) => state.profiles);
+
+  const modules = useMemo<ModuleDisponible[]>(() => {
+    const map = new Map<string, { module: ModuleAttribution['module']; users: Map<string, UserAttribution['user']> }>();
+    profiles.forEach((prof) => {
+      prof.modules?.forEach((m) => {
+        if (m.module?.status?.toUpperCase() !== 'ACTIF') return; // modules inactifs masqués
+        if (!map.has(m.module.id)) map.set(m.module.id, { module: m.module, users: new Map() });
+        prof.users?.forEach((u) => map.get(m.module.id)!.users.set(u.user.id, u.user));
+      });
+    });
+    return Array.from(map.entries()).map(([id, d]) => ({
+      id,
+      module: d.module,
+      users: Array.from(d.users.entries()).map(([userId, user]) => ({ userId, ...user })),
+    }));
+  }, [profiles]);
+
+  // Suggestions (moduleId -> userId) mémorisées pour le client qui les a produites
+  const [suggestionState, setSuggestionState] = useState<{ clientId: string; map: Record<string, string> } | null>(null);
+
+  useEffect(() => {
+    if (!clientFactureId) return;
+    let cancelled = false;
+    Promise.all(
+      modules.map(async ({ id: moduleId }) => {
+        try {
+          const res = await axiosInstance.get(`/prestations/${moduleId}/clientFact/${clientFactureId}`);
+          const colabId = res.data?.success ? res.data.data?.collaboratorId : null;
+          return colabId ? ([moduleId, colabId] as const) : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      results.forEach((r) => { if (r) next[r[0]] = r[1]; });
+      setSuggestionState({ clientId: clientFactureId, map: next });
+    });
+    return () => { cancelled = true; };
+  }, [clientFactureId, modules]);
+
+  const suggestions: Record<string, string> =
+    suggestionState && suggestionState.clientId === clientFactureId ? suggestionState.map : {};
+  const suggestionsChargees = !!suggestionState && suggestionState.clientId === clientFactureId;
+
+  // Responsable par défaut d'un module : la suggestion si elle fait partie des utilisateurs du module,
+  // sinon le premier utilisateur.
+  const responsableParDefaut = (moduleId: string) => {
+    const m = modules.find((x) => x.id === moduleId);
+    const suggested = suggestions[moduleId];
+    return suggested && m?.users.some((u) => u.userId === suggested) ? suggested : m?.users[0]?.userId ?? '';
+  };
+
+  return { modules, suggestions, suggestionsChargees, responsableParDefaut };
+}

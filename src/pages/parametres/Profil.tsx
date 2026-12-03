@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   fetchProfiles,
@@ -7,48 +7,34 @@ import {
 } from '../../app/back_office/profilesSlice';
 import type { RootState, AppDispatch } from '../../app/store';
 import type { Profil } from '../../app/back_office/profilesSlice';
-import { FiPlus, FiX, FiCheckCircle, FiAlertCircle, FiLoader, FiShield, FiArrowLeft } from 'react-icons/fi';
+import { FiPlus, FiShield, FiEdit2 } from 'react-icons/fi';
+import { ActionsLigne, BadgeStatut, BoutonAdmin, ChampAdmin, MessageAdmin, ModalAdmin, PageAdmin, TableauAdmin, inputAdmin, type ColonneAdmin } from '../../components/admin';
 import { useNavigate } from 'react-router-dom';
-import { formatStatut } from '../../utils/statut';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
-// ── Composant badge liste avec collapse ──────────────────────────────────────
-const BadgeList = ({
-  items,
-  colorClass,
-}: {
-  items: string[];
-  colorClass: string;
-}) => {
+// ── Liste de pastilles repliable ──────────────────────────────────────────────
+const BadgeList = ({ items }: { items: string[] }) => {
   const [expanded, setExpanded] = useState(false);
   const LIMIT = 2;
   const visible = expanded ? items : items.slice(0, LIMIT);
   const rest = items.length - LIMIT;
 
-  if (items.length === 0) return <span className="text-xs text-gray-300 italic">—</span>;
+  if (items.length === 0) return <span className="text-slate-300">—</span>;
 
   return (
-    <div className="flex flex-wrap gap-1.5 max-w-[220px]">
+    <div className="flex max-w-[260px] flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
       {visible.map((label, i) => (
-        <span key={i} className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${colorClass}`}>
+        <span key={i} title={label}
+          className="max-w-[140px] truncate rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-600 ring-1 ring-slate-200/70">
           {label}
         </span>
       ))}
-      {!expanded && rest > 0 && (
-        <button
-          onClick={() => setExpanded(true)}
-          className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors"
-        >
-          +{rest}
-        </button>
-      )}
-      {expanded && rest > 0 && (
-        <button
-          onClick={() => setExpanded(false)}
-          className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors"
-        >
-          Réduire
+      {rest > 0 && (
+        <button type="button" onClick={() => setExpanded(!expanded)}
+          title={expanded ? undefined : items.slice(LIMIT).join(', ')}
+          className="rounded-full px-1.5 py-0.5 text-2xs font-medium text-slate-500 hover:text-slate-900">
+          {expanded ? 'Réduire' : `+${rest}`}
         </button>
       )}
     </div>
@@ -69,6 +55,13 @@ const ProfilPage = () => {
   const [editingProfil, setEditingProfil] = useState<Profil | null>(null);
   const [message, setMessage] = useState({ text: '', isError: false });
   const [nomProfil, setNomProfil] = useState('');
+
+  // Filtre de statut (la recherche est faite par TableauAdmin ; liste courte, côté client)
+  const [statutFilter, setStatutFilter] = useState<'' | 'ACTIF' | 'INACTIF'>('');
+  const profilsFiltres = useMemo(
+    () => profiles.filter((p) => !statutFilter || p.status === statutFilter),
+    [profiles, statutFilter],
+  );
 
   const closeModal = () => {
     setActiveModal('none');
@@ -102,213 +95,84 @@ const ProfilPage = () => {
     setIsSubmitting(false);
   };
 
+  const ouvrirProfil = (id: string) => navigate(`/parametre/profil/${id}`);
+
+  const colonnes: ColonneAdmin<Profil>[] = [
+    {
+      cle: 'profil', titre: 'Profil',
+      rendu: (prof) => (
+        <div className="flex items-center gap-2.5 whitespace-nowrap">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-50 text-marine ring-1 ring-blue-100"><FiShield size={13} /></span>
+          <span className="font-semibold uppercase text-slate-900">{prof.profil}</span>
+        </div>
+      ),
+    },
+    { cle: 'privileges', titre: 'Privilèges', rendu: (prof) => <BadgeList items={prof.privileges?.map((p) => p.privilege.privilege) ?? []} /> },
+    { cle: 'modules', titre: 'Modules', rendu: (prof) => <BadgeList items={prof.modules?.map((p) => p.module.nom) ?? []} /> },
+    { cle: 'users', titre: 'Utilisateurs', rendu: (prof) => <BadgeList items={prof.users?.map((p) => `${p.user.prenom} ${p.user.nom}`) ?? []} /> },
+    { cle: 'statut', titre: 'Statut', className: 'w-28', rendu: (prof) => <BadgeStatut statut={prof.status} /> },
+    {
+      cle: 'creation', titre: 'Créé le', className: 'whitespace-nowrap',
+      rendu: (prof) => <span className="text-slate-500">{prof.dateCreation
+        ? new Date(prof.dateCreation).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+        : '—'}</span>,
+    },
+    {
+      cle: 'actions', titre: <span className="sr-only">Actions</span>, align: 'droite', className: 'w-16',
+      rendu: (prof) => <ActionsLigne actions={[{ libelle: 'Ouvrir le profil (privilèges, modules, utilisateurs)', icone: <FiEdit2 size={14} />, onClick: () => ouvrirProfil(prof.id) }]} />,
+    },
+  ];
+
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-8 max-w-[1600px] mx-auto">
+    <PageAdmin
+      surtitre="Accès & Sécurité"
+      titre="Profils"
+      description="Rôles et permissions : privilèges, modules et utilisateurs rattachés. Cliquez sur une ligne pour l'ouvrir."
+      icone={<FiShield size={16} />}
+      accent="marine"
+      actions={<BoutonAdmin icone={<FiPlus size={15} />} onClick={() => setActiveModal('form')}>Nouveau profil</BoutonAdmin>}
+    >
+      <MessageAdmin texte={globalError} erreur />
 
-      {isSubmitting && (
-        <div className="fixed inset-0 z-60 bg-white/20 backdrop-blur-[1px] flex items-center justify-center">
-          <div className="bg-white p-6 rounded-2xl shadow-2xl flex flex-col items-center gap-3 border border-gray-100">
-            <FiLoader className="text-indigo-600 animate-spin" size={28} />
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">Traitement...</p>
-          </div>
-        </div>
-      )}
-
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm"
-          >
-            <FiArrowLeft size={18} />
-          </button>
-          <div>
-            <h2 className="text-2xl font-black text-gray-900 flex items-center gap-2">
-              <FiShield className="text-indigo-600" size={22} /> Profils
-            </h2>
-            <p className="text-sm text-gray-400 font-medium mt-0.5">Gestion des rôles et permissions</p>
-          </div>
-        </div>
-        <button
-          onClick={() => setActiveModal('form')}
-          className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all shadow-md shadow-indigo-100 self-start sm:self-auto"
-        >
-          <FiPlus size={16} /> Nouveau Profil
-        </button>
-      </div>
-
-      {globalError && (
-        <div className="mb-5 p-4 bg-red-50 text-red-600 rounded-xl border border-red-100 flex items-center gap-2 text-sm font-semibold">
-          <FiAlertCircle size={16} /> {globalError}
-        </div>
-      )}
-
-      {/* ── Tableau ── */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-100">
-            <thead className="bg-gray-50">
-              <tr>
-                {['Profil', 'Privilèges', 'Modules', 'Utilisateurs', 'Statut', 'Créé le', ''].map((h) => (
-                  <th
-                    key={h}
-                    className={`px-5 py-3.5 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest ${h === '' ? 'text-right' : ''}`}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50 bg-white">
-              {profiles.map((prof) => (
-                <tr key={prof.id} className="hover:bg-gray-50/60 transition-colors align-top">
-
-                  {/* Profil */}
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg border border-indigo-100 shrink-0">
-                        <FiShield size={15} />
-                      </div>
-                      <span className="text-sm font-black text-gray-900 uppercase">{prof.profil}</span>
-                    </div>
-                  </td>
-
-                  {/* Privilèges */}
-                  <td className="px-5 py-4">
-                    <BadgeList
-                      items={prof.privileges?.map((p) => p.privilege.privilege) ?? []}
-                      colorClass="bg-purple-50 text-purple-700 border border-purple-100"
-                    />
-                  </td>
-
-                  {/* Modules */}
-                  <td className="px-5 py-4">
-                    <BadgeList
-                      items={prof.modules?.map((p) => p.module.nom) ?? []}
-                      colorClass="bg-blue-50 text-blue-700 border border-blue-100"
-                    />
-                  </td>
-
-                  {/* Utilisateurs */}
-                  <td className="px-5 py-4">
-                    <BadgeList
-                      items={prof.users?.map((p) => `${p.user.prenom} ${p.user.nom}`) ?? []}
-                      colorClass="bg-emerald-50 text-emerald-700 border border-emerald-100"
-                    />
-                  </td>
-
-                  {/* Statut */}
-                  <td className="px-5 py-4">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                      prof.status === 'ACTIF'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                        : 'bg-red-50 text-red-600 border border-red-100'
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${prof.status === 'ACTIF' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                      {formatStatut(prof.status)}
-                    </span>
-                  </td>
-
-                  {/* Date */}
-                  <td className="px-5 py-4 text-xs text-gray-400 whitespace-nowrap">
-                    {prof.dateCreation
-                      ? new Date(prof.dateCreation).toLocaleDateString('fr-FR', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : '—'}
-                  </td>
-
-                  {/* Action */}
-                  <td className="px-5 py-4 text-right">
-                    <button
-                      onClick={() => navigate(`/parametre/profil/${prof.id}`)}
-                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors"
-                    >
-                      Modifier
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {loading && profiles.length === 0 && (
-          <div className="p-16 flex flex-col items-center justify-center text-gray-400 gap-3">
-            <FiLoader className="animate-spin text-indigo-600" size={28} />
-            <p className="text-[10px] font-black uppercase tracking-widest">Chargement...</p>
-          </div>
-        )}
-
-        {!loading && profiles.length === 0 && (
-          <div className="p-16 text-center text-gray-400 text-sm">
-            Aucun profil trouvé
-          </div>
-        )}
-      </div>
-
-      {/* ── Modal ── */}
-      {activeModal === 'form' && (
-        <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 className="text-base font-bold text-gray-800">
-                {editingProfil ? 'Modifier le profil' : 'Nouveau profil'}
-              </h3>
-              <button onClick={closeModal} className="p-1.5 hover:bg-gray-200 rounded-lg transition-colors text-gray-400">
-                <FiX size={18} />
+      <TableauAdmin
+        colonnes={colonnes}
+        lignes={profilsFiltres}
+        cleLigne={(p) => p.id}
+        chargement={loading}
+        onClicLigne={(p) => ouvrirProfil(p.id)}
+        texteRecherche={(p) => p.profil}
+        placeholderRecherche="Rechercher un profil…"
+        libelleCompte="profil"
+        vide={statutFilter ? 'Aucun profil avec ce statut.' : 'Aucun profil.'}
+        filtres={
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
+            {([['', 'Tous'], ['ACTIF', 'Actifs'], ['INACTIF', 'Inactifs']] as const).map(([v, l]) => (
+              <button key={v} type="button" onClick={() => setStatutFilter(v)}
+                className={`h-8 rounded-md px-3 text-xs font-medium transition-colors ${statutFilter === v ? 'bg-white text-marine shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                {l}
               </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
-              <div>
-                <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">
-                  Nom du Profil
-                </label>
-                <input
-                  type="text"
-                  placeholder="ex: ADMIN, AGENT, MANAGER"
-                  value={nomProfil}
-                  onChange={(e) => setNomProfil(e.target.value.toUpperCase())}
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all uppercase"
-                  required
-                />
-              </div>
-
-              {message.text && (
-                <div className={`p-3 rounded-xl flex items-center gap-2 text-sm font-semibold ${
-                  message.isError ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'
-                }`}>
-                  {message.isError ? <FiAlertCircle size={15} /> : <FiCheckCircle size={15} />}
-                  {message.text}
-                </div>
-              )}
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-500 hover:bg-gray-50 transition-all"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  {isSubmitting ? <FiLoader className="animate-spin" size={14} /> : <FiCheckCircle size={14} />}
-                  Confirmer
-                </button>
-              </div>
-            </form>
+            ))}
           </div>
-        </div>
-      )}
-    </div>
+        }
+      />
+
+      <ModalAdmin
+        ouvert={activeModal === 'form'}
+        titre={editingProfil ? 'Modifier le profil' : 'Nouveau profil'}
+        sousTitre="Accès & Sécurité"
+        icone={<FiShield size={15} />}
+        onFermer={closeModal}
+        onSubmit={handleSubmit}
+        enCours={isSubmitting}
+        libelleValider={editingProfil ? 'Enregistrer' : 'Créer le profil'}
+      >
+        <ChampAdmin libelle="Nom du profil" requis aide="Ex. ADMIN, AGENT, MANAGER. Privilèges et modules se règlent ensuite dans la fiche du profil.">
+          <input type="text" autoFocus placeholder="ADMIN" value={nomProfil} onChange={(e) => setNomProfil(e.target.value.toUpperCase())} required
+            className={`${inputAdmin} font-medium uppercase placeholder:normal-case`} />
+        </ChampAdmin>
+        <MessageAdmin texte={message.text} erreur={message.isError} />
+      </ModalAdmin>
+    </PageAdmin>
   );
 };
 

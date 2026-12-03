@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
-import { FiX, FiSave } from 'react-icons/fi';
+import { useState, useEffect, type ReactNode } from 'react';
+import { messageErreurApi } from '../../../../../components/modals/commissionEntete';
+import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
+import { FiX, FiSave, FiChevronDown, FiChevronRight, FiCopy } from 'react-icons/fi';
 import { toast } from '../../../../../components/Toast/toast';
 import Button from '../../../../../components/ui/Button';
 import { useEscapeKey } from '../../../../../hooks/useEscapeKey';
@@ -8,13 +10,17 @@ import ItineraireCascadeFields from '../../../../../components/ItineraireCascade
 
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { calculerPrixLigne } from './calculPrixLigne';
-import { AlertTriangle } from 'lucide-react';
+import { Plane } from 'lucide-react';
+import { ligneBloqueeParCredit, type CreditEtat } from '../../../../../components/clientPanel/credit/credit';
+import { ApercuCreditLigne } from '../../../../../components/clientPanel/credit/IndicateursCredit';
 interface AddProspectionLigneModalProps {
   isOpen: boolean;
   onClose: () => void;
   servicesDisponibles: any[];
   onSave: (payload: any) => Promise<void>;
   commissionAppliquer?: number;
+  /** Crédit Odoo du client : aperçu « crédit après cette ligne » */
+  credit?: CreditEtat;
 }
 
 export default function AddProspectionLigneModal({
@@ -23,6 +29,7 @@ export default function AddProspectionLigneModal({
   servicesDisponibles,
   onSave,
   commissionAppliquer = 0,
+  credit,
 }: AddProspectionLigneModalProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [serviceValues, setServiceValues] = useState<{ serviceSpecifiqueId: string; valeur: string }[]>([]);
@@ -133,7 +140,7 @@ export default function AddProspectionLigneModal({
   // ─── Calcul unique (aperçu pendant la saisie) — voir calculPrixLigne.ts ───
   const commissionPct = Number(commissionAppliquer) || 0;
   const {
-    taux, mtBilletCieDevise, mtServiceCieDevise, puBilletCieAriary: puBilletAriary,
+    taux, mtBilletCieDevise, mtServiceCieDevise, mtPenaliteCieDevise, mtPenaliteClientDevise, puBilletCieAriary: puBilletAriary,
     puServiceCieAriary: puServiceAriary, puPenaliteCieAriary: puPenaliteAriary, mtBilletCieAriary, mtServiceCieAriary,
     mtPenaliteCieAriary, tauxTaxe, montantTaxeDevise, montantTaxeAriary,
     facteur, mtBilletClientDevise, mtServiceClientDevise, mtBilletClientAriary,
@@ -150,7 +157,13 @@ export default function AddProspectionLigneModal({
     montantTaxeBilletUnitaireDevise: form.montantTaxeDevise,
   });
 
+  // Limite de crédit : si, avec cette ligne, le client dépasse sa limite, on prévient l'agent
+  // sans bloquer l'enregistrement. Le blocage se fait à la transformation du devis (Devis.tsx).
+  const montantClientTTC = mtBilletClientAriary + mtServiceClientAriary + mtPenaliteClientAriary;
+  const depasseCredit = !!credit && ligneBloqueeParCredit(credit.credit, montantClientTTC);
+
   const set = (field: string, value: any) => setForm((prev) => ({ ...prev, [field]: value }));
+  const ctrlDates = controlerDatesVol(form.dateHeureDepart, form.dateHeureArrive);
 
   const handleSubmit = async () => {
     if (!form.departId || !form.destinationId) {
@@ -161,6 +174,7 @@ export default function AddProspectionLigneModal({
       toast.error('Veuillez remplir : numéro vol et date de départ');
       return;
     }
+    if (!validerDatesVol(form.dateHeureDepart, form.dateHeureArrive, (m) => toast.error(m))) return;
     if (!form.avion?.trim()) {
       toast.error('Veuillez renseigner l\'avion');
       return;
@@ -181,6 +195,9 @@ export default function AddProspectionLigneModal({
       toast.error('Veuillez renseigner le taux de change');
       return;
     }
+    if (depasseCredit) {
+      toast.error('Avec cette ligne, le client dépasserait sa limite de crédit.', 'Limite de crédit dépassée');
+    }
 
     setIsSaving(true);
     try {
@@ -188,8 +205,9 @@ export default function AddProspectionLigneModal({
         ...form,
         dateHeureDepart: new Date(form.dateHeureDepart).toISOString(),
         dateHeureArrive: form.dateHeureArrive ? new Date(form.dateHeureArrive).toISOString() : null,
-        dureeVol:    form.dureeVol || null,
-        dureeEscale: form.dureeEscale || null,
+        // Le backend exige du texte (400 avec null) : '' si non renseigné.
+        dureeVol:    form.dureeVol || '',
+        dureeEscale: form.dureeEscale || '',
         avion:       form.avion || null,
         tauxTaxe,
         // Montant saisi pour 1 billet (mode « Saisir prix ») : buildPayload recalcule la taxe totale
@@ -199,7 +217,7 @@ export default function AddProspectionLigneModal({
       });
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || 'Voir console', 'Erreur');
+      toast.error(messageErreurApi(err, 'Erreur inconnue'), 'Erreur');
     } finally {
       setIsSaving(false);
     }
@@ -269,10 +287,16 @@ export default function AddProspectionLigneModal({
 
   if (!isOpen) return null;
 
-  const inputCls = "w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
-  const readonlyCls = "w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm bg-slate-100 text-slate-500 cursor-not-allowed";
-  const numberCls = inputCls + " text-right font-medium";
-  const dureeNumberCls = "w-16 border border-gray-200 rounded-lg px-2 py-2.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
+  const focusCls = 'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
+  const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 ${focusCls}`;
+  const readonlyCls = 'h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 cursor-not-allowed';
+  const numberCls = `${inputCls} text-right tabular-nums`;
+  const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
+  const aideCls = 'mt-1 text-2xs text-slate-400 tabular-nums';
+  const dureeCls = `h-9 w-11 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm tabular-nums ${focusCls}`;
+  const thCls = 'px-3 py-2 text-2xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap';
+  const tdNum = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
+  const requis = <span className="text-red-500">*</span>;
 
   // Format "XhYY" (ex: "2h40") ↔ { h, m }
   const parseDuree = (str: string) => {
@@ -286,49 +310,111 @@ export default function AddProspectionLigneModal({
     return digits === '' ? 0 : Math.min(max, parseInt(digits, 10));
   };
 
+  const titreSection = (titre: string, aide?: ReactNode) => (
+    <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800">{titre}</h3>
+      {aide && <p className="text-xs text-slate-400">{aide}</p>}
+    </div>
+  );
+
+  const champDuree = (field: 'dureeVol' | 'dureeEscale', label: string) => (
+    <div>
+      <label className={labelCls}>{label}</label>
+      <div className="flex items-center gap-1 text-xs text-slate-400">
+        <input type="text" inputMode="numeric" maxLength={2} value={parseDuree(form[field]).h} placeholder="0" aria-label={`${label} heures`}
+          onChange={(e) => set(field, formatDuree(toDureeInt(e.target.value, 99), parseDuree(form[field]).m))} className={dureeCls} />
+        h
+        <input type="text" inputMode="numeric" maxLength={2} value={parseDuree(form[field]).m} placeholder="0" aria-label={`${label} minutes`}
+          onChange={(e) => set(field, formatDuree(parseDuree(form[field]).h, toDureeInt(e.target.value, 59)))} className={dureeCls} />
+        min
+      </div>
+    </div>
+  );
+
+  const villeDepart = cascade.villeDepartOptions.find((v) => v.id === cascade.villeDepartId)?.ville;
+  const villeArrivee = cascade.selectedItineraire?.villeArrivee.ville;
+  const avecPenalite = mtPenaliteCieDevise !== 0 || mtPenaliteClientDevise !== 0;
+  const totalClientDevise = mtBilletClientDevise + mtServiceClientDevise + mtPenaliteClientDevise;
+
+  // Détail des montants : compagnie (achat) → client (vente TTC)
+  const lignesMontants = [
+    { label: 'Billet', cieDevise: mtBilletCieDevise, cieAr: mtBilletCieAriary, clientDevise: mtBilletClientDevise, clientAr: mtBilletClientAriary },
+    { label: 'Service', cieDevise: mtServiceCieDevise, cieAr: mtServiceCieAriary, clientDevise: mtServiceClientDevise, clientAr: mtServiceClientAriary },
+    ...(avecPenalite ? [{ label: 'Pénalité', cieDevise: mtPenaliteCieDevise, cieAr: mtPenaliteCieAriary, clientDevise: mtPenaliteClientDevise, clientAr: mtPenaliteClientAriary }] : []),
+  ];
+
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-9999 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-7xl max-h-[94vh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-9999 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
+      <div role="dialog" aria-modal="true" aria-labelledby="titre-nouvelle-ligne"
+        className="flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-slate-900/5">
 
-        {/* ── Header ── */}
-        <div className="bg-blue-600 px-6 py-5 flex justify-between items-center shrink-0">
-          <div>
-            <h2 className="text-white font-bold text-base tracking-wide">Nouvelle ligne de prospection</h2>
-            <p className="text-blue-100 text-xs mt-0.5">Renseignez les informations du vol</p>
+        {/* ── En-tête ── */}
+        <header className="relative flex shrink-0 items-center gap-3 overflow-hidden bg-linear-to-r from-marine-fonce via-marine to-marine-clair px-6 py-3.5">
+          <span className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-ciel/25 blur-2xl" aria-hidden="true" />
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-ciel via-ciel/60 to-transparent" aria-hidden="true" />
+          <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-ciel ring-1 ring-white/20">
+            <Plane size={16} aria-hidden="true" />
+          </span>
+          <div className="relative leading-tight">
+            <h2 id="titre-nouvelle-ligne" className="text-sm font-semibold text-white">Nouvelle ligne de prospection</h2>
+            <p className="text-2xs text-ciel-clair/80">Commission de l'entête : {fmtNombre(commissionPct)} %</p>
           </div>
-          <button onClick={onClose} aria-label="Fermer" className="text-blue-200 hover:text-white transition-colors p-1.5 hover:bg-white/10 rounded-lg">
-            <FiX size={20} />
+          <button onClick={onClose} disabled={isSaving} aria-label="Fermer"
+            className="relative ml-auto rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white">
+            <FiX size={18} />
           </button>
-        </div>
+        </header>
 
-        {/* ── Body ── */}
-        <div className="overflow-y-auto flex-1 p-6 space-y-6 bg-gray-50">
-
-          {/* Section 1 — Infos vol */}
-          <section className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center gap-2 bg-gray-50">
-              <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center font-bold shrink-0">1</span>
-              <h3 className="text-sm font-semibold text-gray-800">Informations du vol</h3>
-            </div>
-            <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-
+        <div className="flex-1 overflow-y-auto">
+          {/* ── Vol et passagers ── */}
+          <section className="px-6 py-5">
+            {titreSection('Vol et passagers')}
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Nb passagers</label>
-                <input type="number" min="1" value={form.nombre} onChange={(e) => set('nombre', Number(e.target.value))} className={numberCls} />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">N° Vol <span className="text-red-500">*</span></label>
+                <label className={labelCls}>N° vol {requis}</label>
                 <input type="text" value={form.numeroVol} onChange={(e) => set('numeroVol', e.target.value)} placeholder="MD-003" className={inputCls} />
               </div>
-
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Avion</label>
+                <label className={labelCls}>Avion {requis}</label>
                 <input type="text" value={form.avion} onChange={(e) => set('avion', e.target.value)} placeholder="Boeing 737" className={inputCls} />
               </div>
+              <div>
+                <label className={labelCls} title={villeDepart ? `Départ de ${villeDepart}` : undefined}>
+                  Départ{villeDepart && <span className="normal-case tracking-normal text-slate-400"> · {villeDepart}</span>} {requis}
+                </label>
+                <input type="datetime-local" value={form.dateHeureDepart} onChange={(e) => set('dateHeureDepart', e.target.value)} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls} title={villeArrivee ? `Arrivée à ${villeArrivee}` : undefined}>
+                  Arrivée{villeArrivee && <span className="normal-case tracking-normal text-slate-400"> · {villeArrivee}</span>} {requis}
+                </label>
+                <input type="datetime-local" value={form.dateHeureArrive} min={minArrivee(form.dateHeureDepart)}
+                  onChange={(e) => set('dateHeureArrive', e.target.value)}
+                  className={`${inputCls} ${ctrlDates.niveau === 'erreur' ? 'border-red-400 ring-2 ring-red-500/15' : ctrlDates.niveau === 'alerte' ? 'border-amber-400 ring-2 ring-amber-500/15' : ''}`} />
+                {ctrlDates.niveau !== 'ok' && (
+                  <p className={`mt-1 text-2xs ${ctrlDates.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>{ctrlDates.message}</p>
+                )}
+              </div>
+              {champDuree('dureeVol', 'Durée vol')}
+              {champDuree('dureeEscale', 'Durée escale')}
+
+              <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
+                labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
 
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Classe</label>
+                <label className={labelCls}>Aéroport départ {requis}</label>
+                <input type="text" value={form.aeroportDepart} onChange={(e) => set('aeroportDepart', e.target.value)} placeholder="CDG" className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Aéroport arrivée {requis}</label>
+                <input type="text" value={form.aeroportArrivee} onChange={(e) => set('aeroportArrivee', e.target.value)} placeholder="JFK" className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Nb passagers</label>
+                <input type="number" min="1" value={form.nombre} onChange={(e) => set('nombre', Number(e.target.value))} className={numberCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Classe</label>
                 <select value={form.classe} onChange={(e) => set('classe', e.target.value)} className={inputCls}>
                   <option value="ECONOMIE">Économie</option>
                   <option value="BUSINESS">Business</option>
@@ -336,374 +422,124 @@ export default function AddProspectionLigneModal({
                   <option value="PREMIERE">Première</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Type passager</label>
+                <label className={labelCls}>Type passager</label>
                 <select value={form.typePassager} onChange={(e) => set('typePassager', e.target.value)} className={inputCls}>
                   <option value="ADULTE">Adulte</option>
                   <option value="ENFANT">Enfant</option>
                   <option value="BEBE">Bébé</option>
                 </select>
               </div>
-              
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
-                  Mode de paiement
-                </label>
-                <select
-                  value={form.modePaiement}
-                  onChange={(e) => set('modePaiement', e.target.value)}
-                  className={inputCls}
-                >
+                <label className={labelCls}>Mode de paiement</label>
+                <select value={form.modePaiement} onChange={(e) => set('modePaiement', e.target.value)} className={inputCls}>
                   <option value="COMPTANT">Comptant</option>
                   <option value="CREDIT">Crédit</option>
                   <option value="CHEQUE">Chèque</option>
                   <option value="VIREMENT">Virement</option>
                 </select>
               </div>
-
-              <ItineraireCascadeFields
-                cascade={cascade}
-                selectClassName={inputCls}
-                readonlyClassName={readonlyCls}
-                itineraireWrapperClassName="sm:col-span-2"
-              />
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Date / Heure départ de {cascade.villeDepartOptions.find((v) => v.id === cascade.villeDepartId)?.ville} <span className="text-red-500">*</span></label>
-                <input type="datetime-local" value={form.dateHeureDepart} onChange={(e) => set('dateHeureDepart', e.target.value)} className={inputCls} />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Date / Heure arrivée à {cascade.selectedItineraire?.villeArrivee.ville} <span className="text-red-500">*</span></label>
-                <input type="datetime-local" value={form.dateHeureArrive} onChange={(e) => set('dateHeureArrive', e.target.value)} className={inputCls} />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Durée vol</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text" inputMode="numeric" maxLength={2}
-                    value={parseDuree(form.dureeVol).h}
-                    onChange={(e) => set('dureeVol', formatDuree(toDureeInt(e.target.value, 99), parseDuree(form.dureeVol).m))}
-                    className={dureeNumberCls}
-                    placeholder="0"
-                  />
-                  <span className="text-xs text-gray-500">h</span>
-                  <input
-                    type="text" inputMode="numeric" maxLength={2}
-                    value={parseDuree(form.dureeVol).m}
-                    onChange={(e) => set('dureeVol', formatDuree(parseDuree(form.dureeVol).h, toDureeInt(e.target.value, 59)))}
-                    className={dureeNumberCls}
-                    placeholder="0"
-                  />
-                  <span className="text-xs text-gray-500">min</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Durée escale</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text" inputMode="numeric" maxLength={2}
-                    value={parseDuree(form.dureeEscale).h}
-                    onChange={(e) => set('dureeEscale', formatDuree(toDureeInt(e.target.value, 99), parseDuree(form.dureeEscale).m))}
-                    className={dureeNumberCls}
-                    placeholder="0"
-                  />
-                  <span className="text-xs text-gray-500">h</span>
-                  <input
-                    type="text" inputMode="numeric" maxLength={2}
-                    value={parseDuree(form.dureeEscale).m}
-                    onChange={(e) => set('dureeEscale', formatDuree(parseDuree(form.dureeEscale).h, toDureeInt(e.target.value, 59)))}
-                    className={dureeNumberCls}
-                    placeholder="0"
-                  />
-                  <span className="text-xs text-gray-500">min</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Aéroport Départ</label>
-                <input type="text" value={form.aeroportDepart} onChange={(e) => set('aeroportDepart', e.target.value)} placeholder="ex: CDG" className={inputCls} />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Aéroport Arrivée</label>
-                <input type="text" value={form.aeroportArrivee} onChange={(e) => set('aeroportArrivee', e.target.value)} placeholder="ex: JFK" className={inputCls} />
-              </div>
             </div>
           </section>
 
-          {/* Section 2 — Tarifs */}
-          <section className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center gap-2 bg-gray-50">
-              <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center font-bold shrink-0">2</span>
-              <h3 className="text-sm font-semibold text-gray-800">Tarifs & Montants</h3>
-            </div>
-            <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-
+          {/* ── Tarifs ── */}
+          <section className="border-t border-slate-200 px-6 py-5">
+            {titreSection('Tarifs', <>Prix d'achat compagnie, par passager · vente client = achat × {fmtNombre(facteur)} + taxe</>)}
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Devise</label>
+                <label className={labelCls}>Devise</label>
                 <select value={form.devise} onChange={(e) => set('devise', e.target.value)} className={inputCls}>
                   <option value="EUR">EUR</option>
                   <option value="USD">USD</option>
                   <option value="MGA">MGA</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Taux de change</label>
+                <label className={labelCls}>Taux de change {requis}</label>
                 <input type="number" value={form.tauxEchange} onChange={(e) => set('tauxEchange', Number(e.target.value))} className={numberCls} />
               </div>
-
-              {/* PU Compagnie */}
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">PU Billet Cie</label>
+                <label className={labelCls}>PU billet Cie {requis}</label>
                 <input type="number" step="0.01" value={form.puBilletCompagnieDevise} onChange={(e) => set('puBilletCompagnieDevise', Number(e.target.value))} className={numberCls} placeholder="0.00" />
+                <p className={aideCls}>{fmtAriary(puBilletAriary)} Ar</p>
               </div>
-
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">PU Service Cie</label>
+                <label className={labelCls}>PU service Cie</label>
                 <input type="number" step="0.01" value={form.puServiceCompagnieDevise} onChange={(e) => set('puServiceCompagnieDevise', Number(e.target.value))} className={numberCls} placeholder="0.00" />
+                <p className={aideCls}>{fmtAriary(puServiceAriary)} Ar</p>
               </div>
+              <div className="md:col-span-2">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className={`${labelCls} mb-0`}>Taxe</span>
+                  <div role="radiogroup" aria-label="Saisie de la taxe" className="inline-flex rounded-md bg-slate-100 p-0.5 text-2xs font-medium">
+                    {([['POURCENTAGE', 'En %'], ['MONTANT', `En ${form.devise} / billet`]] as const).map(([mode, label]) => (
+                      <button key={mode} type="button" role="radio" aria-checked={form.modeSaisieTaxe === mode}
+                        onClick={() => set('modeSaisieTaxe', mode)}
+                        className={`rounded px-2 py-0.5 ${form.modeSaisieTaxe === mode ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="relative">
+                  {form.modeSaisieTaxe === 'POURCENTAGE' ? (
+                    <input type="number" step="0.01" value={form.tauxTaxe} onChange={(e) => set('tauxTaxe', Number(e.target.value))}
+                      aria-label="Taux de taxe en %" className={`${numberCls} pr-10`} placeholder="0.00" />
+                  ) : (
+                    <input type="number" step="0.01" value={form.montantTaxeDevise} onChange={(e) => set('montantTaxeDevise', Number(e.target.value))}
+                      aria-label="Montant de taxe pour un billet" className={`${numberCls} pr-12`} placeholder="0.00" />
+                  )}
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                    {form.modeSaisieTaxe === 'POURCENTAGE' ? '%' : form.devise}
+                  </span>
+                </div>
+                <p className={aideCls}>
+                  {form.modeSaisieTaxe === 'POURCENTAGE'
+                    ? <>Taxe de la ligne : {fmtDevise(montantTaxeDevise)} {form.devise} · {fmtAriary(montantTaxeAriary)} Ar</>
+                    : <>Soit {fmtNombre(tauxTaxe)} % · taxe de la ligne : {fmtDevise(montantTaxeDevise)} {form.devise} · {fmtAriary(montantTaxeAriary)} Ar</>}
+                </p>
+              </div>
+            </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
-                  PU Pénalité Cie
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(auto)</span>
-                </label>
-                <input type="number" step="0.01" value={form.puPenaliteCompagnieDevise} readOnly className={readonlyCls + " text-right"} placeholder="—" />
-              </div>
-
-              {/* Taux Taxe — saisie du % ou calculé si saisie par montant */}
-              <div>
-                <label className="text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide flex items-center justify-between gap-2">
-                  <span>Taux Taxe (%)</span>
-                  <select
-                    value={form.modeSaisieTaxe}
-                    onChange={(e) => set('modeSaisieTaxe', e.target.value)}
-                    className="text-[10px] normal-case border border-gray-200 rounded px-1 py-0.5 bg-white text-gray-600"
-                  >
-                    <option value="POURCENTAGE">Saisir %</option>
-                    <option value="MONTANT">Saisir prix</option>
-                  </select>
-                </label>
-                {form.modeSaisieTaxe === 'POURCENTAGE' ? (
-                  <input type="number" step="0.01" value={form.tauxTaxe} onChange={(e) => set('tauxTaxe', Number(e.target.value))} className={numberCls} placeholder="0.00" />
-                ) : (
-                  <input readOnly value={fmtNombre(tauxTaxe)} className={readonlyCls + " text-right"} />
-                )}
-              </div>
-
-              {/* Mt Taxe Devise = PU Billet Cie * Taux Taxe % — ou saisie directe */}
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
-                  Mt Taxe {form.devise}
-                  {form.modeSaisieTaxe === 'POURCENTAGE' && <span className="ml-1 text-gray-400 normal-case font-normal">(auto)</span>}
-                </label>
-                {form.modeSaisieTaxe === 'MONTANT' ? (
-                  <input type="number" step="0.01" value={form.montantTaxeDevise} onChange={(e) => set('montantTaxeDevise', Number(e.target.value))} className={numberCls} placeholder="0.00" />
-                ) : (
-                  <input readOnly value={fmtDevise(montantTaxeDevise)} className={readonlyCls + " text-right"} />
-                )}
-              </div>
-
-              {/* Mt Taxe Ariary = Mt Taxe Devise * taux — auto */}
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
-                  Mt Taxe Ariary
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(auto)</span>
-                </label>
-                <input readOnly value={fmtAriary(montantTaxeAriary)} className={readonlyCls + " text-right"} />
-              </div>
-
-              {/* Montants Compagnie */}
-              <div>
-                <label className="block text-xs font-medium text-emerald-600 mb-1.5 uppercase tracking-wide">
-                  Mt Billet Cie
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(PU × {form.nombre} pax)</span>
-                </label>
-                <input
-                  readOnly
-                  value={fmtDevise(mtBilletCieDevise)}
-                  className={readonlyCls + " text-right text-emerald-700 font-semibold"}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-emerald-600 mb-1.5 uppercase tracking-wide">
-                  Mt Service Cie
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(PU × {form.nombre} pax)</span>
-                </label>
-                <input
-                  readOnly
-                  value={fmtDevise(mtServiceCieDevise)}
-                  className={readonlyCls + " text-right text-emerald-700 font-semibold"}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
-                  Mt Pénalité Cie
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(auto)</span>
-                </label>
-                <input type="number" step="0.01" value={form.montantPenaliteCompagnieDevise} readOnly className={readonlyCls + " text-right"} placeholder="—" />
-              </div>
-
-              {/* Montants Client */}
-              <div>
-                <label className="block text-xs font-medium text-blue-600 mb-1.5 uppercase tracking-wide">
-                  Mt Billet Client
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(Cie × {facteur.toFixed(4)})</span>
-                </label>
-                <input
-                  readOnly
-                  value={fmtDevise(mtBilletClientDevise)}
-                  className={readonlyCls + " text-right text-blue-700 font-semibold"}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-blue-600 mb-1.5 uppercase tracking-wide">
-                  Mt Service Client
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(Cie × {facteur.toFixed(4)})</span>
-                </label>
-                <input
-                  readOnly
-                  value={fmtDevise(mtServiceClientDevise)}
-                  className={readonlyCls + " text-right text-blue-700 font-semibold"}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
-                  Mt Pénalité Client
-                  <span className="ml-1 text-gray-400 normal-case font-normal">(auto)</span>
-                </label>
-                <input type="number" step="0.01" value={form.montantPenaliteClientDevise} readOnly className={readonlyCls + " text-right"} placeholder="—" />
-              </div>
+            {/* Détail des montants */}
+            <div className="mt-5 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50/80">
+                  <tr>
+                    <th className={`${thCls} text-left`}>Montants · {form.nombre || 1} pax</th>
+                    <th className={`${thCls} text-right`}>Compagnie {form.devise}</th>
+                    <th className={`${thCls} text-right`}>Compagnie Ar</th>
+                    <th className={`${thCls} text-right`}>Client TTC {form.devise}</th>
+                    <th className={`${thCls} text-right`}>Client TTC Ar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {lignesMontants.map((l) => (
+                    <tr key={l.label}>
+                      <td className="px-3 py-2 text-slate-700">{l.label}</td>
+                      <td className={`${tdNum} text-slate-600`}>{fmtDevise(l.cieDevise)}</td>
+                      <td className={`${tdNum} text-slate-500`}>{fmtAriary(l.cieAr)}</td>
+                      <td className={`${tdNum} text-slate-900`}>{fmtDevise(l.clientDevise)}</td>
+                      <td className={`${tdNum} text-slate-700`}>{fmtAriary(l.clientAr)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-50/70 font-semibold">
+                    <td className="px-3 py-2 text-slate-900">Total</td>
+                    <td className={`${tdNum} text-slate-700`}>{fmtDevise(mtBilletCieDevise + mtServiceCieDevise + mtPenaliteCieDevise)}</td>
+                    <td className={`${tdNum} text-slate-600`}>{fmtAriary(mtBilletCieAriary + mtServiceCieAriary + mtPenaliteCieAriary)}</td>
+                    <td className={`${tdNum} text-slate-900`}>{fmtDevise(totalClientDevise)}</td>
+                    <td className={`${tdNum} text-slate-900`}>{fmtAriary(montantClientTTC)}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </section>
 
-          {/* Section 3 — Récapitulatif Ariary & Commissions */}
-          <section className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center gap-2 bg-gray-50">
-              <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center font-bold shrink-0">3</span>
-              <h3 className="text-sm font-semibold text-gray-800">
-                Récapitulatif en Ariary
-                <span className="ml-2 text-xs font-normal text-gray-500">(calculé automatiquement · taux: {fmtNombre(taux)} Ar)</span>
-              </h3>
-            </div>
-
-            <div className="p-5 space-y-5">
-
-              {/* PU Ariary */}
-              <div>
-                <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Prix unitaires en Ariary</h4>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                    <p className="text-xs text-gray-500 mb-1">PU Billet Cie</p>
-                    <p className="text-sm font-semibold text-gray-900 text-right">
-                      {fmtAriary(puBilletAriary)} <span className="text-xs font-normal text-gray-500">Ar</span>
-                    </p>
-                  </div>
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                    <p className="text-xs text-gray-500 mb-1">PU Service Cie</p>
-                    <p className="text-sm font-semibold text-gray-900 text-right">
-                      {fmtAriary(puServiceAriary)} <span className="text-xs font-normal text-gray-500">Ar</span>
-                    </p>
-                  </div>
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                    <p className="text-xs text-gray-500 mb-1">PU Pénalité Cie</p>
-                    <p className="text-sm font-semibold text-gray-900 text-right">
-                      {fmtAriary(puPenaliteAriary)} <span className="text-xs font-normal text-gray-500">Ar</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Montants Compagnie Ariary */}
-              <div>
-                <h4 className="text-xs font-semibold text-emerald-600 uppercase tracking-wide mb-3">Montants Compagnie en Ariary</h4>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                    <p className="text-xs text-emerald-700 mb-1">Mt Billet Cie</p>
-                    <p className="text-sm font-semibold text-emerald-800 text-right">
-                      {fmtAriary(mtBilletCieAriary)} <span className="text-xs font-normal">Ar</span>
-                    </p>
-                  </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                    <p className="text-xs text-emerald-700 mb-1">Mt Service Cie</p>
-                    <p className="text-sm font-semibold text-emerald-800 text-right">
-                      {fmtAriary(mtServiceCieAriary)} <span className="text-xs font-normal">Ar</span>
-                    </p>
-                  </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                    <p className="text-xs text-emerald-700 mb-1">Mt Pénalité Cie</p>
-                    <p className="text-sm font-semibold text-emerald-800 text-right">
-                      {fmtAriary(mtPenaliteCieAriary)} <span className="text-xs font-normal">Ar</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Montants Client Ariary */}
-              <div>
-                <h4 className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-3">Montants Client en Ariary</h4>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                    <p className="text-xs text-blue-700 mb-1">Mt Billet Client</p>
-                    <p className="text-sm font-semibold text-blue-800 text-right">
-                      {fmtAriary(mtBilletClientAriary)} <span className="text-xs font-normal">Ar</span>
-                    </p>
-                  </div>
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                    <p className="text-xs text-blue-700 mb-1">Mt Service Client</p>
-                    <p className="text-sm font-semibold text-blue-800 text-right">
-                      {fmtAriary(mtServiceClientAriary)} <span className="text-xs font-normal">Ar</span>
-                    </p>
-                  </div>
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                    <p className="text-xs text-blue-700 mb-1">Mt Pénalité Client</p>
-                    <p className="text-sm font-semibold text-blue-800 text-right">
-                      {fmtAriary(mtPenaliteClientAriary)} <span className="text-xs font-normal">Ar</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Commissions */}
-              <div className="pt-4 border-t border-gray-200">
-                <h4 className="text-xs font-semibold text-green-600 uppercase tracking-wide mb-3">Commissions</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className={`rounded-lg p-4 border-2 ${commissionEnDevise >= 0 ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
-                    <p className="text-xs font-medium text-gray-600 uppercase mb-1">Commission en Devise</p>
-                    <p className={`text-xl font-bold text-right ${commissionEnDevise >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                      {fmtDevise(commissionEnDevise)}
-                      <span className="text-sm font-normal ml-1">{form.devise}</span>
-                    </p>
-                  </div>
-                  <div className={`rounded-lg p-4 border-2 ${commissionEnAriary >= 0 ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
-                    <p className="text-xs font-medium text-gray-600 uppercase mb-1">Commission en Ariary</p>
-                    <p className={`text-xl font-bold text-right ${commissionEnAriary >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                      {fmtAriary(commissionEnAriary)}
-                      <span className="text-sm font-normal ml-1">Ar</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 4 — Services  */}
+          {/* ── Services spécifiques ── */}
           {servicesDisponibles.length > 0 && (
-            <section className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100 flex items-center gap-2 bg-gray-50">
-                <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center font-bold shrink-0">4</span>
-                <h3 className="text-sm font-semibold text-gray-800">Services spécifiques</h3>
-              </div>
-              <div className="p-5 flex flex-wrap gap-4">
+            <section className="border-t border-slate-200 px-6 py-5">
+              {titreSection('Services spécifiques')}
+              <div className="flex flex-wrap gap-2">
                 {servicesDisponibles.map((svc, idx) => {
                   const current = serviceValues[idx];
                   if (!current) return null;
@@ -712,115 +548,84 @@ export default function AddProspectionLigneModal({
                     (svc.type === 'SERVICE' &&
                       !svc.libelle.toLowerCase().includes('bagage') &&
                       !svc.libelle.toLowerCase().includes('supplément'));
-                  return (
-                    <div key={svc.id} className="flex flex-col gap-1.5 p-4 bg-white rounded-xl border border-slate-200 shadow-sm min-w-[160px]">
-                      <label className="text-xs font-semibold text-slate-700">{svc.libelle}</label>
-                      {isBoolean ? (
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={current?.valeur === 'true'}
-                          onChange={(e) => {
-                            const newVals = [...serviceValues];
-                            newVals[idx] = { ...newVals[idx], valeur: e.target.checked ? 'true' : 'false' };
-                            setServiceValues(newVals);
-                          }}
-                          className="h-4 w-4 text-blue-600 border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
-                        />
-                        <span className="text-sm text-slate-700">Activé</span>
-                      </label>
-                    ) : (
-                      <input
-                        type="text"
-                        value={current?.valeur ?? ''}
-                        onChange={(e) => {
-                          const newVals = [...serviceValues];
-                          newVals[idx] = { ...newVals[idx], valeur: e.target.value };
-                          setServiceValues(newVals);
-                        }}
-                        placeholder={svc.libelle.includes('Bagage') ? 'ex: 23Kg' : 'valeur'}
-                        className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      />
-                    )}
-                    </div>
+                  const maj = (valeur: string) => {
+                    const newVals = [...serviceValues];
+                    newVals[idx] = { ...newVals[idx], valeur };
+                    setServiceValues(newVals);
+                  };
+                  return isBoolean ? (
+                    <label key={svc.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${current.valeur === 'true' ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>
+                      <input type="checkbox" checked={current.valeur === 'true'} onChange={(e) => maj(e.target.checked ? 'true' : 'false')}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" />
+                      {svc.libelle}
+                    </label>
+                  ) : (
+                    <label key={svc.id} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
+                      {svc.libelle}
+                      <input type="text" value={current.valeur ?? ''} onChange={(e) => maj(e.target.value)}
+                        placeholder={svc.libelle.includes('Bagage') ? 'ex. 23Kg' : 'valeur'}
+                        className={`h-7 w-24 rounded-md border border-slate-300 px-2 text-xs ${focusCls}`} />
+                    </label>
                   );
                 })}
               </div>
             </section>
           )}
 
-          {/* Section JSON Preview */}
-          <section className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowJson((prev) => !prev)}
-              className="w-full px-5 py-3.5 flex items-center justify-between bg-gray-50 hover:bg-gray-100 transition-colors border-b border-gray-200"
-            >
-              <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-gray-700 text-white text-xs flex items-center justify-center font-bold shrink-0">
-                  {'{'}
-                </span>
-                <h3 className="text-sm font-semibold text-gray-800">
-                  Prévisualisation du payload JSON
-                </h3>
-                <span className="text-xs text-gray-500 font-normal">
-                  — données qui seront envoyées au serveur
-                </span>
-              </div>
-              <span className="text-xs font-medium text-gray-500 bg-gray-200 px-2 py-0.5 rounded">
-                {showJson ? '▲ Masquer' : '▼ Afficher'}
-              </span>
+          {/* ── Données envoyées (aide au développement) — uniquement en local (npm run dev), jamais en production ── */}
+          {import.meta.env.DEV && (
+          <section className="border-t border-slate-200 px-6 py-3">
+            <button type="button" onClick={() => setShowJson((prev) => !prev)} aria-expanded={showJson}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-700">
+              {showJson ? <FiChevronDown size={13} /> : <FiChevronRight size={13} />}
+              Données envoyées au serveur (JSON)
             </button>
-
             {showJson && (
-              <div className="p-5">
-                <div className="relative">
-                  {/* Bouton copier */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(JSON.stringify(previewPayload, null, 2));
-                    }}
-                    className="absolute top-3 right-3 text-xs bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                    </svg>
-                    Copier
-                  </button>
-
-                  <pre className="bg-gray-900 text-green-400 p-4 rounded-lg text-xs overflow-x-auto font-mono whitespace-pre-wrap max-h-[400px] overflow-y-auto">
-                    {JSON.stringify(previewPayload, null, 2)}
-                  </pre>
-                </div>
-
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 flex items-center gap-2">
-                  <AlertTriangle size={14} aria-hidden="true" className="shrink-0" />
-                  Ce JSON est une prévisualisation en temps réel. Il se met à jour automatiquement à chaque modification du formulaire.
-                </p>
+              <div className="relative mt-3">
+                <button type="button" onClick={() => { navigator.clipboard.writeText(JSON.stringify(previewPayload, null, 2)); toast.success('JSON copié'); }}
+                  className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-slate-700 px-2.5 py-1 text-xs text-white hover:bg-slate-600">
+                  <FiCopy size={12} /> Copier
+                </button>
+                <pre className="max-h-[400px] overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-4 font-mono text-xs text-emerald-300">
+                  {JSON.stringify(previewPayload, null, 2)}
+                </pre>
               </div>
             )}
           </section>
+          )}
         </div>
 
-        
-
-        {/* ── Footer ── */}
-        <div className="bg-white border-t border-gray-200 px-6 py-4 flex justify-end items-center gap-3 shrink-0">
-          <Button variant="secondary" onClick={onClose} disabled={isSaving}>
-            Annuler
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleSubmit}
-            disabled={isSaving}
-            icon={isSaving
-              ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
-              : <FiSave size={16} />}
-          >
-            {isSaving ? 'Enregistrement...' : 'Enregistrer la ligne'}
-          </Button>
-        </div>
+        {/* ── Pied : crédit, totaux, actions ── */}
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-3 border-t border-slate-200 bg-slate-50/60 px-6 py-3">
+          <dl className="flex flex-wrap items-center gap-x-8 gap-y-2" title={`Aperçu au taux de ${fmtNombre(taux)} Ar. Les montants définitifs sont calculés par le serveur.`}>
+            {([
+              ['Commission', commissionEnDevise, commissionEnAriary, commissionEnDevise < 0 ? 'text-red-600' : 'text-emerald-700'],
+              ['Total client TTC', totalClientDevise, montantClientTTC, 'text-slate-900'],
+            ] as const).map(([label, devise, ariary, couleur]) => (
+              <div key={label}>
+                <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-400">{label}</dt>
+                <dd className={`text-sm font-semibold tabular-nums ${couleur}`}>
+                  {fmtDevise(devise)} <span className="text-xs font-normal text-slate-400">{form.devise}</span>
+                  <span className="ml-2 text-2xs font-normal text-slate-400">{fmtAriary(ariary)} Ar</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {credit && (
+            <div className="min-w-0 max-w-md flex-1">
+              <ApercuCreditLigne etat={credit} montant={montantClientTTC} />
+            </div>
+          )}
+          <div className="ml-auto flex gap-2">
+            <Button variant="secondary" onClick={onClose} disabled={isSaving}>Annuler</Button>
+            <Button onClick={handleSubmit} disabled={isSaving}
+              icon={isSaving
+                ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                : <FiSave size={15} />}>
+              {isSaving ? 'Enregistrement…' : 'Enregistrer la ligne'}
+            </Button>
+          </div>
+        </footer>
       </div>
     </div>
   );

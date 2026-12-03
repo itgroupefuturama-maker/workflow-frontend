@@ -31,7 +31,7 @@ const TabAssurance = ({ assuranceForms }: { assuranceForms: ClientBeneficiaireDe
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="text-2xs font-bold px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                   {lignes.length} ligne{lignes.length > 1 ? "s" : ""}
                 </span>
                 {assuranceForms.length > 1 && <span className="text-xs text-gray-400">Dossier {idx + 1}</span>}
@@ -70,7 +70,7 @@ const TabAssurance = ({ assuranceForms }: { assuranceForms: ClientBeneficiaireDe
                       <thead>
                         <tr className="bg-gray-50 border-b border-gray-100">
                           {["Police", "Quittance", "Statut", "Taux change", "PU Assureur", "PU Client", "Commission"].map(h => (
-                            <th key={h} className="px-4 py-3 text-left text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{h}</th>
+                            <th key={h} className="px-4 py-3 text-left text-2xs font-semibold text-gray-400 uppercase tracking-wide">{h}</th>
                           ))}
                         </tr>
                       </thead>
@@ -80,7 +80,7 @@ const TabAssurance = ({ assuranceForms }: { assuranceForms: ClientBeneficiaireDe
                             <td className="px-4 py-3 font-mono font-bold text-indigo-600">{a.numeroPolice}</td>
                             <td className="px-4 py-3 font-mono text-indigo-600">{a.numeroQuittance}</td>
                             <td className="px-4 py-3">
-                              <span className={`px-2 py-1 rounded-full text-[11px] font-bold ${
+                              <span className={`px-2 py-1 rounded-full text-2xs font-bold ${
                                 a.statut === "FAIT" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
                               }`}>{a.statut}</span>
                             </td>

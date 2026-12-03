@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { messageErreurApi } from '../../../../../components/modals/commissionEntete';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { fetchClientBeneficiaireInfos } from '../../../../../app/portail_client/clientBeneficiaireInfosSlice';
@@ -154,7 +155,8 @@ const AddLigneModal = ({
       })).unwrap();
       onLigneCreated();
     } catch (err: any) {
-      setError(err.message || 'Erreur lors de la création de la ligne');
+      // unwrap() rejette avec le message du backend (chaîne), ex. itinéraire inexistant
+      setError(messageErreurApi(err, 'Erreur lors de la création de la ligne'));
     } finally {
       setSubmitting(false);
     }
@@ -295,7 +297,7 @@ const AddLigneModal = ({
                         </div>
                         <div>
                           <p className="text-sm font-semibold text-slate-800">{ben?.libelle || '—'}</p>
-                          <p className="text-[11px] text-slate-400">{passagers.length} passager{passagers.length > 1 ? 's' : ''} enregistré{passagers.length > 1 ? 's' : ''}</p>
+                          <p className="text-2xs text-slate-400">{passagers.length} passager{passagers.length > 1 ? 's' : ''} enregistré{passagers.length > 1 ? 's' : ''}</p>
                         </div>
                       </div>
 
@@ -334,7 +336,7 @@ const AddLigneModal = ({
                                   </div>
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-semibold text-slate-800 truncate">{info.prenom} {info.nom}</p>
-                                    <p className="text-[10px] text-slate-400">{info.clientType}</p>
+                                    <p className="text-2xs text-slate-400">{info.clientType}</p>
                                   </div>
                                   <input
                                     type="checkbox"
@@ -349,19 +351,19 @@ const AddLigneModal = ({
                                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 px-3 pb-2.5">
                                   {[
                                     { label: 'Nationalité', value: info.nationalite },
-                                    { label: 'CIN', value: <span className="font-mono text-[10px]">{info.cin}</span> },
+                                    { label: 'CIN', value: <span className="font-mono text-2xs">{info.cin}</span> },
                                     {
                                       label: 'Validité doc',
                                       value: (
-                                        <span className={`text-[10px] font-medium ${docExpired ? 'text-red-500' : 'text-emerald-600'}`}>
+                                        <span className={`text-2xs font-medium ${docExpired ? 'text-red-500' : 'text-emerald-600'}`}>
                                           {new Date(info.dateValiditeDoc).toLocaleDateString('fr-FR')}
                                         </span>
                                       )
                                     },
-                                    { label: 'WhatsApp', value: <span className="font-mono text-[10px]">{info.whatsapp}</span> },
+                                    { label: 'WhatsApp', value: <span className="font-mono text-2xs">{info.whatsapp}</span> },
                                   ].map(({ label, value }) => (
                                     <div key={label}>
-                                      <p className="text-[9px] uppercase tracking-wide text-slate-400 font-medium mb-0.5">{label}</p>
+                                      <p className="text-2xs uppercase tracking-wide text-slate-400 font-medium mb-0.5">{label}</p>
                                       <div className="text-xs text-slate-700">{value}</div>
                                     </div>
                                   ))}
@@ -371,12 +373,12 @@ const AddLigneModal = ({
                                 <div className={`px-3 py-2 border-t flex items-center gap-2 ${
                                   isChecked ? 'border-blue-200' : 'border-slate-100'
                                 }`}>
-                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                                  <span className={`text-2xs font-semibold px-2 py-0.5 rounded-md ${
                                     isChecked ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
                                   }`}>
                                     {info.typeDoc}
                                   </span>
-                                  <span className="font-mono text-[10px] text-slate-400">{info.referenceDoc}</span>
+                                  <span className="font-mono text-2xs text-slate-400">{info.referenceDoc}</span>
                                 </div>
                               </div>
                             );

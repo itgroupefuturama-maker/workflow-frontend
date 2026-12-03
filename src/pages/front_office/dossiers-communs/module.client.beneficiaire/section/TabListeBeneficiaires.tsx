@@ -7,7 +7,10 @@ import {
 } from '../../../../../app/back_office/clientBeneficiairesSlice';
 import type { ClientBeneficiaire } from '../../../../../app/back_office/clientBeneficiairesSlice';
 import type { RootState, AppDispatch } from '../../../../../app/store';
-import { FiAlertTriangle, FiLoader, FiSearch, FiTag, FiTrash2, FiUserCheck } from 'react-icons/fi';
+import { FiAlertTriangle, FiLoader, FiSearch, FiTrash2, FiUserCheck } from 'react-icons/fi';
+import TypeClientBadge from '../../../../../components/ui/TypeClientBadge';
+import { AVATAR, initiales } from '../../../../../components/clientPanel/ficheUtils';
+import { formatStatut } from '../../../../../utils/statut';
 import AuditModal from '../../../../../components/AuditModal';
 import { useNavigate } from 'react-router-dom';
 import ModalFormBeneficiaire from '../modals/ModalFormBeneficiaire';
@@ -35,7 +38,7 @@ function ModalConfirmDelete({
             <FiAlertTriangle size={22} className="text-red-500" />
           </div>
           <div>
-            <h3 className="font-black text-gray-900 text-base">Supprimer ce bénéficiaire ?</h3>
+            <h3 className="font-bold text-gray-900 text-base">Supprimer ce bénéficiaire ?</h3>
             <p className="text-sm text-gray-500 mt-1">
               Cette action est <span className="font-bold text-red-500">irréversible</span>. Le bénéficiaire suivant sera définitivement supprimé :
             </p>
@@ -48,8 +51,8 @@ function ModalConfirmDelete({
             <FiUserCheck size={16} />
           </div>
           <div>
-            <p className="text-sm font-black text-gray-900">{client.libelle}</p>
-            <p className="text-[11px] text-gray-400 font-mono uppercase">{client.code}</p>
+            <p className="text-sm font-bold text-gray-900">{client.libelle}</p>
+            <p className="text-2xs text-gray-400 font-mono uppercase">{client.code}</p>
           </div>
         </div>
 
@@ -65,7 +68,7 @@ function ModalConfirmDelete({
           <button
             onClick={onConfirm}
             disabled={loading}
-            className="text-sm px-5 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-black transition-all disabled:opacity-50 flex items-center gap-2"
+            className="text-sm px-5 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold transition-all disabled:opacity-50 flex items-center gap-2"
           >
             {loading
               ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -127,187 +130,136 @@ const TabListeBeneficiaires = () => {
     });
   }, [beneficiaires, globalSearch, searchFilters]);
 
+  const champCls = 'h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200';
+  const FILTRES: { id: keyof typeof searchFilters; label: string; actif: string }[] = [
+    { id: 'codeBen',     label: 'Code bénéficiaire', actif: 'border-slate-900 bg-slate-900 text-white' },
+    { id: 'libelleBen',  label: 'Nom bénéficiaire',  actif: 'border-slate-900 bg-slate-900 text-white' },
+    { id: 'codeFact',    label: 'Code facturé',      actif: 'border-indigo-600 bg-indigo-600 text-white' },
+    { id: 'libelleFact', label: 'Nom facturé',       actif: 'border-indigo-600 bg-indigo-600 text-white' },
+  ];
+  const STATUT: Record<string, string> = {
+    ACTIF: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    CREER: 'border-sky-200 bg-sky-50 text-sky-700',
+  };
+  const action = 'rounded-md px-2 py-1 text-2xs font-medium transition-colors';
+
   return (
     <>
-      {/* Barre recherche + bouton nouveau */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2 mb-6">
-        <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-2 flex flex-1 flex-col lg:flex-row items-stretch lg:items-center gap-2">
-          <div className="relative flex-1">
-            <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input
-              type="text"
-              placeholder="Rechercher par nom, code ou client facturé..."
-              value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
-              className="w-full pl-11 pr-4 py-3 bg-transparent text-sm font-medium outline-none placeholder:text-gray-400"
-            />
-          </div>
-          <div className="flex flex-wrap gap-2 p-2 lg:p-0">
-            {[
-              { id: 'codeBen',     label: 'Code Ben.',  color: 'indigo' },
-              { id: 'libelleBen',  label: 'Nom Ben.',   color: 'indigo' },
-              { id: 'codeFact',    label: 'Code Fact.', color: 'emerald' },
-              { id: 'libelleFact', label: 'Nom Fact.',  color: 'emerald' },
-            ].map((filter) => (
-              <button
-                key={filter.id}
-                onClick={() => toggleFilter(filter.id as keyof typeof searchFilters)}
-                className={`px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider border transition-all ${
-                  searchFilters[filter.id as keyof typeof searchFilters]
-                    ? `bg-${filter.color}-50 border-${filter.color}-200 text-${filter.color}-700`
-                    : 'bg-white border-gray-200 text-gray-400 hover:border-gray-300'
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
+      {/* ── Filtres ── */}
+      <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative min-w-[220px] flex-1" title="Rechercher">
+            <FiSearch size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="text" value={globalSearch} onChange={(e) => setGlobalSearch(e.target.value)}
+              placeholder="Rechercher par nom, code ou client facturé…"
+              className={`${champCls} w-full pl-8 placeholder:text-slate-300`} />
+          </label>
+          <span className="text-2xs text-slate-400">Chercher dans :</span>
+          {FILTRES.map((f) => (
+            <button key={f.id} type="button" onClick={() => toggleFilter(f.id)} aria-pressed={searchFilters[f.id]}
+              className={`h-7 rounded-full border px-2.5 text-2xs font-medium transition-colors ${searchFilters[f.id] ? f.actif : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800'}`}>
+              {f.label}
+            </button>
+          ))}
+          {globalSearch && (
+            <span className="ml-auto text-xs text-slate-500">
+              <span className="font-semibold text-slate-900">{filteredBeneficiaires.length}</span> résultat{filteredBeneficiaires.length > 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* ── Tableau ── */}
+      <main className="flex min-h-0 flex-1 flex-col px-4 py-3">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div className="min-h-0 flex-1 overflow-auto">
+            <table className="w-full border-separate border-spacing-0 text-sm">
+              <thead className="sticky top-0 z-10">
+                <tr>
+                  {['Bénéficiaire', 'Clients facturés', 'Type', 'Statut', 'Date application', ''].map((h, i) => (
+                    <th key={h || i} className={`whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-2xs font-semibold text-slate-500 ${h ? 'text-left' : 'text-right'}`}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredBeneficiaires.map((client) => (
+                  <tr key={client.id} className="group transition-colors hover:bg-slate-50">
+                    <td className="border-b border-slate-100 px-3 py-2.5">
+                      <button type="button" onClick={() => navigate(`/dossiers-communs/base-donnee/details/${client.id}`)}
+                        className="flex items-center gap-2.5 text-left" title="Ouvrir le profilage">
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-2xs font-bold ${AVATAR[client.typeClient ?? 'SIMPLE'] ?? AVATAR.SIMPLE}`}>
+                          {initiales(client.libelle)}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-slate-900 group-hover:underline">{client.libelle}</span>
+                          <span className="block font-mono text-2xs text-slate-400">{client.code}</span>
+                        </span>
+                      </button>
+                    </td>
+                    <td className="border-b border-slate-100 px-3 py-2.5">
+                      {client.factures.length === 0 ? (
+                        <span className="text-xs text-slate-400">Aucun</span>
+                      ) : (
+                        <div className="flex max-w-[360px] flex-wrap gap-1">
+                          {client.factures.map((f) => (
+                            <span key={f.clientFacture.id} title={f.clientFacture.code}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-2xs text-slate-700">
+                              {f.clientFacture.libelle}
+                              <span className="font-mono text-slate-400">{f.clientFacture.code}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="border-b border-slate-100 px-3 py-2.5"><TypeClientBadge type={client.typeClient} /></td>
+                    <td className="border-b border-slate-100 px-3 py-2.5">
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-2xs font-semibold ${STATUT[client.statut] ?? 'border-red-200 bg-red-50 text-red-600'}`}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />
+                        {formatStatut(client.statut)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2.5 text-xs text-slate-500">
+                      {new Date(client.dateApplication).toLocaleDateString('fr-FR')}
+                    </td>
+                    <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2.5 text-right">
+                      <div className="flex justify-end gap-0.5">
+                        <button type="button" onClick={() => navigate(`/dossiers-communs/base-donnee/details/${client.id}`)}
+                          className={`${action} text-slate-900 hover:bg-slate-100`}>Profilage</button>
+                        <button type="button" onClick={() => navigate(`/dossiers-communs/client-beneficiaire/${client.id}/infos`)}
+                          className={`${action} text-slate-600 hover:bg-slate-100 hover:text-slate-900`}>Infos</button>
+                        <button type="button" onClick={() => navigate(`/parametre/client-beneficiaire/${client.id}`)}
+                          className={`${action} text-slate-600 hover:bg-slate-100 hover:text-slate-900`}>Modifier</button>
+                        <button type="button"
+                          onClick={() => handleAction(client.statut === 'ACTIF' ? deactivateClientBeneficiaire : activateClientBeneficiaire, { id: client.id })}
+                          className={`${action} ${client.statut === 'ACTIF' ? 'text-amber-700 hover:bg-amber-50' : 'text-emerald-700 hover:bg-emerald-50'}`}>
+                          {client.statut === 'ACTIF' ? 'Désactiver' : 'Activer'}
+                        </button>
+                        <button type="button" onClick={() => { setAuditEntityId(client.id); setAuditEntityName(client.libelle); }}
+                          className={`${action} text-slate-600 hover:bg-slate-100 hover:text-slate-900`}>Tracer</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {loading && beneficiaires.length === 0 && (
+              <div className="flex items-center justify-center py-16 text-slate-400">
+                <FiLoader size={18} className="mr-3 animate-spin text-slate-500" /> Chargement des bénéficiaires…
+              </div>
+            )}
+
+            {!loading && filteredBeneficiaires.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                <FiUserCheck size={28} className="mb-3 opacity-40" />
+                <p className="text-tableau">{globalSearch ? `Aucun bénéficiaire pour « ${globalSearch} ».` : 'Aucun bénéficiaire.'}</p>
+              </div>
+            )}
           </div>
         </div>
-        {/* <button
-          onClick={() => { setEditingClient(null); setShowModal(true); }}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-indigo-100 whitespace-nowrap"
-        >
-          + Nouveau bénéficiaire
-        </button> */}
-      </div>
-
-      {/* Tableau */}
-      <div className="bg-white  rounded-xl overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200">
-          <thead className="bg-blue-800 uppercase text-[10px] font-black text-white tracking-widest">
-            <tr>
-              <th className="px-6 py-5 text-left">Code Bénéficiaire</th>
-              <th className="px-6 py-5 text-left">Libellé Bénéficiaire</th>
-              <th className="px-6 py-5 text-left">Code Client Facturé</th>
-              <th className="px-6 py-5 text-left">Libellé Client Facturé</th>
-              <th className="px-6 py-5 text-left">Type Client</th>
-              <th className="px-6 py-5 text-left">Statut</th>
-              <th className="px-6 py-5 text-left">Date Application</th>
-              <th className="px-6 py-5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 bg-white font-medium">
-            {filteredBeneficiaires.map((client) => (
-              <tr key={client.id} className="hover:bg-indigo-50/30 transition-colors">
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-2 text-xs font-mono font-black bg-gray-50 text-indigo-600 px-3 py-1 rounded-lg border border-gray-100">
-                    <FiTag size={12} /> {client.code}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
-                      <FiUserCheck size={18} />
-                    </div>
-                    <span className="text-gray-900 font-black text-sm">{client.libelle}</span>
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex flex-wrap gap-2">
-                    {client.factures.map((f) => (
-                      <span key={f.clientFacture.id} className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">
-                        {f.clientFacture.code}
-                      </span>
-                    ))}
-                    {client.factures.length === 0 && <span className="text-gray-400 italic text-xs">Aucun</span>}
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex flex-wrap gap-2">
-                    {client.factures.map((f) => (
-                      <span key={f.clientFacture.id} className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">
-                        {f.clientFacture.libelle}
-                      </span>
-                    ))}
-                    {client.factures.length === 0 && <span className="text-gray-400 italic text-xs">Aucun</span>}
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    client.typeClient === 'SIMPLE' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'
-                  }`}>
-                    {client.typeClient ?? '—'}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    client.statut === 'ACTIF' ? 'bg-green-100 text-green-700' :
-                    client.statut === 'CREER' ? 'bg-blue-100 text-blue-700'  :
-                    'bg-red-100 text-red-700'
-                  }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${
-                      client.statut === 'ACTIF' ? 'bg-green-500' :
-                      client.statut === 'CREER' ? 'bg-blue-500'  :
-                      'bg-red-500'
-                    }`} />
-                    {client.statut === 'CREER' ? 'Créé' : client.statut}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-xs text-gray-600">
-                  {new Date(client.dateApplication).toLocaleDateString('fr-FR')}
-                </td>
-                <td className="px-6 py-4 text-right">
-                  <div className="flex justify-end gap-4 text-[11px] font-black uppercase tracking-tighter">
-                    <button
-                      onClick={() => navigate(`/dossiers-communs/base-donnee/details/${client.id}`)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-500 transition cursor-pointer"
-                    >
-                      Profilage
-                    </button>
-                    <button
-                      onClick={() => navigate(`/parametre/client-beneficiaire/${client.id}`)}
-                      className="text-blue-600 hover:underline cursor-pointer"
-                    >
-                      Modifier
-                    </button>
-                    <button
-                      onClick={() => handleAction(
-                        client.statut === 'ACTIF' ? deactivateClientBeneficiaire : activateClientBeneficiaire,
-                        { id: client.id }
-                      )}
-                      className={client.statut === 'ACTIF' ? 'text-amber-600 hover:underline cursor-pointer' : 'text-emerald-600 hover:underline cursor-pointer'}
-                    >
-                      {client.statut === 'ACTIF' ? 'Désactiver' : 'Activer'}
-                    </button>
-                    <button
-                      onClick={() => { setAuditEntityId(client.id); setAuditEntityName(client.libelle); }}
-                      className="text-purple-600 hover:underline cursor-pointer"
-                    >
-                      Tracer
-                    </button>
-                    {/* ← Bouton Supprimer : ouvre la modale au lieu de window.confirm */}
-                    {/* <button
-                      onClick={() => setDeletingClient(client)}
-                      className="text-red-500 hover:underline border-l border-gray-100 pl-4 cursor-pointer"
-                    >
-                      <FiTrash2 size={15} />
-                    </button> */}
-                    <button
-                      onClick={() => navigate(`/dossiers-communs/client-beneficiaire/${client.id}/infos`)}
-                      className="text-purple-600 hover:underline cursor-pointer"
-                    >
-                      Infos
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {loading && beneficiaires.length === 0 && (
-          <div className="p-20 flex flex-col items-center justify-center text-gray-400 gap-3">
-            <FiLoader className="animate-spin text-indigo-600" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest">Chargement...</p>
-          </div>
-        )}
-
-        {!loading && filteredBeneficiaires.length === 0 && (
-          <div className="p-20 text-center">
-            <p className="text-gray-400 font-medium italic">Aucun résultat.</p>
-          </div>
-        )}
-      </div>
+      </main>
 
       {/* Modals */}
       {showModal && (

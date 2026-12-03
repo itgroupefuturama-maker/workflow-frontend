@@ -34,10 +34,8 @@ export const PDF_DESIGNS: Record<string, PdfDesign> = {
     },
     staticTexts: {
       headerSubtitle: 'Agence de voyages agréée IATA · Madagascar',
-      footerContact:  'albouraqtravel@gmail.com  ·  +261 34 01 637 17',
       footerLegal:    "Devis établi sous réserve de disponibilité. Tarifs susceptibles de modification jusqu'à émission du billet.",
       validityLabel:  'Validité du devis',
-      validityValue:  "30 jours à compter de la date d'émission",
     },
   },
 };

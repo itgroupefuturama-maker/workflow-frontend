@@ -365,7 +365,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                                   const cfg = typeClientConfig(b.clientBeneficiaire.typeClient);
                                   return (
                                     <div className="flex items-center gap-2 min-w-0">
-                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${cfg.bg} ${cfg.text} ${cfg.border} shrink-0`}>
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border ${cfg.bg} ${cfg.text} ${cfg.border} shrink-0`}>
                                         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
                                         {b.clientBeneficiaire.typeClient}
                                       </span>
@@ -409,7 +409,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                                           }}
                                           className={`w-full px-3 py-2.5 text-left flex items-center gap-2.5 hover:bg-gray-50 transition-colors border-b border-gray-50 last:border-0 ${isSelected ? 'bg-gray-50' : ''}`}
                                         >
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${cfg.bg} ${cfg.text} ${cfg.border}`}>
+                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border shrink-0 ${cfg.bg} ${cfg.text} ${cfg.border}`}>
                                             <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
                                             {b.clientBeneficiaire.typeClient}
                                           </span>
@@ -616,7 +616,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                               </button>
                             ))}
                           </div>
-                          <p className="text-[11px] text-gray-400 mt-1.5">
+                          <p className="text-2xs text-gray-400 mt-1.5">
                             Détermine les tarifs de référence pré-remplis ci-dessous.
                           </p>
                         </div>
@@ -769,13 +769,13 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                                               {/* ← libelle depuis serviceSpecifique directement */}
                                               {serviceActif.serviceSpecifique?.libelle || serviceStore?.libelle || '—'}
                                             </span>
-                                            <span className="text-[10px] text-gray-400 bg-white border border-gray-200 px-1.5 py-0.5 rounded font-mono shrink-0">
+                                            <span className="text-2xs text-gray-400 bg-white border border-gray-200 px-1.5 py-0.5 rounded font-mono shrink-0">
                                               {/* ← code au lieu de valeur */}
                                               {serviceActif.serviceSpecifique?.code || '—'}
                                             </span>
                                           </div>
                                           {/* Compteur toujours affiché, même si 0 préférences dispo */}
-                                          <span className="text-[10px] text-indigo-600 font-medium shrink-0 ml-2">
+                                          <span className="text-2xs text-indigo-600 font-medium shrink-0 ml-2">
                                             {prefsDisponibles.filter((p: any) => prefsPassager.includes(p.id)).length}
                                             /{prefsDisponibles.length}
                                           </span>
@@ -846,7 +846,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-semibold text-gray-900">Note & Rappel</h3>
-                          <span className="text-[10px] bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full font-medium">
+                          <span className="text-2xs bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full font-medium">
                             Optionnel
                           </span>
                         </div>
@@ -857,7 +857,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
 
                       {/* Indicateur visuel si note renseignée */}
                       {(formData.objet || formData.moment || formData.googleAccountId) && (
-                        <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium shrink-0">
+                        <span className="text-2xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium shrink-0">
                           Note ajoutée
                         </span>
                       )}
@@ -906,7 +906,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                         <div>
                           <label className="block text-xs font-medium text-gray-700 mb-1.5">
                             Google Account ID
-                            <span className="ml-1.5 text-[10px] text-gray-400 font-normal">
+                            <span className="ml-1.5 text-2xs text-gray-400 font-normal">
                               (agenda Google)
                             </span>
                           </label>
@@ -932,14 +932,14 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                           </div>
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-indigo-800 truncate">{formData.objet}</p>
-                            <p className="text-[11px] text-indigo-600 mt-0.5">
+                            <p className="text-2xs text-indigo-600 mt-0.5">
                               {new Date(formData.moment).toLocaleDateString('fr-FR', {
                                 day: '2-digit', month: 'long', year: 'numeric',
                                 hour: '2-digit', minute: '2-digit',
                               })}
                             </p>
                             {formData.googleAccountId && (
-                              <p className="text-[10px] text-indigo-400 font-mono mt-0.5 truncate">
+                              <p className="text-2xs text-indigo-400 font-mono mt-0.5 truncate">
                                 Agenda : {formData.googleAccountId}
                               </p>
                             )}
@@ -949,7 +949,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
 
                       {/* Avertissement si moment sans objet ou objet sans moment */}
                       {(formData.objet && !formData.moment) && (
-                        <p className="text-[11px] text-amber-600 flex items-center gap-1.5">
+                        <p className="text-2xs text-amber-600 flex items-center gap-1.5">
                           <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                           </svg>
@@ -957,7 +957,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                         </p>
                       )}
                       {(!formData.objet && formData.moment) && (
-                        <p className="text-[11px] text-amber-600 flex items-center gap-1.5">
+                        <p className="text-2xs text-amber-600 flex items-center gap-1.5">
                           <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                           </svg>
@@ -1002,7 +1002,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                                 <FiCheck size={12} className="text-gray-400 shrink-0" />
                                 <span className="text-xs font-medium text-gray-700">{p.nomComplet}</span>
                                 {(prefParPassager[p.infoId]?.length ?? 0) > 0 && (
-                                  <span className="ml-auto text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-full font-medium">
+                                  <span className="ml-auto text-2xs bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-full font-medium">
                                     {prefParPassager[p.infoId].length} pref.
                                   </span>
                                 )}
@@ -1023,7 +1023,7 @@ const HotelReservationModal: React.FC<HotelReservationModalProps> = ({
                                   <p className="text-xs font-medium text-indigo-800">{formData.objet}</p>
                                 )}
                                 {formData.moment && (
-                                  <p className="text-[10px] text-indigo-500">
+                                  <p className="text-2xs text-indigo-500">
                                     {new Date(formData.moment).toLocaleDateString('fr-FR', {
                                       day: '2-digit', month: 'long', year: 'numeric',
                                       hour: '2-digit', minute: '2-digit',

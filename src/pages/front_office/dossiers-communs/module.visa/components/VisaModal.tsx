@@ -21,7 +21,7 @@ const VisaModal = ({ title, onClose, onSubmit, loading, children }: Props) => (
           </div>
           <div>
             <h2 className="text-base font-bold text-gray-800 leading-tight">{title}</h2>
-            <p className="text-[11px] text-gray-400 mt-0.5">Remplissez les informations ci-dessous</p>
+            <p className="text-2xs text-gray-400 mt-0.5">Remplissez les informations ci-dessous</p>
           </div>
         </div>
         <button
@@ -40,7 +40,7 @@ const VisaModal = ({ title, onClose, onSubmit, loading, children }: Props) => (
 
       {/* ── Footer ── */}
       <div className="flex items-center justify-between px-7 py-4 border-t border-gray-100 bg-gray-50/60 shrink-0">
-        <p className="text-[11px] text-gray-400">
+        <p className="text-2xs text-gray-400">
           <span className="text-red-400 font-bold">*</span> Champs obligatoires
         </p>
         <div className="flex gap-3">

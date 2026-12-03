@@ -5,6 +5,8 @@ interface ItineraireCascadeFieldsProps {
   selectClassName: string;
   readonlyClassName: string;
   itineraireWrapperClassName?: string;
+  /** Classe des libellés (par défaut : style des modals de saisie) */
+  labelClassName?: string;
 }
 
 // Rendu partagé des 4 selects en cascade + champ "Itinéraire" en lecture seule, utilisé par
@@ -15,6 +17,7 @@ export default function ItineraireCascadeFields({
   selectClassName,
   readonlyClassName,
   itineraireWrapperClassName,
+  labelClassName = 'block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide',
 }: ItineraireCascadeFieldsProps) {
   const {
     paysDepartOptions, villeDepartOptions, paysArriveeOptions, villeArriveeOptions,
@@ -25,17 +28,24 @@ export default function ItineraireCascadeFields({
   return (
     <>
       <div>
-        <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+        <label className={labelClassName}>
           Pays de départ <span className="text-red-500">*</span>
         </label>
         <select value={paysDepartId} onChange={(e) => selectPaysDepart(e.target.value)} className={selectClassName}>
           <option value="">— Sélectionner —</option>
           {paysDepartOptions.map((p) => <option key={p.id} value={p.id}>{p.pays}</option>)}
         </select>
+        {/* Liste vide : aucun itinéraire ACTIF n'existe (ou erreur de chargement) */}
+        {!loading.paysDepart && paysDepartOptions.length === 0 && (
+          <p className="mt-1 text-2xs text-amber-700">
+            {cascade.erreurPaysDepart ? 'Les pays n\'ont pas pu être chargés. ' : 'Aucun itinéraire actif : créez-en dans Paramètres › Itinéraires. '}
+            <button type="button" onClick={() => cascade.rechargerPaysDepart()} className="font-semibold underline">Recharger</button>
+          </p>
+        )}
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+        <label className={labelClassName}>
           Ville de départ <span className="text-red-500">*</span>
         </label>
         <select
@@ -52,7 +62,7 @@ export default function ItineraireCascadeFields({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+        <label className={labelClassName}>
           Pays d'arrivée <span className="text-red-500">*</span>
         </label>
         <select
@@ -69,7 +79,7 @@ export default function ItineraireCascadeFields({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+        <label className={labelClassName}>
           Ville d'arrivée <span className="text-red-500">*</span>
         </label>
         <select
@@ -84,14 +94,14 @@ export default function ItineraireCascadeFields({
           {villeArriveeOptions.map((it) => <option key={it.id} value={it.id}>{it.villeArrivee.ville}</option>)}
         </select>
         {paysArriveeId && !loading.villeArrivee && villeArriveeOptions.length === 0 && (
-          <p className="mt-1 text-[11px] text-amber-600">
+          <p className="mt-1 text-2xs text-amber-600">
             Aucun itinéraire disponible, il doit être créé dans le référentiel Odoo.
           </p>
         )}
       </div>
 
       <div className={itineraireWrapperClassName}>
-        <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+        <label className={labelClassName}>
           Itinéraire <span className="ml-1 text-gray-400 normal-case font-normal">(calculé auto)</span>
         </label>
         <input

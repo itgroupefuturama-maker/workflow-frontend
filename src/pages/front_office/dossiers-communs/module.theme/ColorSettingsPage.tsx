@@ -191,10 +191,10 @@ function MiniModuleCard({ card, darkBg }: { card: ModuleCard; darkBg: boolean })
       >
         <div className="w-3 h-3 rounded" style={{ background: card.color }} />
       </div>
-      <p className="text-[13px] font-medium" style={{ color: darkBg ? '#F1F5F9' : card.text }}>
+      <p className="text-tableau font-medium" style={{ color: darkBg ? '#F1F5F9' : card.text }}>
         {card.label}
       </p>
-      <p className="text-[11px]" style={{ color: darkBg ? '#94A3B8' : '#6B7280' }}>
+      <p className="text-2xs" style={{ color: darkBg ? '#94A3B8' : '#6B7280' }}>
         {card.desc}
       </p>
     </div>
@@ -222,16 +222,16 @@ function TabCurrent({ onCopy }: { onCopy: (hex: string) => void }) {
                 className="w-5 h-5 rounded-full flex-shrink-0"
                 style={{ background: c.bg, border: `2px solid ${c.border}` }}
               />
-              <span className="text-[13px] text-slate-700 flex-1">{c.name}</span>
+              <span className="text-tableau text-slate-700 flex-1">{c.name}</span>
               <span
-                className="text-[10px] px-2 py-0.5 rounded-full border"
+                className="text-2xs px-2 py-0.5 rounded-full border"
                 style={{ background: c.bg + '20', color: c.text, borderColor: c.border }}
               >
                 {c.usage}
               </span>
               <button
                 onClick={() => onCopy(c.bg)}
-                className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-50 text-slate-400 hover:bg-slate-100 transition-colors"
+                className="text-2xs font-mono px-2 py-0.5 rounded bg-slate-50 text-slate-400 hover:bg-slate-100 transition-colors"
               >
                 {c.bg}
               </button>
@@ -282,8 +282,8 @@ function TabPalettes({ onCopy }: { onCopy: (hex: string) => void }) {
                 border: i === selected ? '1.5px solid #1E293B' : '0.5px solid #E2E8F0',
               }}
             >
-              <p className="text-[14px] font-medium text-slate-800">{pal.name}</p>
-              <p className="text-[11px] text-slate-400 mb-2">{pal.desc}</p>
+              <p className="text-sm font-medium text-slate-800">{pal.name}</p>
+              <p className="text-2xs text-slate-400 mb-2">{pal.desc}</p>
               <div className="flex gap-1">
                 {pal.colors.map((col) => (
                   <div
@@ -305,7 +305,7 @@ function TabPalettes({ onCopy }: { onCopy: (hex: string) => void }) {
         <p className="text-xs text-slate-400 mb-3">Aperçu module avec palette sélectionnée</p>
         <div className="rounded-xl overflow-hidden border border-slate-100">
           <div
-            className="px-4 py-2 text-[13px] font-medium"
+            className="px-4 py-2 text-tableau font-medium"
             style={{ background: p.headerBg, color: p.headerText }}
           >
             {p.name} — aperçu modules
@@ -338,8 +338,8 @@ function TabThemes({ onCopy }: { onCopy: (hex: string) => void }) {
     <div className="space-y-4">
       {THEMES.map((t) => (
         <div key={t.id} className="bg-white rounded-xl border border-slate-100 p-4">
-          <p className="text-[14px] font-medium text-slate-800 mb-1">{t.label}</p>
-          <p className="text-[11px] text-slate-400 mb-3">{t.desc}</p>
+          <p className="text-sm font-medium text-slate-800 mb-1">{t.label}</p>
+          <p className="text-2xs text-slate-400 mb-3">{t.desc}</p>
           <div className="rounded-xl overflow-hidden border border-slate-100">
             {/* Header */}
             <div
@@ -347,12 +347,12 @@ function TabThemes({ onCopy }: { onCopy: (hex: string) => void }) {
               style={{ background: t.headerBg }}
             >
               <span
-                className="text-[10px] px-2 py-0.5 rounded-full"
+                className="text-2xs px-2 py-0.5 rounded-full"
                 style={{ background: t.headerText + '22', color: t.headerText }}
               >
                 {t.id}
               </span>
-              <span className="text-[13px] font-medium" style={{ color: t.headerText }}>
+              <span className="text-tableau font-medium" style={{ color: t.headerText }}>
                 {t.label}
               </span>
             </div>
@@ -369,8 +369,8 @@ function TabThemes({ onCopy }: { onCopy: (hex: string) => void }) {
                       border: `${t.cardBorderW} solid ${cols[idx]}`,
                     }}
                   >
-                    <p className="text-[13px] font-medium" style={{ color: t.textPrimary }}>{mod}</p>
-                    <p className="text-[11px]" style={{ color: t.textSec }}>Module actif</p>
+                    <p className="text-tableau font-medium" style={{ color: t.textPrimary }}>{mod}</p>
+                    <p className="text-2xs" style={{ color: t.textSec }}>Module actif</p>
                   </div>
                 );
               })}
@@ -389,7 +389,7 @@ function TabThemes({ onCopy }: { onCopy: (hex: string) => void }) {
                   title={col}
                 />
               ))}
-              <span className="text-[11px]" style={{ color: t.textSec }}>
+              <span className="text-2xs" style={{ color: t.textSec }}>
                 Cliquez pour copier
               </span>
             </div>
@@ -423,7 +423,7 @@ function TabContrast() {
           Test visibilité — simulez un écran basse qualité
         </p>
         <div className="flex items-center gap-3 mb-4">
-          <label className="text-[12px] text-slate-500 w-28 flex-shrink-0">Luminosité écran</label>
+          <label className="text-xs text-slate-500 w-28 flex-shrink-0">Luminosité écran</label>
           <input
             type="range"
             min={30}
@@ -433,7 +433,7 @@ function TabContrast() {
             onChange={(e) => setBrightness(Number(e.target.value))}
             className="flex-1"
           />
-          <span className="text-[13px] font-medium text-slate-700 w-10 text-right">
+          <span className="text-tableau font-medium text-slate-700 w-10 text-right">
             {brightness}%
           </span>
         </div>
@@ -443,7 +443,7 @@ function TabContrast() {
           style={{ filter: `brightness(${brightness / 100})` }}
         >
           <div className="px-4 py-2 bg-blue-700">
-            <span className="text-white text-[13px] font-medium">
+            <span className="text-white text-tableau font-medium">
               En-tête (bleu #1D4ED8 / blanc)
             </span>
           </div>
@@ -454,8 +454,8 @@ function TabContrast() {
                 className="rounded-lg px-3 py-1.5 border-2"
                 style={{ background: s.bg, borderColor: s.bg + 'DD' }}
               >
-                <p className="text-[12px] font-medium" style={{ color: s.tc }}>{s.label}</p>
-                <p className="text-[10px]" style={{ color: s.tc + '88' }}>{s.bg}</p>
+                <p className="text-xs font-medium" style={{ color: s.tc }}>{s.label}</p>
+                <p className="text-2xs" style={{ color: s.tc + '88' }}>{s.bg}</p>
               </div>
             ))}
           </div>
@@ -475,8 +475,8 @@ function TabContrast() {
             return (
               <div key={c.name}>
                 <div className="flex justify-between mb-1">
-                  <span className="text-[12px] text-slate-700">{c.name}</span>
-                  <span className="text-[11px] font-medium" style={{ color }}>
+                  <span className="text-xs text-slate-700">{c.name}</span>
+                  <span className="text-2xs font-medium" style={{ color }}>
                     {label} ({c.ratio}:1)
                   </span>
                 </div>
@@ -486,7 +486,7 @@ function TabContrast() {
                     style={{ width: `${pct}%`, background: color }}
                   />
                 </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">{c.usage}</p>
+                <p className="text-2xs text-slate-400 mt-0.5">{c.usage}</p>
               </div>
             );
           })}
@@ -533,7 +533,7 @@ export default function ColorSettingsPage() {
 
       {/* Toast */}
       {copied && (
-        <div className="fixed bottom-5 right-5 z-50 bg-green-50 text-green-700 text-[11px] px-3 py-1.5 rounded-lg border border-green-200 shadow-sm pointer-events-none">
+        <div className="fixed bottom-5 right-5 z-50 bg-green-50 text-green-700 text-2xs px-3 py-1.5 rounded-lg border border-green-200 shadow-sm pointer-events-none">
           Copié : {copied}
         </div>
       )}
@@ -568,7 +568,7 @@ export default function ColorSettingsPage() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`
-                  px-4 py-1.5 rounded-full text-[12px] border transition-all
+                  px-4 py-1.5 rounded-full text-xs border transition-all
                   ${activeTab === tab.id
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white text-slate-500 border-slate-200 hover:border-slate-400'

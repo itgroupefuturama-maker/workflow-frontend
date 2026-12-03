@@ -98,7 +98,7 @@ const ModalBenchmarkingToHotel: React.FC<Props> = ({
         {/* ── Header ── */}
         <div className="bg-gray-950 px-6 py-5 flex justify-between items-center shrink-0">
           <div>
-            <p className="text-gray-500 text-xs uppercase tracking-widest mb-1">Transformation</p>
+            <p className="text-gray-500 text-xs uppercase tracking-wider mb-1">Transformation</p>
             <h2 className="text-white font-bold text-base">Benchmarking → Devis</h2>
             <p className="text-gray-400 text-xs mt-1">
               {entete.numeroEntete}
@@ -250,35 +250,35 @@ const ModalBenchmarkingToHotel: React.FC<Props> = ({
                                 >
                                   {/* Badge devise + taux */}
                                   <div className="flex items-center gap-2 mb-2">
-                                    <span className="text-[10px] font-bold text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded">
+                                    <span className="text-2xs font-bold text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded">
                                       {dv.devise?.devise}
                                     </span>
-                                    <span className="text-[10px] text-gray-400">
+                                    <span className="text-2xs text-gray-400">
                                       Taux : {dv.tauxChange?.toLocaleString('fr-FR')}
                                     </span>
                                   </div>
 
                                   <div className="grid grid-cols-4 gap-3">
                                     <div>
-                                      <p className="text-[10px] text-gray-400 mb-0.5">Nuit/Devise</p>
+                                      <p className="text-2xs text-gray-400 mb-0.5">Nuit/Devise</p>
                                       <p className="text-xs font-mono font-medium text-gray-700">
                                         {Number(dv.nuiteDevise)?.toLocaleString('fr-FR')} {dv.devise?.devise}
                                       </p>
                                     </div>
                                     <div>
-                                      <p className="text-[10px] text-gray-400 mb-0.5">Nuit/Ariary</p>
+                                      <p className="text-2xs text-gray-400 mb-0.5">Nuit/Ariary</p>
                                       <p className="text-xs font-mono font-medium text-gray-700">
                                         {Number(dv.nuiteAriary)?.toLocaleString('fr-FR')} Ar
                                       </p>
                                     </div>
                                     <div>
-                                      <p className="text-[10px] text-gray-400 mb-0.5">Montant Devise</p>
+                                      <p className="text-2xs text-gray-400 mb-0.5">Montant Devise</p>
                                       <p className="text-xs font-mono font-medium text-gray-700">
                                         {Number(dv.montantDevise)?.toLocaleString('fr-FR')} {dv.devise?.devise}
                                       </p>
                                     </div>
                                     <div>
-                                      <p className="text-[10px] text-gray-400 mb-0.5">Montant Ariary</p>
+                                      <p className="text-2xs text-gray-400 mb-0.5">Montant Ariary</p>
                                       <p className="text-xs font-mono font-semibold text-gray-800">
                                         {Number(dv.montantAriary)?.toLocaleString('fr-FR')} Ar
                                       </p>
@@ -330,7 +330,7 @@ const ModalBenchmarkingToHotel: React.FC<Props> = ({
           <div className="fixed inset-0 bg-blue-500/10 backdrop-blur-sm flex items-center justify-center z-60 p-4">
             <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
               <div className="bg-blue-800 px-6 py-5">
-                <p className="text-white text-xs uppercase tracking-widest mb-1">Confirmation</p>
+                <p className="text-white text-xs uppercase tracking-wider mb-1">Confirmation</p>
                 <h3 className="text-white font-bold text-base">Vérifier avant de soumettre</h3>
               </div>
 

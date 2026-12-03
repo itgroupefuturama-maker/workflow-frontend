@@ -107,6 +107,14 @@ export interface DevisLigne {
   puPenaliteCompagnieDevise: number;
   montantBilletCompagnieAriary: number;
   montantServiceCompagnieAriary: number;
+  // Optionnels (cf. devisSlice.Ligne) : lus avec repli dans devis.generator.ts
+  montantBilletCompagnieDevise?: number;
+  montantServiceCompagnieDevise?: number;
+  montantPenaliteCompagnieDevise?: number;
+  montantPenaliteCompagnieAriary?: number;
+  tauxTaxe?: number;
+  montantTaxeDevise?: number;
+  montantTaxeAriary?: number;
   
   montantBilletClientAriary: number;
   montantServiceClientAriary: number;

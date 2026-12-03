@@ -10,6 +10,7 @@ import type { BilletLigne } from '../../../../../app/front_office/billetSlice';
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { CLASSES_TON, libelleLigne } from '../ticketing.sous.module/components.billet/utils/billetStatuts';
 import { aEmission, aResa, type BilletLigneLiee } from './vuesPrix';
+import { totalFraisClientAr } from '../ticketing.sous.module/components.billet/utils/affichageLigne';
 
 export type VueBillet = 'RESA' | 'EMISSION';
 
@@ -33,7 +34,7 @@ interface Contexte {
 const statutCell = (b: BilletLigne) => {
   const e = libelleLigne(b);
   return (
-    <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${CLASSES_TON[e.ton]}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-2xs font-semibold ${CLASSES_TON[e.ton]}`}>
       {e.texte}
     </span>
   );
@@ -56,6 +57,44 @@ const taxeAriary = (b: BilletLigne, ctx: Contexte, taux: unknown) => {
   const tx = n(taux);
   return d === undefined || !tx ? undefined : Math.round(d * tx);
 };
+// ─── Commission billet / service / pénalité ─────────────────
+// Le backend renvoie billet, service et total ; la pénalité = total − billet − service.
+// Chaque valeur est arrondie séparément : on affiche les valeurs reçues, sans les recalculer.
+const nonNul = (v: unknown) => { const x = n(v); return x === undefined || x === 0 ? undefined : x; };
+const comPenalite = (total: unknown, billet: unknown, service: unknown, seuil: number) => {
+  const t = n(total);
+  if (t === undefined || n(billet) === undefined || n(service) === undefined) return undefined;
+  const d = t - (n(billet) ?? 0) - (n(service) ?? 0);
+  return Math.abs(d) < seuil ? undefined : d; // écart d'arrondi ignoré
+};
+const TITRE_COM_PEN = 'Commission sur la pénalité = total − billet − service.';
+const TITRE_COM_TOTAL = 'Billet + service + pénalité (chaque part est arrondie séparément : écart possible d\'un centime / d\'un ariary).';
+
+const colonnesCommission = (e: 'resa' | 'emission'): Colonne[] => {
+  const k = (part: '' | 'Billet' | 'Service', u: 'Devise' | 'Ariary') =>
+    `${e}Commission${part}En${u}` as keyof BilletLigne;
+  return [
+    { key: 'comBillet', label: 'Com Billet', render: (b) => fmtDevise(nonNul(b[k('Billet', 'Devise')])) },
+    { key: 'comService', label: 'Com Service', render: (b) => fmtDevise(nonNul(b[k('Service', 'Devise')])) },
+    { key: 'comPen', label: 'Com Pénalité', penalite: true, title: TITRE_COM_PEN,
+      render: (b) => fmtDevise(comPenalite(b[k('', 'Devise')], b[k('Billet', 'Devise')], b[k('Service', 'Devise')], 0.015)) },
+    { key: 'comDev', label: 'Commission', title: TITRE_COM_TOTAL,
+      render: (b) => <span className="font-semibold">{fmtDevise(nonNul(b[k('', 'Devise')]))}</span> },
+    { key: 'comBilletAr', label: 'Com Billet Ar', render: (b) => fmtAriary(nonNul(b[k('Billet', 'Ariary')])) },
+    { key: 'comServiceAr', label: 'Com Service Ar', render: (b) => fmtAriary(nonNul(b[k('Service', 'Ariary')])) },
+    { key: 'comPenAr', label: 'Com Pénalité Ar', penalite: true, title: TITRE_COM_PEN,
+      render: (b) => fmtAriary(comPenalite(b[k('', 'Ariary')], b[k('Billet', 'Ariary')], b[k('Service', 'Ariary')], 1.5)) },
+    { key: 'comAr', label: 'Commission Ar', title: TITRE_COM_TOTAL,
+      render: (b) => <span className="font-semibold">{fmtAriary(nonNul(b[k('', 'Ariary')]))}</span> },
+  ];
+};
+
+/** Somme de montants ; undefined si aucun n'est renseigné (affiché « — ») */
+const somme = (...valeurs: unknown[]) => {
+  const nb = valeurs.map(n).filter((x): x is number => x !== undefined && !Number.isNaN(x));
+  return nb.length ? nb.reduce((a, b) => a + b, 0) : undefined;
+};
+
 const TITRE_TAXE = 'Taux de taxe de la prospection × (billet + service compagnie). Déjà inclus dans les prix client.';
 const TITRE_DEVISE_EMISSION = "À l'émission, seul le taux change : prix en devise repris de la résa.";
 
@@ -77,8 +116,7 @@ const COLONNES_RESA: Colonne[] = [
   { key: 'mtBilletCliAr', label: 'Mt Billet Client Ar', render: (b) => fmtAriary(n(b.puResaMontantBilletClientAriary) as number) },
   { key: 'mtServiceCliAr', label: 'Mt Service Client Ar', render: (b) => fmtAriary(n(b.puResaMontantServiceClientAriary) as number) },
   { key: 'mtPenCliAr', label: 'Mt Pénalité Client Ar', penalite: true, render: (b) => fmtAriary(n(b.puResaMontantPenaliteClientAriary) as number) },
-  { key: 'comDev', label: 'Commission', render: (b) => fmtDevise(n(b.resaCommissionEnDevise) as number) },
-  { key: 'comAr', label: 'Commission Ar', render: (b) => fmtAriary(n(b.resaCommissionEnAriary) as number) },
+  ...colonnesCommission('resa'),
 ];
 
 // ─── Colonnes ÉMISSION ───────────────────────────────────────
@@ -118,8 +156,12 @@ const COLONNES_EMISSION: Colonne[] = [
   { key: 'mtBilletCliAr', label: 'Mt Billet Client Ar', render: (b) => fmtAriary(n(b.emissionMontantBilletClientAriary) as number) },
   { key: 'mtServiceCliAr', label: 'Mt Service Client Ar', render: (b) => fmtAriary(n(b.emissionMontantServiceClientAriary) as number) },
   { key: 'mtPenCliAr', label: 'Mt Pénalité Client Ar', penalite: true, render: (b) => fmtAriary(n(b.emissionMontantPenaliteClientAriary) as number) },
-  { key: 'comDev', label: 'Commission', render: (b) => fmtDevise(n(b.emissionCommissionEnDevise) as number) },
-  { key: 'comAr', label: 'Commission Ar', render: (b) => fmtAriary(n(b.emissionCommissionEnAriary) as number) },
+  // Totaux (comme « Totaux Ar » de la réservation) : billet + service + pénalité, au taux d'émission
+  { key: 'totalCieAr', label: 'Total Cie Ar', title: "Total payé à la compagnie (fournisseur) : billet + service + pénalité, au taux d'émission",
+    render: (b) => <span className="font-semibold">{fmtAriary(somme(b.emissionMontantBilletCompagnieAriary, b.emissionMontantServiceCompagnieAriary, b.emissionMontantPenaliteCompagnieAriary))}</span> },
+  { key: 'totalCliAr', label: 'Total client Ar', title: "Total facturé au client : billet + service + pénalité, taxe incluse, au taux d'émission",
+    render: (b) => <span className="font-semibold">{fmtAriary(somme(b.emissionMontantBilletClientAriary, b.emissionMontantServiceClientAriary, b.emissionMontantPenaliteClientAriary))}</span> },
+  ...colonnesCommission('emission'),
 ];
 
 // ─── Styles par vue ──────────────────────────────────────────
@@ -183,8 +225,11 @@ export function SousEnTetesBillet({
 }
 
 // ─── Cellules d'une ligne de prospection ─────────────────────
+// Colonnes d'identité, affichées même pour une ligne « frais seuls »
+const COLONNES_IDENTITE = new Set(['statut', 'resa', 'numeros']);
+
 export function CellulesBillet({
-  vue, liee, collapsed, showPenalite, loading, tauxTaxe,
+  vue, liee, collapsed, showPenalite, loading, tauxTaxe, fraisSeuls = false,
 }: {
   vue: VueBillet;
   liee?: BilletLigneLiee;
@@ -193,6 +238,8 @@ export function CellulesBillet({
   loading?: boolean;
   /** Taux de taxe de la ligne de prospection (en %) */
   tauxTaxe?: number;
+  /** Ligne MODIFICATION / ANNULATION : pas de prix (seulement les frais, affichés ailleurs) */
+  fraisSeuls?: boolean;
 }) {
   const s = STYLE[vue];
   const cols = colonnesVisibles(vue, showPenalite);
@@ -221,14 +268,22 @@ export function CellulesBillet({
   }
 
   const autres = (liee?.toutes.length ?? 1) - 1;
+  // Frais des modifications / annulations de ce vol (le prix du billet n'est compté qu'une fois : celui de la ligne d'origine)
+  const fraisModifAr = totalFraisClientAr(liee?.toutes ?? [], vue === 'EMISSION');
   return (
     <>
       {cols.map((c, i) => (
-        <td key={c.key} className={`px-4 py-4 whitespace-nowrap text-sm font-medium ${alignCls(c.align)} ${s.cell}`}>
-          {c.render(b, { tauxTaxe })}
+        <td key={c.key} className={`px-4 py-4 whitespace-nowrap text-sm font-medium ${alignCls(c.align)} ${fraisSeuls && !COLONNES_IDENTITE.has(c.key) ? 'text-slate-300' : s.cell}`}>
+          {fraisSeuls && !COLONNES_IDENTITE.has(c.key) ? '—' : c.render(b, { tauxTaxe })}
+          {i === 0 && !fraisSeuls && fraisModifAr > 0 && (
+            <span className="ml-1.5 block w-fit rounded bg-violet-50 px-1 text-2xs font-semibold text-violet-700"
+              title="Frais à la charge du client des modifications / annulations de ce vol (à ajouter au prix du billet)">
+              + frais {fmtAriary(fraisModifAr)} Ar
+            </span>
+          )}
           {i === 0 && autres > 0 && (
             <span
-              className="ml-1.5 rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-500"
+              className="ml-1.5 rounded bg-slate-100 px-1 text-2xs font-semibold text-slate-500"
               title={`${autres} autre(s) ligne(s) billet liée(s) (reprogrammation, annulation, frais) — affichage de la ligne courante`}
             >
               +{autres}

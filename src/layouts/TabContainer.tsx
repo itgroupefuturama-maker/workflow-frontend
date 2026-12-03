@@ -31,7 +31,7 @@ export default function TabContainer({
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`
-                relative px-4 py-3 text-xs font-semibold whitespace-nowrap transition-colors
+                relative px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors
                 ${isActive
                   ? 'text-slate-800'
                   : 'text-slate-400 hover:text-slate-600'
@@ -50,7 +50,7 @@ export default function TabContainer({
       </div>
 
       {/* Contenu */}
-      <div className="relative flex-1 bg-white p-4 overflow-auto">
+      <div className="relative flex-1 bg-white p-3 overflow-auto">
         <div className="animate-fadeIn h-full">
           {children}
         </div>

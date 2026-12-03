@@ -7,6 +7,7 @@ import {
   makeLayout,
 } from '../lib/pdf-base';
 import avionPng from '@/assets/images/avion.png';
+import { adresseUneLigne, agence, contactUneLigne } from '../../../../../../app/parametresAgence';
 
 export const AVION_IMG = avionPng;
 
@@ -1175,12 +1176,13 @@ export function drawPageHeader(
   setColor(doc, design.colors.headerText, 'text');
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
-  doc.text('AL BOURAQ TRAVEL', textX, 10);
+  const ag = agence();
+  doc.text(ag.nomCommercial, textX, 10);
 
   doc.setFontSize(6.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('Notre reactivite a votre service!', textX, 15);
-  doc.text('Bat. MATURA, RDC - Andranamahery Ankorondrano  |  +261 38 01 637 17  |  albouraqtravel@gmail.com', textX, 19);
+  if (ag.slogan) doc.text(ag.slogan, textX, 15);
+  doc.text(`${adresseUneLigne(ag, false)}  |  ${contactUneLigne(ag)}`, textX, 19);
 
   // Watermark si présent
   drawWatermark(doc, design, layout);

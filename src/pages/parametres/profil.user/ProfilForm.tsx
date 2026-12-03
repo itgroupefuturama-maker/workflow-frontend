@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -12,11 +12,74 @@ import {
   fetchProfiles,
 } from '../../../app/back_office/profilesSlice';
 import type { RootState, AppDispatch } from '../../../app/store';
-import { FiArrowLeft,  FiSearch, FiPlus, FiLoader, FiCheckCircle } from 'react-icons/fi';
+import { FiArrowLeft, FiSearch, FiPlus, FiLoader, FiCheckCircle, FiX } from 'react-icons/fi';
 import { fetchAutorisations } from '../../../app/back_office/autorisationsSlice';
 import { formatStatut } from '../../../utils/statut';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
+
+// ── Styles et petits composants (même design que la fiche client facturé, ClientFactureForm.tsx) ──
+// Déclarés hors du composant : recréés à chaque rendu, le champ de recherche perdrait le focus.
+const carteCls = 'rounded-lg border border-slate-200 bg-white shadow-sm';
+const titreCarteCls = 'text-sm font-semibold text-slate-900';
+const champCls = 'h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-slate-200 disabled:opacity-50';
+const rechercheCls = 'h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-tableau outline-none focus:bg-white focus:ring-2 focus:ring-slate-200';
+
+// Interrupteur actif / inactif d'une attribution
+const Interrupteur = ({ actif, onClick, label, disabled }: { actif: boolean; onClick: () => void; label: string; disabled?: boolean }) => (
+  <div className="flex shrink-0 items-center gap-2">
+    <span className={`text-2xs font-medium ${actif ? 'text-emerald-700' : 'text-slate-400'}`}>{label}</span>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={actif}
+      onClick={onClick}
+      disabled={disabled}
+      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:opacity-50 ${
+        actif ? 'bg-emerald-500' : 'bg-slate-200'
+      }`}
+    >
+      <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform ${actif ? 'translate-x-4.5' : 'translate-x-0.75'}`} />
+    </button>
+  </div>
+);
+
+// En-tête de carte avec compteur et bouton « Ajouter »
+const EnteteCarte = ({ titre, nombre, ouvert, onToggle, libelleAjout }: {
+  titre: string; nombre: number; ouvert: boolean; onToggle: () => void; libelleAjout: string;
+}) => (
+  <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+    <h2 className={titreCarteCls}>
+      {titre} <span className="ml-1 font-normal text-slate-400">{nombre}</span>
+    </h2>
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${
+        ouvert ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+      }`}
+    >
+      {ouvert ? <FiX size={13} /> : <FiPlus size={13} />}
+      {ouvert ? 'Fermer' : libelleAjout}
+    </button>
+  </div>
+);
+
+// Zone de recherche + liste des éléments à ajouter
+const ZoneAjout = ({ valeur, onChange, placeholder, children }: {
+  valeur: string; onChange: (v: string) => void; placeholder: string; children: ReactNode;
+}) => (
+  <div className="border-t border-dashed border-slate-200 bg-slate-50/50 px-5 py-4">
+    <div className="relative mb-3">
+      <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      <input type="text" autoFocus value={valeur} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={rechercheCls} />
+    </div>
+    <ul className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
+      {children}
+    </ul>
+  </div>
+);
+
 
 const ProfilFormPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -149,425 +212,216 @@ const ProfilFormPage = () => {
     );
   }, [users, currentProfil, searchUser]);
 
+  const ligneAjoutCls = 'flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50 disabled:opacity-50';
+  const videCls = 'py-6 text-center text-tableau text-slate-400';
+
   if (!currentProfil) {
-    return <div className="p-8 text-center text-gray-500">Chargement du profil...</div>;
+    return (
+      <div className="flex h-full items-center justify-center bg-slate-50 text-tableau text-slate-400">
+        <FiLoader className="mr-2 animate-spin" size={14} /> Chargement du profil…
+      </div>
+    );
   }
 
   return (
-    <div className="p-8 max-w-[1600px] mx-auto">
-      {/* Header */}
-      <div className="flex items-center gap-4 mb-8">
-        <button onClick={() => navigate(-1)} className="p-3 bg-white rounded-xl hover:bg-gray-200 transition-all">
-          <FiArrowLeft size={20} />
-        </button>
-        <div>
-          <h2 className="text-3xl font-black text-gray-900">
-            Édition du profil : {currentProfil.profil}
-          </h2>
-          <p className="text-gray-500 italic">Gestion des privilèges, modules et utilisateurs</p>
-        </div>
-      </div>
+    <div className="flex h-full flex-col overflow-hidden bg-slate-50 font-sans text-sm text-slate-900">
 
-      {message.text && (
-        <div className="fixed top-6 right-6 z-100 animate-in fade-in slide-in-from-top-4 duration-300">
-          <div className={`flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl border ${
-            message.isError ? 'bg-red-600 border-red-500 text-white' : 'bg-emerald-600 border-emerald-500 text-white'
-          }`}>
-            {message.isError ? <FiPlus className="rotate-45" /> : <FiCheckCircle />}
-            <span className="font-bold text-sm tracking-wide">{message.text}</span>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Infos générales */}
-        <div className="space-y-6">
-          {/* CARTE DES INFORMATIONS GÉNÉRALES */}
-          <div className="bg-white border border-gray-100 p-8">
-            <div className="flex items-center gap-3 mb-8">
-              <div className="w-2 h-6 bg-indigo-600 rounded-full" />
-              <h4 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em]">
-                Configuration Générale
-              </h4>
-            </div>
-
-            <div className="space-y-8">
-              {/* Champ Nom du Profil */}
-              <div className="group">
-                <label className="block text-[10px] font-black text-gray-500 uppercase mb-2 ml-1 tracking-wider group-focus-within:text-indigo-600 transition-colors">
-                  Désignation du rôle
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={nomProfil || currentProfil.profil}
-                    onChange={(e) => setNomProfil(e.target.value.toUpperCase())}
-                    className="w-full p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white rounded-2xl font-bold text-gray-800 uppercase outline-none transition-all placeholder:text-gray-300"
-                    placeholder="EX: ADMINISTRATEUR"
-                  />
-                </div>
+      {/* ── En-tête ── */}
+      <header className="shrink-0 border-b border-slate-200 bg-white px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <button type="button" onClick={() => navigate(-1)} title="Retour"
+              className="rounded-lg p-2 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900">
+              <FiArrowLeft size={18} />
+            </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900">{currentProfil.profil}</h1>
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${
+                  currentProfil.status === 'ACTIF' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200'}`}>
+                  {currentProfil.status === 'ACTIF' ? 'Actif' : 'Inactif'}
+                </span>
               </div>
-
-              {/* Champ Statut avec indicateur visuel */}
-              <div className="group">
-                <label className="block text-[10px] font-black text-gray-500 uppercase mb-2 ml-1 tracking-wider group-focus-within:text-indigo-600 transition-colors">
-                  État d'activation
-                </label>
-                <div className="relative">
-                  <select
-                    value={statut}
-                    onChange={(e) => setStatut(e.target.value as 'ACTIF' | 'INACTIF')}
-                    className="w-full p-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 focus:bg-white rounded-2xl font-bold text-gray-700 outline-none transition-all appearance-none cursor-pointer"
-                  >
-                    <option value="ACTIF">🟢 &nbsp; PROFIL ACTIF</option>
-                    <option value="INACTIF">🔴 &nbsp; PROFIL INACTIF</option>
-                  </select>
-                  {/* Petite flèche personnalisée pour le select */}
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
-                  </div>
-                </div>
-              </div>
+              <p className="text-xs text-slate-500">Édition du profil : privilèges, modules et utilisateurs rattachés.</p>
             </div>
           </div>
+          {message.text && (
+            <p className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium ring-1 ring-inset ${
+              message.isError ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}`}>
+              {message.isError ? <FiX size={13} /> : <FiCheckCircle size={13} />}
+              {message.text}
+            </p>
+          )}
+        </div>
+      </header>
 
-          {/* BOUTONS D'ACTION : Design flottant et moderne */}
-          <div className="bg-gray-50/50 p-4 border border-dashed border-gray-200 rounded-3xl">
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={handleSave}
-                disabled={isSubmitting || !hasChanges || isFormInvalid}
-                className={`w-full py-4 rounded-2xl flex items-center justify-center gap-3 transition-all duration-300 shadow-lg font-black uppercase tracking-[0.15em] text-xs ${
-                  hasChanges && !isFormInvalid
-                    ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200 active:scale-[0.98]'
-                    : 'bg-gray-200 text-gray-400 shadow-none cursor-not-allowed opacity-60'
-                }`}
-              >
-                {isSubmitting ? (
-                  <FiLoader className="animate-spin" size={20} />
-                ) : (
-                  <FiCheckCircle size={20} />
-                )}
-                {hasChanges ? 'Enregistrer le profil' : 'Aucun changement'}
-              </button>
+      <main className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
 
-              <button 
-                onClick={() => navigate(-1)} 
-                className="w-full py-4 bg-white border border-gray-200 text-gray-400 hover:text-gray-600 hover:border-gray-300 rounded-2xl text-xs font-black uppercase tracking-[0.15em] transition-all"
-              >
+          {/* ── Colonne principale : attributions ── */}
+          <div className="space-y-6 lg:col-span-2">
+
+            {/* Privilèges */}
+            <section className={carteCls}>
+              <EnteteCarte titre="Privilèges" nombre={currentProfil.privileges.length}
+                ouvert={showAddPrivilege} onToggle={() => setShowAddPrivilege(!showAddPrivilege)} libelleAjout="Ajouter" />
+              <ul className="divide-y divide-slate-100">
+                {currentProfil.privileges.map((p) => (
+                  <li key={p.privilege.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-tableau font-medium text-slate-900">{p.privilege.privilege}</p>
+                      <p className="truncate text-xs text-slate-500">{p.privilege.fonctionnalite}</p>
+                    </div>
+                    <Interrupteur actif={p.status === 'ACTIF'} label={formatStatut(p.status)} onClick={() => handleDeactivatePrivilege(p.privilege.id)} disabled={isSubmitting} />
+                  </li>
+                ))}
+                {currentProfil.privileges.length === 0 && <li className={videCls}>Aucun privilège accordé à ce profil.</li>}
+              </ul>
+              {showAddPrivilege && (
+                <ZoneAjout valeur={searchPrivilege} onChange={setSearchPrivilege} placeholder="Rechercher un privilège à ajouter…">
+                  {availablePrivileges.length > 0 ? availablePrivileges.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => handleAssignPrivilege(p.id)} disabled={isSubmitting} className={ligneAjoutCls}>
+                        <span className="min-w-0">
+                          <span className="block truncate text-tableau font-medium text-slate-800">{p.privilege}</span>
+                          <span className="block truncate text-2xs text-slate-400">{p.fonctionnalite}</span>
+                        </span>
+                        <FiPlus size={14} className="shrink-0 text-slate-400" />
+                      </button>
+                    </li>
+                  )) : <li className={videCls}>Aucun résultat.</li>}
+                </ZoneAjout>
+              )}
+            </section>
+
+            {/* Modules */}
+            <section className={carteCls}>
+              <EnteteCarte titre="Modules" nombre={currentProfil.modules.length}
+                ouvert={showAddModule} onToggle={() => setShowAddModule(!showAddModule)} libelleAjout="Activer un module" />
+              <ul className="divide-y divide-slate-100">
+                {currentProfil.modules.map((m) => (
+                  <li key={m.module.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-tableau font-medium text-slate-900">{m.module.nom}</p>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs font-medium text-slate-600">{m.module.code}</span>
+                    </div>
+                    <Interrupteur actif={m.status === 'ACTIF'} label={formatStatut(m.status)} onClick={() => handleDeactivateModule(m.module.id)} disabled={isSubmitting} />
+                  </li>
+                ))}
+                {currentProfil.modules.length === 0 && <li className={videCls}>Aucun module assigné à ce profil.</li>}
+              </ul>
+              {showAddModule && (
+                <ZoneAjout valeur={searchModule} onChange={setSearchModule} placeholder="Rechercher un module à activer…">
+                  {availableModules.length > 0 ? availableModules.map((m) => (
+                    <li key={m.id}>
+                      <button type="button" onClick={() => handleAssignModule(m.id)} disabled={isSubmitting} className={ligneAjoutCls}>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-tableau font-medium text-slate-800">{m.nom}</span>
+                          <span className="font-mono text-2xs text-slate-400">{m.code}</span>
+                        </span>
+                        <FiPlus size={14} className="shrink-0 text-slate-400" />
+                      </button>
+                    </li>
+                  )) : <li className={videCls}>Tous les modules sont déjà activés ou aucun ne correspond.</li>}
+                </ZoneAjout>
+              )}
+            </section>
+
+            {/* Utilisateurs */}
+            <section className={carteCls}>
+              <EnteteCarte titre="Utilisateurs rattachés" nombre={currentProfil.users.length}
+                ouvert={showAddUser} onToggle={() => setShowAddUser(!showAddUser)} libelleAjout="Rattacher un membre" />
+              <ul className="divide-y divide-slate-100">
+                {currentProfil.users.map((u) => (
+                  <li key={u.user.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-2xs font-semibold text-white">
+                        {u.user.prenom?.[0]}{u.user.nom?.[0]}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-tableau font-medium text-slate-900">{u.user.prenom} {u.user.nom}</p>
+                        <p className="truncate text-xs text-slate-500">
+                          {u.user.email}{u.user.departement && <> · <span className="uppercase">{u.user.departement}</span></>}
+                        </p>
+                      </div>
+                    </div>
+                    <Interrupteur actif={u.status === 'ACTIF'} label={formatStatut(u.status)} onClick={() => handleDeactivateUser(u.user.id)} disabled={isSubmitting} />
+                  </li>
+                ))}
+                {currentProfil.users.length === 0 && <li className={videCls}>Aucun utilisateur rattaché à ce profil.</li>}
+              </ul>
+              {showAddUser && (
+                <ZoneAjout valeur={searchUser} onChange={setSearchUser} placeholder="Rechercher par nom ou email…">
+                  {availableUsers.length > 0 ? availableUsers.map((u) => (
+                    <li key={u.id}>
+                      <button type="button" onClick={() => handleAssignUser(u.id)} disabled={isSubmitting} className={ligneAjoutCls}>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-2xs font-semibold text-slate-600">
+                            {u.prenom?.[0]}{u.nom?.[0]}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-tableau font-medium text-slate-800">{u.prenom} {u.nom}</span>
+                            <span className="block truncate text-2xs text-slate-400">{u.email}</span>
+                          </span>
+                        </span>
+                        <FiPlus size={14} className="shrink-0 text-slate-400" />
+                      </button>
+                    </li>
+                  )) : <li className={videCls}>Tout le monde est déjà assigné.</li>}
+                </ZoneAjout>
+              )}
+            </section>
+          </div>
+
+          {/* ── Configuration générale ── */}
+          <aside className={`${carteCls} flex flex-col self-start lg:sticky lg:top-0`}>
+            <div className="border-b border-slate-100 px-5 py-3.5">
+              <h2 className={titreCarteCls}>Configuration générale</h2>
+              <p className="text-xs text-slate-500">Nom et état du profil.</p>
+            </div>
+            <div className="space-y-4 px-5 py-4">
+              <div>
+                <label htmlFor="profil-nom" className="mb-1 block text-xs text-slate-500">Désignation du rôle</label>
+                <input
+                  id="profil-nom"
+                  type="text"
+                  value={nomProfil || currentProfil.profil}
+                  onChange={(e) => setNomProfil(e.target.value.toUpperCase())}
+                  placeholder="EX : ADMINISTRATEUR"
+                  className={`${champCls} font-medium uppercase placeholder:text-slate-300`}
+                />
+              </div>
+              <div>
+                <label htmlFor="profil-statut" className="mb-1 block text-xs text-slate-500">État d'activation</label>
+                <select
+                  id="profil-statut"
+                  value={statut}
+                  onChange={(e) => setStatut(e.target.value as 'ACTIF' | 'INACTIF')}
+                  className={champCls}
+                >
+                  <option value="ACTIF">Actif</option>
+                  <option value="INACTIF">Inactif</option>
+                </select>
+              </div>
+              <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-500 ring-1 ring-inset ring-slate-200">
+                Toute modification du nom ou du statut s'applique immédiatement aux accès des utilisateurs rattachés.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+              <button type="button" onClick={() => navigate(-1)}
+                className="h-10 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
                 Annuler
               </button>
+              <button type="button" onClick={handleSave}
+                disabled={isSubmitting || !hasChanges || isFormInvalid}
+                className="flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40">
+                {isSubmitting && <FiLoader className="animate-spin" size={14} />}
+                {isSubmitting ? 'Enregistrement…' : 'Enregistrer'}
+              </button>
             </div>
-          </div>
-          
-          {/* Note informative discrète */}
-          <p className="px-6 text-[10px] text-gray-400 text-center leading-relaxed">
-            Toute modification du nom ou du statut affectera immédiatement les accès des utilisateurs rattachés à ce profil.
-          </p>
+          </aside>
         </div>
-
-        {/* Attributions */}
-        <div className="lg:col-span-2 space-y-1">
-          {/* Privilèges */}
-          <div className="bg-white p-8 border border-gray-100">
-            {/* Header de section avec bouton Ajouter */}
-            <div className="flex justify-between items-center mb-6">
-              <h4 className="text-xs font-black text-indigo-600 uppercase tracking-widest">
-                Privilèges ({currentProfil.privileges.length})
-              </h4>
-              <button 
-                onClick={() => setShowAddPrivilege(!showAddPrivilege)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  showAddPrivilege 
-                  ? 'bg-gray-100 text-gray-500 hover:bg-gray-200' 
-                  : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
-                }`}
-              >
-                {showAddPrivilege ? 'Fermer' : '+ Ajouter'}
-              </button>
-            </div>
-
-            {/* Liste simple des privilèges actifs */}
-            <div className="divide-y divide-gray-50 mb-6">
-              {currentProfil.privileges.map((p) => (
-                <div key={p.privilege.id} className="py-4 flex items-center justify-between group">
-                  <div className="flex flex-col">
-                    <span className="text-sm font-bold text-gray-800">{p.privilege.privilege}</span>
-                    <span className="text-[11px] text-gray-400 font-medium uppercase tracking-tighter">
-                      {p.privilege.fonctionnalite}
-                    </span>
-                  </div>
-                  
-                  {/* Toggle Switch */}
-                  <div className="flex items-center gap-3">
-                    <span className={`text-[10px] font-bold ${p.status === 'ACTIF' ? 'text-emerald-500' : 'text-gray-300'}`}>
-                      {formatStatut(p.status)}
-                    </span>
-                    <button
-                      onClick={() => handleDeactivatePrivilege(p.privilege.id)}
-                      className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none ${
-                        p.status === 'ACTIF' ? 'bg-emerald-500' : 'bg-gray-200'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                          p.status === 'ACTIF' ? 'translate-x-5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Zone de Recherche et Ajout (Conditionnelle) */}
-            {showAddPrivilege && (
-              <div className="mt-4 pt-6 border-t border-dashed border-gray-200 animate-in fade-in slide-in-from-top-2">
-                <div className="relative mb-4">
-                  <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                  <input
-                    type="text"
-                    placeholder="Rechercher un privilège à ajouter..."
-                    value={searchPrivilege}
-                    onChange={(e) => setSearchPrivilege(e.target.value)}
-                    className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border-none focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-sm outline-none transition-all"
-                  />
-                </div>
-                
-                <div className="max-h-52 overflow-y-auto space-y-1 pr-2 custom-scrollbar">
-                  {availablePrivileges.length > 0 ? (
-                    availablePrivileges.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => handleAssignPrivilege(p.id)}
-                        className="w-full text-left p-3 hover:bg-indigo-50 rounded-xl flex justify-between items-center group transition-colors"
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-gray-700">{p.privilege}</p>
-                          <p className="text-[10px] text-gray-400">{p.fonctionnalite}</p>
-                        </div>
-                        <FiPlus className="text-gray-300 group-hover:text-indigo-600 transition-colors" />
-                      </button>
-                    ))
-                  ) : (
-                    <p className="text-center py-4 text-xs text-gray-400 italic">Aucun résultat trouvé</p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Modules */}
-          <div className="bg-white p-8 border border-gray-100">
-            {/* Header de section avec bouton toggle pour l'ajout */}
-            <div className="flex justify-between items-center mb-6">
-              <div className="flex items-center gap-3">
-                <h4 className="text-xs font-black text-indigo-600 uppercase tracking-widest">
-                  Modules ({currentProfil.modules.length})
-                </h4>
-              </div>
-              <button 
-                onClick={() => setShowAddModule(!showAddModule)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  showAddModule 
-                  ? 'bg-gray-100 text-gray-500 hover:bg-gray-200' 
-                  : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
-                }`}
-              >
-                {showAddModule ? 'Fermer' : '+ Activer un module'}
-              </button>
-            </div>
-
-            {/* Liste simple des modules rattachés */}
-            <div className="divide-y divide-gray-50 mb-6">
-              {currentProfil.modules.length > 0 ? (
-                currentProfil.modules.map((m) => (
-                  <div key={m.module.id} className="py-4 flex items-center justify-between group">
-                    <div className="flex flex-col">
-                      <span className="text-sm font-bold text-gray-800">{m.module.nom}</span>
-                      <span className="text-[11px] text-gray-400 font-medium uppercase tracking-wider">
-                        Code : {m.module.code}
-                      </span>
-                    </div>
-                    
-                    {/* Toggle Switch pour le statut du module */}
-                    <div className="flex items-center gap-3">
-                      <span className={`text-[10px] font-bold ${m.status === 'ACTIF' ? 'text-emerald-500' : 'text-gray-300'}`}>
-                        {formatStatut(m.status)}
-                      </span>
-                      <button
-                        onClick={() => handleDeactivateModule(m.module.id)}
-                        className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none ${
-                          m.status === 'ACTIF' ? 'bg-emerald-500' : 'bg-gray-200'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                            m.status === 'ACTIF' ? 'translate-x-5' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="py-8 text-center">
-                  <p className="text-sm text-gray-400 italic">Aucun module assigné à ce profil.</p>
-                </div>
-              )}
-            </div>
-
-            {/* Zone de Recherche et Sélection (s'affiche au clic sur le bouton +) */}
-            {showAddModule && (
-              <div className="mt-4 pt-6 border-t border-dashed border-gray-200 animate-in fade-in slide-in-from-top-2 duration-300">
-                <div className="relative mb-4">
-                  <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                  <input
-                    type="text"
-                    placeholder="Rechercher un module à installer..."
-                    value={searchModule}
-                    onChange={(e) => setSearchModule(e.target.value)}
-                    className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border-none focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-sm outline-none transition-all"
-                  />
-                </div>
-                
-                <div className="max-h-52 overflow-y-auto space-y-1 pr-2 custom-scrollbar">
-                  {availableModules.length > 0 ? (
-                    availableModules.map((m) => (
-                      <button
-                        key={m.id}
-                        onClick={() => handleAssignModule(m.id)}
-                        className="w-full text-left p-3 hover:bg-indigo-50 rounded-xl flex justify-between items-center group transition-colors"
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-gray-700">{m.nom}</p>
-                          <p className="text-[10px] text-gray-400">{m.code}</p>
-                        </div>
-                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <span className="text-[10px] font-bold text-indigo-600 uppercase">Ajouter</span>
-                          <FiPlus className="text-indigo-600" />
-                        </div>
-                      </button>
-                    ))
-                  ) : (
-                    <p className="text-center py-4 text-xs text-gray-400 italic font-medium">
-                      Tous les modules sont déjà activés ou aucun ne correspond.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Utilisateurs */}
-          <div className="bg-white p-8 border border-gray-100">
-            {/* Header de section */}
-            <div className="flex justify-between items-center mb-6">
-              <h4 className="text-xs font-black text-indigo-600 uppercase tracking-widest">
-                Utilisateurs rattachés ({currentProfil.users.length})
-              </h4>
-              <button 
-                onClick={() => setShowAddUser(!showAddUser)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  showAddUser 
-                  ? 'bg-gray-100 text-gray-500 hover:bg-gray-200' 
-                  : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
-                }`}
-              >
-                {showAddUser ? 'Fermer' : '+ Rattacher un membre'}
-              </button>
-            </div>
-
-            {/* Liste des utilisateurs rattachés */}
-            <div className="divide-y divide-gray-50 mb-6">
-              {currentProfil.users.length > 0 ? (
-                currentProfil.users.map((u) => (
-                  <div key={u.user.id} className="py-4 flex items-center justify-between group">
-                    <div className="flex items-center gap-4">
-                      {/* Avatar discret (Initiales) */}
-                      <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-xs font-bold text-gray-500">
-                        {u.user.prenom[0]}{u.user.nom[0]}
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold text-gray-800">
-                          {u.user.prenom} {u.user.nom}
-                        </span>
-                        <span className="text-[11px] text-gray-400 font-medium">
-                          {u.user.email} • <span className="uppercase">{u.user.departement}</span>
-                        </span>
-                      </div>
-                    </div>
-                    
-                    {/* Toggle Switch pour l'accès utilisateur */}
-                    <div className="flex items-center gap-3">
-                      <span className={`text-[10px] font-bold ${u.status === 'ACTIF' ? 'text-emerald-500' : 'text-gray-300'}`}>
-                        {formatStatut(u.status)}
-                      </span>
-                      <button
-                        onClick={() => handleDeactivateUser(u.user.id)}
-                        className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none ${
-                          u.status === 'ACTIF' ? 'bg-emerald-500' : 'bg-gray-200'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                            u.status === 'ACTIF' ? 'translate-x-5' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="py-8 text-center bg-gray-50/50 rounded-2xl border-2 border-dashed border-gray-100">
-                  <p className="text-sm text-gray-400 italic font-medium">Aucun utilisateur rattaché à ce profil.</p>
-                </div>
-              )}
-            </div>
-
-            {/* Zone de Recherche (Conditionnelle) */}
-            {showAddUser && (
-              <div className="mt-4 pt-6 border-t border-dashed border-gray-200 animate-in fade-in slide-in-from-top-2">
-                <div className="relative mb-4">
-                  <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                  <input
-                    type="text"
-                    placeholder="Rechercher par nom ou email..."
-                    value={searchUser}
-                    onChange={(e) => setSearchUser(e.target.value)}
-                    className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border-none focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-sm outline-none transition-all"
-                  />
-                </div>
-                
-                <div className="max-h-52 overflow-y-auto space-y-1 pr-2 custom-scrollbar">
-                  {availableUsers.length > 0 ? (
-                    availableUsers.map((u) => (
-                      <button
-                        key={u.id}
-                        onClick={() => handleAssignUser(u.id)}
-                        className="w-full text-left p-3 hover:bg-indigo-50 rounded-xl flex justify-between items-center group transition-colors"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-[10px] font-bold">
-                            {u.prenom[0]}{u.nom[0]}
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-gray-700">{u.prenom} {u.nom}</p>
-                            <p className="text-[10px] text-gray-400">{u.email}</p>
-                          </div>
-                        </div>
-                        <FiPlus className="text-gray-300 group-hover:text-indigo-600 transition-colors" />
-                      </button>
-                    ))
-                  ) : (
-                    <p className="text-center py-4 text-xs text-gray-400 italic">Tout le monde est déjà assigné.</p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      </main>
     </div>
   );
 };

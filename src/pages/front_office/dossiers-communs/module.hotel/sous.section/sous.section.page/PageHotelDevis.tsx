@@ -134,10 +134,10 @@ const LigneRow = ({ ligne }: { ligne: LigneClient }) => (
           >
             {/* Badge devise + taux */}
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-[10px] font-bold text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded">
+              <span className="text-2xs font-bold text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded">
                 {dv.devise?.devise}
               </span>
-              <span className="text-[10px] text-gray-400">
+              <span className="text-2xs text-gray-400">
                 Taux : {dv.tauxChange?.toLocaleString('fr-FR')} Ar
               </span>
             </div>
@@ -507,7 +507,7 @@ export default function PageHotelDevis() {
                   {/* Colonne gauche : identité */}
                   <div className="flex-1 min-w-0" onClick={handleToggle}>
                     <div className='flex items-center justify-between'>
-                      <p className="text-gray-500 text-xs uppercase tracking-widest">Devis Hôtel</p>
+                      <p className="text-gray-500 text-xs uppercase tracking-wider">Devis Hôtel</p>
                       {/* ── Bouton collapse ── */}
                       <button
                         className="w-7 h-7 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 flex items-center justify-center text-gray-400 transition-colors"
@@ -619,7 +619,7 @@ export default function PageHotelDevis() {
                 )}
               </div>
               <div className="flex items-center gap-4">
-                <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-widest pl-2 pt-2 ">
+                <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider pl-2 pt-2 ">
                   Liste des benchmarkings
                 </h2>
 

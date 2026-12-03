@@ -68,7 +68,7 @@ const TabMilesClient = () => {
         <select
           value={statutFilter}
           onChange={(e) => setStatutFilter(e.target.value as '' | 'ACTIF' | 'INACTIF')}
-          className="px-4 py-2.5 bg-white border border-gray-100 rounded-xl shadow-sm outline-none font-bold text-xs uppercase tracking-widest text-gray-600 cursor-pointer"
+          className="px-4 py-2.5 bg-white border border-gray-100 rounded-xl shadow-sm outline-none font-bold text-xs uppercase tracking-wider text-gray-600 cursor-pointer"
         >
           <option value="">Tous statuts</option>
           <option value="ACTIF">Actif</option>
@@ -77,7 +77,7 @@ const TabMilesClient = () => {
         <select
           value={typeClientFilter}
           onChange={(e) => setTypeClientFilter(e.target.value as typeof typeClientFilter)}
-          className="px-4 py-2.5 bg-white border border-gray-100 rounded-xl shadow-sm outline-none font-bold text-xs uppercase tracking-widest text-gray-600 cursor-pointer"
+          className="px-4 py-2.5 bg-white border border-gray-100 rounded-xl shadow-sm outline-none font-bold text-xs uppercase tracking-wider text-gray-600 cursor-pointer"
         >
           <option value="">Tous types</option>
           <option value="SIMPLE">SIMPLE</option>
@@ -91,24 +91,24 @@ const TabMilesClient = () => {
       {/* Résumé global (page courante — le total de clients reflète l'ensemble filtré) */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm">
-          <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">Total clients</p>
-          <p className="text-2xl font-black text-gray-900">{meta.total}</p>
+          <p className="text-2xs font-bold uppercase tracking-wider text-gray-400 mb-1">Total clients</p>
+          <p className="text-2xl font-bold text-gray-900">{meta.total}</p>
         </div>
         <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-5">
-          <p className="text-[10px] font-black uppercase tracking-widest text-indigo-400 mb-1">Total miles ABT</p>
-          <p className="text-2xl font-black text-indigo-700">
+          <p className="text-2xs font-bold uppercase tracking-wider text-indigo-400 mb-1">Total miles ABT</p>
+          <p className="text-2xl font-bold text-indigo-700">
             {items.reduce((acc, i) => acc + i.milesABT, 0).toLocaleString('fr-FR')}
           </p>
         </div>
         <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-5">
-          <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400 mb-1">Total miles compagnies</p>
-          <p className="text-2xl font-black text-emerald-700">
+          <p className="text-2xs font-bold uppercase tracking-wider text-emerald-400 mb-1">Total miles compagnies</p>
+          <p className="text-2xl font-bold text-emerald-700">
             {items.reduce((acc, i) => acc + i.milesCompagnie.reduce((a, m) => a + m.miles, 0), 0).toLocaleString('fr-FR')}
           </p>
         </div>
         <div className="bg-amber-50 border border-amber-100 rounded-xl p-5">
-          <p className="text-[10px] font-black uppercase tracking-widest text-amber-400 mb-1">Clients avec miles</p>
-          <p className="text-2xl font-black text-amber-700">
+          <p className="text-2xs font-bold uppercase tracking-wider text-amber-400 mb-1">Clients avec miles</p>
+          <p className="text-2xl font-bold text-amber-700">
             {items.filter(i => i.milesABT > 0 || i.milesCompagnie.some(m => m.miles > 0)).length}
           </p>
         </div>
@@ -117,7 +117,7 @@ const TabMilesClient = () => {
       {/* Tableau */}
       <div className="bg-white rounded-xl overflow-x-auto shadow-sm">
         <table className="min-w-full divide-y divide-gray-100">
-          <thead className="bg-blue-800 uppercase text-[10px] font-black text-white tracking-widest">
+          <thead className="bg-blue-800 uppercase text-2xs font-bold text-white tracking-wider">
             <tr>
               <th className="px-6 py-5 text-left">Code</th>
               <th className="px-6 py-5 text-left">Bénéficiaire</th>
@@ -139,22 +139,22 @@ const TabMilesClient = () => {
               return (
                 <tr key={item.beneficiaire.id} className="hover:bg-indigo-50/20 transition-colors">
                   <td className="px-6 py-4">
-                    <span className="text-xs font-mono font-black text-indigo-600 bg-gray-50 px-3 py-1 rounded-lg border border-gray-100">
+                    <span className="text-xs font-mono font-bold text-indigo-600 bg-gray-50 px-3 py-1 rounded-lg border border-gray-100">
                       {item.beneficiaire.code}
                     </span>
                   </td>
                   <td className="px-6 py-4">
-                    <span className="text-sm font-black text-gray-900">{item.beneficiaire.libelle}</span>
+                    <span className="text-sm font-bold text-gray-900">{item.beneficiaire.libelle}</span>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                    <span className={`px-3 py-1 rounded-full text-2xs font-bold uppercase ${
                       typeClientColor[item.beneficiaire.typeClient] ?? 'bg-gray-100 text-gray-600'
                     }`}>
                       {item.beneficiaire.typeClient}
                     </span>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-2xs font-bold uppercase ${
                       item.beneficiaire.statut === 'ACTIF' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                     }`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${
@@ -164,7 +164,7 @@ const TabMilesClient = () => {
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <span className={`text-sm font-black ${item.milesABT > 0 ? 'text-indigo-600' : 'text-gray-300'}`}>
+                    <span className={`text-sm font-bold ${item.milesABT > 0 ? 'text-indigo-600' : 'text-gray-300'}`}>
                       {item.milesABT.toLocaleString('fr-FR')}
                     </span>
                   </td>
@@ -177,7 +177,7 @@ const TabMilesClient = () => {
                           <span key={mc.idCompagnieClient} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-xs">
                             <span className="font-bold text-emerald-700">{mc.compagnie.code}</span>
                             <span className="text-gray-400">·</span>
-                            <span className={`font-black ${mc.miles > 0 ? 'text-emerald-600' : 'text-gray-300'}`}>
+                            <span className={`font-bold ${mc.miles > 0 ? 'text-emerald-600' : 'text-gray-300'}`}>
                               {mc.miles.toLocaleString('fr-FR')} mi
                             </span>
                           </span>

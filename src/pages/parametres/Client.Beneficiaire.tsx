@@ -16,13 +16,13 @@ import {
 //   deleteClientBeneficiaire,
 // } from '../../app/back_office/clientBeneficiairesSlice';
 import type { RootState, AppDispatch } from '../../app/store';
-// import type { ClientBeneficiaire } from '../../app/back_office/clientBeneficiairesSlice';
-import { FiAlertCircle, FiLoader, FiUserCheck, FiTag, FiSearch, FiArrowLeft } from 'react-icons/fi';
+import type { ClientBeneficiaire } from '../../app/back_office/clientBeneficiairesSlice';
+import { FiUsers, FiSearch, FiX, FiEye, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
+import { ActionsLigne, BadgeStatut, MessageAdmin, PageAdmin, TableauAdmin, type ColonneAdmin } from '../../components/admin';
 // import { FiPlus, FiX, FiCheckCircle } from 'react-icons/fi';
 // import AuditModal from '../../components/AuditModal';
 import { useNavigate } from 'react-router-dom';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import Pagination from '../../components/Pagination';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -125,309 +125,153 @@ const ClientBeneficiairePage = () => {
   //   setIsSubmitting(false);
   // };
 
+  // ── Affichage (lecture seule : création, édition et audit sont gérés dans Odoo ;
+  //    l'ancien formulaire est dans l'historique git) ──
+  const TYPES = ['SIMPLE', 'GOLD', 'SILVER', 'BRONZE', 'VIP'] as const;
+  const STYLE_TYPE: Record<string, string> = {
+    VIP: 'bg-violet-50 text-violet-700 ring-violet-200',
+    GOLD: 'bg-amber-50 text-amber-700 ring-amber-200',
+    SILVER: 'bg-slate-100 text-slate-600 ring-slate-300',
+    BRONZE: 'bg-orange-50 text-orange-700 ring-orange-200',
+    SIMPLE: 'bg-white text-slate-600 ring-slate-200',
+  };
+  const segment = (actif: boolean) =>
+    `h-8 rounded-md px-3 text-xs font-medium transition-colors ${actif ? 'bg-white text-marine shadow-sm' : 'text-slate-500 hover:text-slate-800'}`;
+  const boutonPage = 'flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-white';
+  const filtresActifs = !!(globalSearch || statutFilter || typeClientFilter);
+  const reinitialiser = () => { setGlobalSearch(''); setStatutFilter(''); setTypeClientFilter(''); };
+  const ouvrir = (id: string) => navigate(`/parametre/client-beneficiaire/${id}`);
+
+  const colonnes: ColonneAdmin<ClientBeneficiaire>[] = [
+    {
+      cle: 'beneficiaire', titre: 'Bénéficiaire',
+      rendu: (client) => (
+        <div>
+          <p className="font-semibold text-slate-900">{client.libelle}</p>
+          <p className="font-mono text-2xs text-slate-400">{client.code}</p>
+        </div>
+      ),
+    },
+    {
+      cle: 'factures', titre: 'Client(s) facturé(s)',
+      rendu: (client) => client.factures.length === 0 ? (
+        <span className="text-slate-300">—</span>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {client.factures.map((f) => (
+            <p key={f.clientFacture.id} className="text-slate-700">
+              {f.clientFacture.libelle}
+              <span className="ml-1.5 font-mono text-2xs text-slate-400">{f.clientFacture.code}</span>
+            </p>
+          ))}
+        </div>
+      ),
+    },
+    {
+      cle: 'type', titre: 'Type', className: 'whitespace-nowrap',
+      rendu: (client) => client.typeClient ? (
+        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${STYLE_TYPE[client.typeClient] ?? STYLE_TYPE.SIMPLE}`}>
+          {client.typeClient.charAt(0) + client.typeClient.slice(1).toLowerCase()}
+        </span>
+      ) : <span className="text-slate-300">—</span>,
+    },
+    { cle: 'statut', titre: 'Statut', className: 'w-28 whitespace-nowrap', rendu: (client) => <BadgeStatut statut={client.statut} /> },
+    {
+      cle: 'dateApplication', titre: "Date d'application", className: 'whitespace-nowrap',
+      rendu: (client) => <span className="text-slate-500">{client.dateApplication ? new Date(client.dateApplication).toLocaleDateString('fr-FR') : '—'}</span>,
+    },
+    {
+      cle: 'actions', titre: <span className="sr-only">Actions</span>, align: 'droite', className: 'w-16',
+      rendu: (client) => <ActionsLigne actions={[{ libelle: 'Voir', icone: <FiEye size={14} />, onClick: () => ouvrir(client.id) }]} />,
+    },
+  ];
+
   return (
-    <div className="p-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
-      {/* Overlay loading — désactivé, plus aucune action ne peut le déclencher
-      {isSubmitting && (
-        <div className="fixed inset-0 z-60 bg-white/20 backdrop-blur-[1px] flex items-center justify-center">
-          <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-3 border border-gray-100">
-            <FiLoader className="text-indigo-600 animate-spin" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">Traitement...</p>
-          </div>
-        </div>
-      )}
-      */}
+    <PageAdmin
+      surtitre="Commercial & Facturation"
+      titre="Clients bénéficiaires"
+      description="Bénéficiaires et clients facturés auxquels ils sont rattachés (gérés dans Odoo, lecture seule). Cliquez sur une ligne pour l'ouvrir."
+      icone={<FiUsers size={16} />}
+      accent="emeraude"
+    >
+      <MessageAdmin texte={globalError} erreur />
 
-      {/* HEADER */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate(-1)} className="p-3 bg-white rounded-xl hover:bg-gray-200 transition-all">
-            <FiArrowLeft size={20} />
-          </button>
-          <div>
-            <h2 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-              <FiUserCheck className="text-indigo-600" />Clients Bénéficiaires
-            </h2>
-            <p className="text-gray-500 font-medium italic">Gérez les bénéficiaires.</p>
-          </div>
-        </div>
-        {/* Création désactivée — gérée via Odoo désormais
-        <button
-          onClick={() => { setEditingClient(null); setActiveModal('form'); }}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-7 py-3.5 rounded-2xl font-black transition-all shadow-lg shadow-indigo-100 flex items-center gap-2"
-        >
-          <FiPlus size={20} /> Nouveau Client Bénéficiaire
-        </button>
-        */}
-      </div>
-
-      {globalError && (
-        <div className="mb-6 p-4 bg-red-50 text-red-600 rounded-2xl border border-red-100 flex items-center gap-2 font-bold italic">
-          <FiAlertCircle /> {globalError}
-        </div>
-      )}
-
-      {/* BARRE DE RECHERCHE & FILTRES ÉPURÉS */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-2 mb-8 flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
-        <div className="relative flex-1">
-          <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-          <input
-            type="text"
-            placeholder="Rechercher par nom ou code du bénéficiaire..."
-            value={globalSearch}
-            onChange={(e) => setGlobalSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-3 bg-transparent text-sm font-medium outline-none placeholder:text-gray-400"
-          />
-        </div>
-
-        <div className="h-8 w-1px bg-gray-100 hidden lg:block mx-2" />
-
-        <select
-          value={statutFilter}
-          onChange={(e) => setStatutFilter(e.target.value as '' | 'ACTIF' | 'INACTIF')}
-          className="px-4 py-3 bg-white border border-gray-100 rounded-xl outline-none font-bold text-xs uppercase tracking-widest text-gray-600 cursor-pointer"
-        >
-          <option value="">Tous statuts</option>
-          <option value="ACTIF">Actif</option>
-          <option value="INACTIF">Inactif</option>
-        </select>
-
-        <select
-          value={typeClientFilter}
-          onChange={(e) => setTypeClientFilter(e.target.value as typeof typeClientFilter)}
-          className="px-4 py-3 bg-white border border-gray-100 rounded-xl outline-none font-bold text-xs uppercase tracking-widest text-gray-600 cursor-pointer"
-        >
-          <option value="">Tous types</option>
-          <option value="SIMPLE">SIMPLE</option>
-          <option value="GOLD">GOLD</option>
-          <option value="SILVER">SILVER</option>
-          <option value="BRONZE">BRONZE</option>
-          <option value="VIP">VIP</option>
-        </select>
-      </div>
-
-      {/* TABLEAU */}
-      <div className="bg-white border border-gray-100 overflow-y-auto">
-        <table className="min-w-full divide-y divide-gray-100">
-          <thead className="bg-gray-50/50 uppercase text-[10px] font-black text-gray-400 tracking-widest">
-            <tr>
-              <th className="px-6 py-5 text-left">Code client Bénéficiaire</th>
-              <th className="px-6 py-5 text-left">Libellé client Bénéficiaire</th>
-              <th className="px-6 py-5 text-left">Code Client Facturé</th>
-              <th className="px-6 py-5 text-left">Libellé Client Facturé</th>
-              <th className="px-6 py-5 text-left">Type Client</th>
-              <th className="px-6 py-5 text-left">Statut</th>
-              <th className="px-6 py-5 text-left">Date Application</th>
-              <th className="px-6 py-5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 bg-white font-medium">
-            {beneficiaires.map((client) => (
-              <tr key={client.id} className="hover:bg-indigo-50/30 transition-colors">
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-2 text-xs font-mono font-black bg-gray-50 text-indigo-600 px-3 py-1 rounded-lg border border-gray-100">
-                    <FiTag size={12} /> {client.code}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
-                      <FiUserCheck size={18} />
-                    </div>
-                    <span className="text-gray-900 font-black text-sm">{client.libelle}</span>
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex flex-wrap gap-2">
-                    {client.factures.map((f) => (
-                      <span key={f.clientFacture.id} className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">
-                        {f.clientFacture.code}
-                      </span>
-                    ))}
-                    {client.factures.length === 0 && <span className="text-gray-400 italic text-xs">Aucun</span>}
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex flex-wrap gap-2">
-                    {client.factures.map((f) => (
-                      <span key={f.clientFacture.id} className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">
-                        {f.clientFacture.libelle}
-                      </span>
-                    ))}
-                    {client.factures.length === 0 && <span className="text-gray-400 italic text-xs">Aucun</span>}
-                  </div>
-                </td>
-                <td className="px-6 py-4">
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    client.typeClient === 'SIMPLE' 
-                      ? 'bg-indigo-50 text-indigo-700' 
-                      : 'bg-emerald-50 text-emerald-700'
-                  }`}>
-                    {client.typeClient ?? '—'}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    client.statut === 'ACTIF' ? 'bg-green-100 text-green-700' : 
-                    client.statut === 'CREER' ? 'bg-blue-100 text-blue-700' : 
-                    'bg-red-100 text-red-700'
-                  }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${
-                      client.statut === 'ACTIF' ? 'bg-green-500' : 
-                      client.statut === 'CREER' ? 'bg-blue-500' : 
-                      'bg-red-500'
-                    }`} />
-                    {/* Affichage du texte : 'Créé' si le statut est 'CREER' */}
-                    {client.statut === 'CREER' ? 'Créé' : client.statut}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-xs text-gray-600">
-                  {new Date(client.dateApplication).toLocaleDateString('fr-FR')}
-                </td>
-                <td className="px-6 py-4 text-center">
-                  <div className="flex justify-center gap-4 text-[11px] font-black uppercase tracking-tighter">
-                    <button
-                      onClick={() => navigate(`/parametre/client-beneficiaire/${client.id}`)}
-                      className="text-blue-600 hover:underline"
-                    >
-                      Voir
-                    </button>
-                    {/* Actions désactivées — gérées via Odoo désormais
-                    <button
-                      onClick={() => handleAction(client.statut === 'ACTIF' ? deactivateClientBeneficiaire : activateClientBeneficiaire, { id: client.id })}
-                      className={client.statut === 'ACTIF' ? 'text-amber-600 hover:underline' : 'text-emerald-600 hover:underline'}
-                    >
-                      {client.statut === 'ACTIF' ? 'Désactiver' : 'Activer'}
-                    </button>
-                    <button
-                      onClick={() => { setAuditEntityId(client.id); setAuditEntityName(client.libelle); }}
-                      className="text-purple-600 hover:underline"
-                    >
-                      Tracer
-                    </button>
-                    <button onClick={() => window.confirm('Supprimer ?') && handleAction(deleteClientBeneficiaire, { id: client.id })} className="text-red-500 hover:underline border-l border-gray-100 pl-4">
-                      Supprimer
-                    </button>
-                    */}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {loading && beneficiaires.length === 0 && (
-          <div className="p-20 flex flex-col items-center justify-center text-gray-400 gap-3">
-            <FiLoader className="animate-spin text-indigo-600" size={32} />
-            <p className="text-[10px] font-black uppercase tracking-widest">Chargement des clients bénéficiaires...</p>
-          </div>
-        )}
-
-        {beneficiaires.length === 0 && !loading && (
-          <tr>
-            <td colSpan={7} className="p-20 text-center">
-              <p className="text-gray-400 font-medium italic">Aucun résultat ne correspond à votre recherche.</p>
-            </td>
-          </tr>
-        )}
-        <Pagination
-          meta={meta}
-          onPageChange={setPage}
-          onLimitChange={(l) => { setLimit(l); setPage(1); }}
-          itemLabel="bénéficiaire"
+      <div className={loading && beneficiaires.length > 0 ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+        <TableauAdmin
+        totalServeur={meta.total}
+          colonnes={colonnes}
+          lignes={beneficiaires}
+          cleLigne={(c) => c.id}
+          chargement={loading}
+          onClicLigne={(c) => ouvrir(c.id)}
+          libelleCompte="bénéficiaire"
+          vide={
+            <span className="flex flex-col items-center gap-3">
+              {filtresActifs ? 'Aucun bénéficiaire ne correspond à ces filtres.' : 'Aucun bénéficiaire.'}
+              {filtresActifs && (
+                <button type="button" onClick={reinitialiser}
+                  className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                  Réinitialiser les filtres
+                </button>
+              )}
+            </span>
+          }
+          filtres={<>
+            {/* Recherche côté serveur (debounce) — pas le filtre local de TableauAdmin */}
+            <div className="relative w-full sm:w-72">
+              <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <input type="text" value={globalSearch} onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Rechercher un bénéficiaire (nom ou code)…" aria-label="Rechercher un bénéficiaire"
+                className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm placeholder:text-slate-400 focus:border-marine/50 focus:outline-none focus:ring-2 focus:ring-marine/15" />
+              {globalSearch && (
+                <button type="button" onClick={() => setGlobalSearch('')} aria-label="Effacer la recherche"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
+              )}
+            </div>
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
+              {([['', 'Tous'], ['ACTIF', 'Actifs'], ['INACTIF', 'Inactifs']] as const).map(([v, l]) => (
+                <button key={v} type="button" onClick={() => setStatutFilter(v)} className={segment(statutFilter === v)}>{l}</button>
+              ))}
+            </div>
+            <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-0.5">
+              <button type="button" onClick={() => setTypeClientFilter('')} className={segment(typeClientFilter === '')}>Tous types</button>
+              {TYPES.map((t) => (
+                <button key={t} type="button" onClick={() => setTypeClientFilter(typeClientFilter === t ? '' : t)} className={segment(typeClientFilter === t)}>
+                  {t.charAt(0) + t.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </div>
+            {filtresActifs && (
+              <button type="button" onClick={reinitialiser}
+                className="h-8 rounded-md px-3 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                Réinitialiser
+              </button>
+            )}
+          </>}
         />
       </div>
 
-      {/* MODALE FORMULAIRE — désactivée, la création/édition se fait maintenant via Odoo
-      {activeModal === 'form' && (
-        <div className="fixed inset-0 z-110 flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 duration-200">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-xl overflow-hidden border border-white/20">
-            <div className="px-8 py-5 border-b border-gray-100 flex justify-between items-center">
-              <h3 className="text-lg font-bold text-gray-900">
-                {editingClient ? 'Éditer le bénéficiaire' : 'Nouveau bénéficiaire'}
-              </h3>
-              <button onClick={closeModals} className="p-2 hover:bg-gray-100 rounded-lg transition-colors text-gray-400">
-                <FiX size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="p-8 space-y-6">
-              <div className="grid grid-cols-1 gap-6">
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Libellé du bénéficiaire</label>
-                  <input
-                    type="text"
-                    placeholder="Nom complet ou raison sociale"
-                    value={libelle}
-                    onChange={(e) => setLibelle(e.target.value)}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg font-medium text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Statut Initial</label>
-                  <select
-                    value={statut}
-                    onChange={(e) => setStatut(e.target.value as 'ACTIF' | 'INACTIF')}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold outline-none"
-                  >
-                    <option value="ACTIF">ACTIF</option>
-                    <option value="INACTIF">INACTIF</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
-                    Type de client
-                  </label>
-                  <select
-                    value={typeClient}
-                    onChange={(e) => setTypeClient(e.target.value as 'SIMPLE' | 'GOLD' | 'SILVER' | 'BRONZE' | 'VIP')}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold outline-none"
-                  >
-                    <option value="SIMPLE">SIMPLE</option>
-                    <option value="GOLD">GOLD</option>
-                    <option value="SILVER">SILVER</option>
-                    <option value="BRONZE">BRONZE</option>
-                    <option value="VIP">VIP</option>
-                  </select>
-                </div>
-              </div>
-
-              {message.text && (
-                <div className={`p-4 rounded-lg flex items-center gap-3 font-bold text-xs ${message.isError ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                  {message.isError ? <FiAlertCircle /> : <FiCheckCircle />}
-                  {message.text}
-                </div>
-              )}
-
-              <div className="flex gap-3 pt-4">
-                <button type="button" onClick={closeModals} className="flex-1 py-3 border border-gray-200 rounded-lg font-bold text-gray-500 text-xs uppercase tracking-widest hover:bg-gray-50 transition-all">
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="flex-1 py-3 bg-indigo-600 text-white rounded-lg font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest"
-                >
-                  {isSubmitting ? <FiLoader className="animate-spin" /> : 'Confirmer'}
-                </button>
-              </div>
-            </form>
-          </div>
+      {/* Pagination serveur */}
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="flex items-center gap-3">
+          <span>
+            Page <span className="font-semibold text-slate-700">{meta.totalPages === 0 ? 0 : meta.page}</span> / {meta.totalPages}
+            {' · '}{meta.total} bénéficiaire{meta.total > 1 ? 's' : ''} au total
+          </span>
+          <label className="flex items-center gap-1.5">
+            <span className="text-slate-400">Lignes</span>
+            <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
+              className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-700 focus:border-marine/50 focus:outline-none focus:ring-2 focus:ring-marine/15">
+              {[10, 25, 50, 100].map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </label>
         </div>
-      )}
-      */}
-
-      {/* Audit désactivé — plus de "Tracer" pour le déclencher
-      <AuditModal
-        entity="CLIENT_BENEFICIAIRE"
-        entityId={auditEntityId}
-        entityName={auditEntityName}
-        isOpen={!!auditEntityId}
-        onClose={() => setAuditEntityId(null)}
-      />
-      */}
-    </div>
+        <div className="flex items-center gap-1">
+          <button type="button" className={boutonPage} onClick={() => setPage(Math.max(1, meta.page - 1))} disabled={meta.page <= 1} aria-label="Page précédente"><FiChevronLeft size={13} /></button>
+          <button type="button" className={boutonPage} onClick={() => setPage(Math.min(meta.totalPages, meta.page + 1))} disabled={meta.page >= meta.totalPages} aria-label="Page suivante"><FiChevronRight size={13} /></button>
+        </div>
+      </div>
+    </PageAdmin>
   );
 };
 

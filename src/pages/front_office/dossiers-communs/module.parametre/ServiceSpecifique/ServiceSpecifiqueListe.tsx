@@ -8,7 +8,7 @@ import {
   type ServiceSpecifique,
 } from '../../../../../app/front_office/parametre_ticketing/serviceSpecifiqueSlice';
 import ServiceSpecifiqueModal from '../../../../../components/modals/ServiceSpecifiqueModal';
-import { ClipboardList } from 'lucide-react';
+import { FiInbox, FiSearch, FiX } from 'react-icons/fi';
 
 interface Props {
   typeService: TypeService;
@@ -20,6 +20,7 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
   const dispatch = useAppDispatch();
   const { itemsByType, loading } = useSelector((state: RootState) => state.serviceSpecifique);
   const filteredItems = (itemsByType ?? {})[typeService] ?? [];
+  const [recherche, setRecherche] = useState('');
 
   // ── Modal création : ouverte avec un type pré-rempli selon le tableau d'origine ──
   const [modalOpen, setModalOpen] = useState(false);
@@ -79,84 +80,84 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
     setPrefSaving(false);
   };
 
-  // ── Table réutilisable ──────────────────────────────────────
-  const renderTable = (items: ServiceSpecifique[], emptyLabel: string) => (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      {loading ? (
-        <div className="py-16 flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-slate-200 border-t-blue-500 rounded-full animate-spin" />
-          <span className="text-xs text-slate-400">Chargement...</span>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="py-16 flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center">
-            <ClipboardList size={14} aria-hidden="true" className="text-2xl shrink-0" />
-          </div>
-          <p className="text-sm font-semibold text-slate-500">{emptyLabel}</p>
-        </div>
-      ) : (
-        <>
-          <table className="min-w-full">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70">
-                {['Code', 'Libellé', 'Préférences', 'Créé le', ''].map((h) => (
-                  <th key={h} className="px-6 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    {h}
-                  </th>
-                ))}
+  // Recherche commune aux deux tableaux (libellé, code, préférences)
+  const q = recherche.trim().toLowerCase();
+  const correspond = (i: ServiceSpecifique) =>
+    !q || i.libelle.toLowerCase().includes(q) || i.code.toLowerCase().includes(q)
+    || (i.servicePreference ?? []).some((p) => p.preference.toLowerCase().includes(q));
+
+  // ── Carte + tableau réutilisables (fonction de rendu, pas un composant) ──
+  const renderCarte = (opts: {
+    titre: string; couleur: string; items: ServiceSpecifique[]; total: number;
+    labelBouton: string; onNouveau: () => void; emptyLabel: string;
+  }) => (
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <span className="h-2 w-2 rounded-full" style={{ background: opts.couleur }} />
+          {opts.titre}
+          <span className="font-normal text-slate-400">{q ? `${opts.items.length} / ${opts.total}` : opts.total}</span>
+        </h3>
+        <button type="button" onClick={opts.onNouveau}
+          className="h-8 rounded-md bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800">
+          + {opts.labelBouton}
+        </button>
+      </div>
+
+      <div className="min-h-0 overflow-auto">
+        <table className="w-full border-separate border-spacing-0 text-sm">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              {['Libellé', 'Préférences', 'Créé le', ''].map((h) => (
+                <th key={h} className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {loading && opts.total === 0 ? (
+              <tr><td colSpan={4} className="py-12 text-center text-tableau text-slate-400">Chargement…</td></tr>
+            ) : opts.items.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-12 text-center text-slate-400">
+                  <FiInbox size={22} className="mx-auto mb-2 opacity-40" />
+                  <p className="text-tableau">{q ? 'Aucun résultat pour cette recherche.' : opts.emptyLabel}</p>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((item) => (
-                <tr key={item.id} className="group hover:bg-slate-50/80 transition-colors duration-150">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{item.code}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">{item.libelle}</td>
-
-                  <td className="px-6 py-4">
-                    {(() => {
-                      const prefs = item.servicePreference ?? [];
-                      return prefs.length === 0 ? (
-                        <span className="text-xs text-slate-400 italic">Aucune</span>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {prefs.map((pref) => (
-                            <span
-                              key={pref.id}
-                              className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-md text-xs font-medium"
-                            >
-                              {pref.preference}
-                            </span>
-                          ))}
-                        </div>
-                      );
-                    })()}
+            ) : opts.items.map((item) => {
+              const prefs = item.servicePreference ?? [];
+              return (
+                <tr key={item.id} className="group transition-colors hover:bg-slate-50 [&>td]:border-b [&>td]:border-slate-100">
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <p className="text-tableau font-semibold text-slate-900">{item.libelle}</p>
+                    <p className="font-mono text-2xs text-slate-400">{item.code}</p>
                   </td>
-
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
-                    {new Date(item.createdAt).toLocaleDateString('fr-FR')}
+                  <td className="px-4 py-3">
+                    {prefs.length === 0 ? (
+                      <span className="text-slate-300">—</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {prefs.map((pref) => (
+                          <span key={pref.id} className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-600">{pref.preference}</span>
+                        ))}
+                      </div>
+                    )}
                   </td>
-
-                  <td className="px-6 py-4 whitespace-nowrap text-right">
-                    <button
-                      onClick={() => openPrefModal(item)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-all"
-                    >
-                      <span className="text-sm leading-none">+</span>
-                      Préférence
+                  <td className="px-4 py-3 text-tableau text-slate-500 whitespace-nowrap">
+                    {item.createdAt ? new Date(item.createdAt).toLocaleDateString('fr-FR') : '—'}
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button type="button" onClick={() => openPrefModal(item)}
+                      className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900">
+                      + Préférence
                     </button>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="px-6 py-3 bg-slate-50/50 border-t border-slate-100">
-            <span className="text-[11px] text-slate-400">
-              {items.length} résultat{items.length > 1 ? 's' : ''}
-            </span>
-          </div>
-        </>
-      )}
-    </div>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 
   const servicesItems = filteredItems.filter((i) => i.type === 'SERVICE');
@@ -164,66 +165,48 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-base font-bold text-slate-800">Services & Spécifiques</h2>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {filteredItems.length} élément{filteredItems.length > 1 ? 's' : ''} enregistré{filteredItems.length > 1 ? 's' : ''}
-        </p>
+      {/* En-tête : titre + recherche */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">{typeService === 'TICKET' ? 'Services et spécifiques' : 'Services'}</h2>
+          <p className="text-xs text-slate-500">
+            {typeService === 'TICKET'
+              ? 'Les services sont proposés sur chaque ligne ; les spécifiques sont les demandes particulières du passager.'
+              : `${filteredItems.length} service${filteredItems.length > 1 ? 's' : ''} enregistré${filteredItems.length > 1 ? 's' : ''}.`}
+          </p>
+        </div>
+        <div className="relative w-full max-w-xs">
+          <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input type="text" value={recherche} onChange={(e) => setRecherche(e.target.value)}
+            placeholder="Rechercher (libellé, code, préférence)…"
+            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 text-tableau outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-200" />
+          {recherche && (
+            <button type="button" onClick={() => setRecherche('')} title="Effacer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
+          )}
+        </div>
       </div>
 
       {typeService === 'TICKET' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* ── Tableau Services ── */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-700">
-                Services <span className="text-slate-400 font-normal">({servicesItems.length})</span>
-              </h3>
-              <button
-                onClick={() => openCreateModal('SERVICE')}
-                className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm transition-all duration-200"
-              >
-                <span className="text-sm leading-none">+</span>
-                Nouveau service
-              </button>
-            </div>
-            {renderTable(servicesItems, 'Aucun service enregistré')}
-          </div>
-
-          {/* ── Tableau Spécifiques ── */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-700">
-                Spécifiques <span className="text-slate-400 font-normal">({specifiquesItems.length})</span>
-              </h3>
-              <button
-                onClick={() => openCreateModal('SPECIFIQUE')}
-                className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm transition-all duration-200"
-              >
-                <span className="text-sm leading-none">+</span>
-                Nouveau spécifique
-              </button>
-            </div>
-            {renderTable(specifiquesItems, 'Aucun spécifique enregistré')}
-          </div>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {renderCarte({
+            titre: 'Services', couleur: '#4f46e5', items: servicesItems.filter(correspond), total: servicesItems.length,
+            labelBouton: 'Nouveau service', onNouveau: () => openCreateModal('SERVICE'), emptyLabel: 'Aucun service enregistré.',
+          })}
+          {renderCarte({
+            titre: 'Spécifiques', couleur: '#d97706', items: specifiquesItems.filter(correspond), total: specifiquesItems.length,
+            labelBouton: 'Nouveau spécifique', onNouveau: () => openCreateModal('SPECIFIQUE'), emptyLabel: 'Aucun spécifique enregistré.',
+          })}
         </div>
       ) : (
         /* ── HOTEL : pas de distinction de type, tableau unique ── */
-        <div className="space-y-3">
-          <div className="flex items-center justify-end">
-            <button
-              onClick={() => openCreateModal('SERVICE')}
-              className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-xl shadow-sm hover:shadow-md transition-all duration-200"
-            >
-              <span className="text-lg leading-none">+</span>
-              Nouveau service
-            </button>
-          </div>
-          {renderTable(filteredItems, 'Aucun service enregistré')}
-        </div>
+        renderCarte({
+          titre: 'Services', couleur: '#64748b', items: filteredItems.filter(correspond), total: filteredItems.length,
+          labelBouton: 'Nouveau service', onNouveau: () => openCreateModal('SERVICE'), emptyLabel: 'Aucun service enregistré.',
+        })
       )}
 
-      {/* ── Modal création service ── */}
+      {/* ── Modal création : le type est imposé par le tableau d'origine ── */}
       <ServiceSpecifiqueModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -233,70 +216,59 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
 
       {/* ── Modal ajout préférence ── */}
       {prefModal.open && prefModal.service && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-
-            <h3 className="text-base font-bold text-slate-800 mb-1">
-              Ajouter une préférence
-            </h3>
-            <p className="text-xs text-slate-400 mb-5">
-              Service : <span className="font-semibold text-slate-600">{prefModal.service.libelle}</span>
-              <span className="ml-2 font-mono text-slate-400">({prefModal.service.code})</span>
-            </p>
-
-            {prefError && (
-              <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl">
-                {prefError}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => !prefSaving && closePrefModal()}>
+          <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-slate-900">Ajouter une préférence</h3>
+                <p className="truncate text-xs text-slate-500">
+                  {prefModal.service.libelle} <span className="font-mono text-slate-400">· {prefModal.service.code}</span>
+                </p>
               </div>
-            )}
-
-            {(prefModal.service.servicePreference ?? []).length > 0 && (
-              <div className="mb-4">
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-2">Déjà ajoutées</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {(prefModal.service.servicePreference ?? []).map((p) => (
-                    <span
-                      key={p.id}
-                      className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-md text-xs"
-                    >
-                      {p.preference}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="mb-5">
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Nouvelle préférence <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={prefInput}
-                onChange={(e) => setPrefInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddPreference()}
-                placeholder="Ex: Connexion WiFi Premium, Siège fenêtre..."
-                className="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                autoFocus
-              />
+              <button type="button" onClick={closePrefModal} disabled={prefSaving} aria-label="Fermer"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-800">
+                <FiX size={18} />
+              </button>
             </div>
 
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={closePrefModal}
-                disabled={prefSaving}
-                className="px-4 py-2 border border-slate-200 rounded-xl text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-              >
+            <div className="space-y-4 px-5 py-4">
+              {prefError && (
+                <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2.5 text-tableau text-red-700">{prefError}</div>
+              )}
+
+              {(prefModal.service.servicePreference ?? []).length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-xs text-slate-500">Déjà ajoutées</p>
+                  <div className="flex flex-wrap gap-1">
+                    {(prefModal.service.servicePreference ?? []).map((p) => (
+                      <span key={p.id} className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-600">{p.preference}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs text-slate-500">Nouvelle préférence <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  value={prefInput}
+                  onChange={(e) => setPrefInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddPreference()}
+                  placeholder="Ex. : Siège fenêtre, Repas végétarien…"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none placeholder:text-slate-300 focus:ring-2 focus:ring-slate-200"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+              <button type="button" onClick={closePrefModal} disabled={prefSaving}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
                 Annuler
               </button>
-              <button
-                onClick={handleAddPreference}
-                disabled={prefSaving}
-                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              >
-                {prefSaving && (
-                  <span className="animate-spin h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full" />
-                )}
+              <button type="button" onClick={handleAddPreference} disabled={prefSaving}
+                className="flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+                {prefSaving && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />}
                 Ajouter
               </button>
             </div>

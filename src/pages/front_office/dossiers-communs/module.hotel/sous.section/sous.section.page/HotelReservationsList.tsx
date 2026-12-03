@@ -245,7 +245,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                     {/* Gauche : hôtel + chambre + plateforme */}
                                     <div className="flex items-center gap-3 min-w-0">
                                       {/* Ref */}
-                                      <span className="text-[10px] font-mono text-neutral-400 shrink-0">
+                                      <span className="text-2xs font-mono text-neutral-400 shrink-0">
                                         {ligne.referenceLine}
                                       </span>
 
@@ -256,18 +256,18 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                         </div>
                                         <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                                           {bench?.typeChambre && (
-                                            <span className="text-[10px] bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded font-medium">
+                                            <span className="text-2xs bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded font-medium">
                                               {bench.typeChambre.type}
                                               {bench.typeChambre.capacite ? ` · ${bench.typeChambre.capacite} pers.` : ''}
                                             </span>
                                           )}
                                           {bench?.plateforme && (
-                                            <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-medium">
+                                            <span className="text-2xs bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-medium">
                                               {bench.plateforme.nom}
                                             </span>
                                           )}
                                           {enteteB && (
-                                            <span className="text-[10px] text-neutral-400">
+                                            <span className="text-2xs text-neutral-400">
                                               {formatDate(enteteB.du)} → {formatDate(enteteB.au)}
                                               {' · '}{enteteB.nuite} nuit{enteteB.nuite > 1 ? 's' : ''}
                                             </span>
@@ -278,7 +278,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
 
                                     {/* Centre : statut ligne + numéro resa */}
                                     <div className="flex items-center gap-3 shrink-0">
-                                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${statusLigneStyle[ligne.statusLigne] ?? 'bg-gray-100 text-gray-500'}`}>
+                                      <span className={`text-2xs px-2 py-0.5 rounded-full font-medium ${statusLigneStyle[ligne.statusLigne] ?? 'bg-gray-100 text-gray-500'}`}>
                                         {ligne.statusLigne}
                                       </span>
                                       {ligne.numeroResa ? (
@@ -286,7 +286,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                           {ligne.numeroResa}
                                         </span>
                                       ) : (
-                                        <span className="text-[10px] text-neutral-400 italic">Pas de réservation</span>
+                                        <span className="text-2xs text-neutral-400 italic">Pas de réservation</span>
                                       )}
                                     </div>
 
@@ -308,7 +308,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                       {/* Bouton expand devises/services/passagers */}
                                       <button
                                         onClick={() => setExpandedLigneId(isExpanded ? null : ligne.id)}
-                                        className="flex items-center gap-1 text-[10px] text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded transition-colors"
+                                        className="flex items-center gap-1 text-2xs text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded transition-colors"
                                       >
                                         <svg
                                           width="10" height="10" fill="none" viewBox="0 0 24 24"
@@ -329,7 +329,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
 
                                         {/* Devises */}
                                         <div>
-                                          <p className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide mb-2">
+                                          <p className="text-2xs font-semibold text-neutral-500 uppercase tracking-wide mb-2">
                                             Tarifs par devise
                                           </p>
                                           {bench?.deviseHotel?.length > 0 ? (
@@ -340,11 +340,11 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                                     <span className="text-xs font-bold text-neutral-800 bg-neutral-100 px-1.5 py-0.5 rounded font-mono">
                                                       {d.devise.devise}
                                                     </span>
-                                                    <span className="text-[10px] text-neutral-400">
+                                                    <span className="text-2xs text-neutral-400">
                                                       1 {d.devise.devise} = {formatMontant(d.tauxChange)} Ar
                                                     </span>
                                                   </div>
-                                                  <div className="grid grid-cols-2 gap-x-3 text-[10px] text-neutral-500">
+                                                  <div className="grid grid-cols-2 gap-x-3 text-2xs text-neutral-500">
                                                     <div>Nuitée <span className="font-semibold text-neutral-800">{d.nuiteDevise} {d.devise.devise}</span></div>
                                                     <div>Nuitée <span className="font-semibold text-neutral-800">{formatMontant(d.nuiteAriary)} Ar</span></div>
                                                     <div>Total <span className="font-semibold text-neutral-800">{d.montantDevise} {d.devise.devise}</span></div>
@@ -360,7 +360,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
 
                                         {/* Services inclus */}
                                         <div>
-                                          <p className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wide mb-2">
+                                          <p className="text-2xs font-semibold text-neutral-500 uppercase tracking-wide mb-2">
                                             Services inclus
                                           </p>
                                           {enteteB?.benchService?.length > 0 ? (
@@ -368,7 +368,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                               {enteteB.benchService.map(s => (
                                                 <span
                                                   key={s.id}
-                                                  className="inline-flex items-center gap-1 text-[10px] font-medium bg-white border border-neutral-200 text-neutral-700 px-2 py-1 rounded-lg"
+                                                  className="inline-flex items-center gap-1 text-2xs font-medium bg-white border border-neutral-200 text-neutral-700 px-2 py-1 rounded-lg"
                                                 >
                                                   <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
                                                   {s.serviceSpecifique.libelle}
@@ -382,7 +382,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
 
                                           {/* Infos séjour */}
                                           {enteteB && (
-                                            <div className="mt-3 space-y-1 text-[10px] text-neutral-500">
+                                            <div className="mt-3 space-y-1 text-2xs text-neutral-500">
                                               <div className="flex justify-between">
                                                 <span>Ville</span>
                                                 <span className="font-medium text-neutral-700">{enteteB.ville}, {enteteB.pays}</span>
@@ -415,7 +415,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
 
                                         {/* Passagers */}
                                         <div>
-                                          <p className="text-[10px] text-neutral-400 uppercase tracking-wide mb-0.5">Passagers</p>
+                                          <p className="text-2xs text-neutral-400 uppercase tracking-wide mb-0.5">Passagers</p>
                                           {ligne.passagers?.length > 0 ? (
                                             <div className="space-y-0.5">
                                               {ligne.passagers.map((p, i) => (
@@ -423,7 +423,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
                                                   <span className="text-neutral-400 mr-1">{i + 1}.</span>
                                                   {p.clientbeneficiaireInfo
                                                     ? `${p.clientbeneficiaireInfo.prenom} ${p.clientbeneficiaireInfo.nom}`
-                                                    : <span className="font-mono text-[10px] text-neutral-400">
+                                                    : <span className="font-mono text-2xs text-neutral-400">
                                                         {p.clientbeneficiaireInfoId?.slice(0, 10) ?? '—'}…
                                                       </span>
                                                   }
@@ -445,7 +445,7 @@ const HotelReservationsList = ({ prestationId, dossierNumero }: Props) => {
 
                         {/* ── Pied de carte ── */}
                         <div className="bg-neutral-50 border-t border-neutral-100 px-5 py-2.5 flex items-center justify-between">
-                          <span className="text-[10px] text-neutral-400">
+                          <span className="text-2xs text-neutral-400">
                             Créé le {formatDate(entete.createdAt)}
                           </span>
                           <button

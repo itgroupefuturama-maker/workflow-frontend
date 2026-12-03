@@ -60,7 +60,7 @@ const STATIC_PREFERENCES = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const Badge = ({ value, positive = true }: { value: boolean; positive?: boolean }) => (
   <span
-    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+    className={`inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-semibold ${
       value
         ? positive
           ? 'bg-emerald-100 text-emerald-700'
@@ -82,7 +82,7 @@ const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
 const SectionTitle = ({ icon, label }: { icon: React.ReactNode; label: string }) => (
   <div className="flex items-center gap-2 mb-3 mt-5 first:mt-0">
     <span className="text-neutral-400">{icon}</span>
-    <h3 className="text-[11px] font-bold text-neutral-600 uppercase tracking-wider">{label}</h3>
+    <h3 className="text-2xs font-bold text-neutral-600 uppercase tracking-wider">{label}</h3>
   </div>
 );
 
@@ -113,7 +113,7 @@ const ModalPreferencesClient = ({ isOpen, onClose, prestationId }: Props) => {
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200 bg-neutral-900 shrink-0">
           <div>
-            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-widest mb-0.5">
+            <p className="text-2xs font-semibold text-neutral-400 uppercase tracking-wider mb-0.5">
               Dossier · {prestationId.slice(-6).toUpperCase()}
             </p>
             <h2 className="text-sm font-bold text-white">Fiche de préférences client</h2>

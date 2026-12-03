@@ -6,10 +6,14 @@ import AppBar from '../components/AppBar'; // ton AppBar actuelle
 import { store } from '../app/store';
 import type { RootState, AppDispatch } from '../app/store';
 import { setSocketConnected, notificationReceived } from '../app/uiSlice';
-import { emitBilletStatut, emitNotification, type BilletStatutEvent } from '../service/notifications';
+import { emitBilletStatut, emitClientFactureMaj, emitNotification, type BilletStatutEvent, type ClientFactureMajEvent } from '../service/notifications';
+import { rafraichirClientFactureModifie } from '../app/front_office/clientPanelSlice';
 import AppLoader from './AppLoader';
 import PageLoader from '../components/PageLoader';
+import ClientPanel from '../components/clientPanel/ClientPanel';
 import { toast } from '../components/Toast/toast';
+import { SOCKET_URL } from '../service/env';
+import { appliquerParametresAgence, chargerParametresAgence, type ParametresAgence } from '../app/parametresAgence';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -30,7 +34,10 @@ export default function FrontOfficeLayout() {
   useEffect(() => {
     if (!token || !user?.id) return;
 
-    const socket: Socket = io(import.meta.env.VITE_API_URL, {
+    // Paramètres de l'agence (en-têtes PDF, exports, notifications) : lus une fois par session
+    void chargerParametresAgence();
+
+    const socket: Socket = io(SOCKET_URL, {
       transports: ['websocket'],
       autoConnect: true,
       reconnection: true,
@@ -76,6 +83,17 @@ export default function FrontOfficeLayout() {
     // Changement de statut d'un billet par Odoo (envoyé à tous) : la page Billet se recharge si concernée
     socket.on('billet:statut', (data: BilletStatutEvent) => emitBilletStatut(data));
 
+    // Client facturé modifié dans Odoo (FRONTEND_PROMPT_ODOO_NOTIFICATION_CLIENT.md §2) : diffusé à tous
+    // Paramètres de l'agence modifiés (identité, logo, notifications…) sur un autre poste
+    socket.on('parametres-agence:maj', (data: { parametres?: ParametresAgence }) => {
+      if (data?.parametres) void appliquerParametresAgence(data.parametres);
+    });
+
+    socket.on('client-facture:maj', (data: ClientFactureMajEvent) => {
+      emitClientFactureMaj(data);
+      dispatch(rafraichirClientFactureModifie(data));
+    });
+
     return () => {
       socket.disconnect();
     };
@@ -85,11 +103,17 @@ export default function FrontOfficeLayout() {
     <AppLoader>
       <div className="flex flex-col h-screen bg-slate-300">
         <AppBar isBackOffice={false} />
-        <main className="flex-1 min-h-0 overflow-auto">
-          <Suspense fallback={<PageLoader />}>
-            <Outlet />
-          </Suspense>
-        </main>
+        {/* Page + fiche client côte à côte : fixée, la fiche prend la colonne de droite et la page
+            se rétrécit (rien n'est caché) ; flottante, elle se superpose (position fixed). */}
+        <div className="flex flex-1 min-h-0">
+          <main className="flex-1 min-w-0 min-h-0 overflow-auto">
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          </main>
+          {/* Fiche client (PLAN_FICHE_CLIENT.md) — ouverte depuis l'AppBar */}
+          <ClientPanel />
+        </div>
       </div>
     </AppLoader>
   );

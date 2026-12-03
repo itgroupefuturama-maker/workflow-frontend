@@ -33,17 +33,40 @@ export interface ClientFacture {
   statut: 'ACTIF' | 'INACTIF';
   dateApplication: string;
   beneficiaires: BeneficiaireLink[]; // Structure mise à jour
+  // Fiche client lot 1 (FRONTEND_PROMPT_FICHE_CLIENT_LOT1.md) : type modifiable dans le paramétrage,
+  // coordonnées en lecture seule (Odoo fait foi : le backend répond 400 si le front les envoie).
+  typeClient?: TypeClient;
+  email?: string | null;
+  telephone?: string | null;
+  whatsapp?: string | null;
+  adresse?: string | null; // toujours null tant qu'Odoo ne l'envoie pas
+  // Le backend ne renvoie plus que ces champs de l'agent assigné (lot 1 §4).
   user: {
     id: string;
-    prenom: string;
-    nom: string;
+    prenom: string | null;
+    nom: string | null;
     email: string;
+    pseudo?: string | null;
     departement?: string;
   } | null;
 }
 
+export type TypeClient = 'SIMPLE' | 'BRONZE' | 'SILVER' | 'GOLD' | 'VIP' | 'PLATINIUM';
+export const TYPES_CLIENT: TypeClient[] = ['SIMPLE', 'BRONZE', 'SILVER', 'GOLD', 'VIP', 'PLATINIUM'];
+
+// Contact principal + WhatsApp du dossier commun le plus récent du client (null s'il n'en a aucun).
+// Sert au préremplissage de la création rapide de dossier.
+export interface DernierContact {
+  contactPrincipal: string | null;
+  whatsapp: string | null;
+  dossierCommunId: string;
+  numeroDossier: number;
+  date: string;
+}
+
 export interface ClientFactureDetail extends ClientFacture {
   beneficiaires: BeneficiaireLink[];
+  dernierContact?: DernierContact | null;
 }
 
 export interface PreferenceItem {
@@ -405,6 +428,23 @@ export const assignUserToClientFacture = createAsyncThunk<
   }
 );
 
+// Type du client facturé (lot 1 §2). N'envoie QUE `typeClient` : les autres champs viennent
+// d'Odoo, et le backend répond 400 si on renvoie les coordonnées (email, telephone…).
+export const updateTypeClientFacture = createAsyncThunk<
+  { id: string; typeClient: TypeClient },
+  { id: string; typeClient: TypeClient },
+  { rejectValue: string }
+>('clientFactures/updateTypeClient', async ({ id, typeClient }, { rejectWithValue }) => {
+  try {
+    const response = await axiosInstance.patch(`/client-factures/${id}`, { typeClient });
+    if (response.data.success) return { id, typeClient };
+    return rejectWithValue(response.data.message || "Le type de client n'a pas pu être enregistré");
+  } catch (error) {
+    const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
+    return rejectWithValue(message || "Le type de client n'a pas pu être enregistré");
+  }
+});
+
 export const fetchClientFactureById = createAsyncThunk<
   ClientFactureDetail,
   string,
@@ -517,6 +557,14 @@ const clientFacturesSlice = createSlice({
         state.error = action.payload as string;
       })
       // fetchClientFactureById
+      .addCase(updateTypeClientFacture.fulfilled, (state, action) => {
+        const { id, typeClient } = action.payload;
+        // Répercute le nouveau type partout où ce client est déjà chargé.
+        for (const c of state.data) if (c.id === id) c.typeClient = typeClient;
+        for (const c of state.listData) if (c.id === id) c.typeClient = typeClient;
+        if (state.current?.id === id) state.current.typeClient = typeClient;
+        if (state.currentDetail?.id === id) state.currentDetail.typeClient = typeClient;
+      })
       .addCase(fetchClientFactureById.pending, (state) => {
         state.loadingDetail = true;
         state.errorDetail = null;

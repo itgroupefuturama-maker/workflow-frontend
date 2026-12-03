@@ -75,7 +75,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
           return (
             <div key={b.id} className="px-3 py-2">
               <div className="flex items-center gap-2.5">
-                <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-slate-400">{idx + 1}</span>
+                <span className="w-4 shrink-0 text-right text-2xs tabular-nums text-slate-400">{idx + 1}</span>
 
                 {/* Nom + n° billet + statut : clic = détails du document */}
                 <button
@@ -86,18 +86,18 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                   className="group min-w-0 flex-1 text-left"
                 >
                   <span className="flex items-center gap-1.5">
-                    <span className="truncate text-[13px] font-medium text-slate-800 group-hover:text-slate-950">{nomComplet}</span>
+                    <span className="truncate text-tableau font-medium text-slate-800 group-hover:text-slate-950">{nomComplet}</span>
                     {docExpire && (
                       <AlertTriangle size={12} className="shrink-0 text-red-500" aria-label="Document expiré" />
                     )}
                     {!aPasseport && (
-                      <span title="Fichier du document (ex. passeport) non joint" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-700">
+                      <span title="Fichier du document (ex. passeport) non joint" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-2xs font-medium text-amber-700">
                         <IdCard size={11} /> fichier manquant
                       </span>
                     )}
                     <ChevronDown size={12} className={`shrink-0 text-slate-300 transition-transform group-hover:text-slate-500 ${expanded ? 'rotate-180' : ''}`} />
                   </span>
-                  <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <span className="flex items-center gap-1.5 text-2xs text-slate-500">
                     {b.numeroBillet
                       ? <span className="font-mono text-slate-600">{b.numeroBillet}</span>
                       : <span className="italic">N° billet non saisi</span>}
@@ -132,13 +132,13 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
               </div>
 
               {b.servicePreference && b.servicePreference.length > 0 && (
-                <p className="mt-0.5 truncate pl-[26px] text-[11px] text-slate-500" title={b.servicePreference.join(', ')}>
+                <p className="mt-0.5 truncate pl-[26px] text-2xs text-slate-500" title={b.servicePreference.join(', ')}>
                   Préférences : {b.servicePreference.join(', ')}
                 </p>
               )}
 
               {expanded && (
-                <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1.5 pl-[26px] text-[11px]">
+                <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1.5 pl-[26px] text-2xs">
                   {/* Document : type + fichier joint (ex. « Fichier : Passeport ») */}
                   <div className="min-w-0">
                     <dt className="text-slate-400">Document</dt>
@@ -202,11 +202,11 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                 </svg>
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-[15px] font-semibold text-slate-800">Reporter le billet</h3>
-                <p className="text-[12px] text-slate-500 mt-0.5 truncate">
+                <h3 className="text-base font-semibold text-slate-800">Reporter le billet</h3>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
                   {nomReporter}
                   {billetAReporter.numeroBillet && (
-                    <span className="ml-1.5 font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                    <span className="ml-1.5 font-mono text-2xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
                       {billetAReporter.numeroBillet}
                     </span>
                   )}
@@ -226,7 +226,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
               </svg>
-              <p className="text-[11px] text-amber-700 leading-relaxed">
+              <p className="text-2xs text-amber-700 leading-relaxed">
                 Le report s'applique à <strong>toute la ligne de vol</strong>
                 {billets.length > 1 ? ` (${billets.length} passagers)` : ''}, pas seulement à ce passager.
                 Cette action est irréversible.
@@ -237,12 +237,12 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
             <div className="flex gap-2.5 px-5 pb-5">
               <button onClick={() => setBilletAReporter(null)}
                 className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200
-                          text-[13px] font-medium text-slate-600 hover:bg-slate-50 transition-colors">
+                          text-tableau font-medium text-slate-600 hover:bg-slate-50 transition-colors">
                 Annuler
               </button>
               <button
                 onClick={confirmerReport}
-                className="flex-1 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white
+                className="flex-1 px-4 py-2.5 rounded-xl text-tableau font-semibold text-white
                           bg-amber-500 hover:bg-amber-600 active:scale-[0.98] transition-all"
               >
                 Confirmer

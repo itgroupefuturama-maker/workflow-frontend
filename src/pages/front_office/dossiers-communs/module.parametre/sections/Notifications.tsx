@@ -5,8 +5,9 @@ import { FiArrowLeft, FiArrowRight, FiBell, FiCheck, FiRefreshCw, FiSearch, FiTr
 import { store, type AppDispatch, type RootState } from '../../../../../app/store';
 import { setCurrentClientFactureId } from '../../../../../app/front_office/dossierCommunSlice';
 import {
-  ICONE_NOTIFICATION, emitNotificationsChangees, lienNotification, onNotification, type AppNotification,
+  ICONE_NOTIFICATION, clientFactureDeNotification, emitNotificationsChangees, lienNotification, onNotification, type AppNotification,
 } from '../../../../../service/notifications';
+import { ouvrirClientPanelSur } from '../../../../../app/front_office/clientPanelSlice';
 import axiosInstance from '../../../../../service/Axios';
 import { toast } from '../../../../../components/Toast/toast';
 
@@ -100,6 +101,12 @@ export default function Notifications() {
   // Marque comme lue puis ouvre la page concernée (pas de lien pour les anciennes notifications)
   const ouvrirNotification = async (n: AppNotification) => {
     if (!n.isRead) await markAsRead(n.id);
+    // Client facturé modifié par Odoo : ouvrir sa fiche dans le panneau
+    const clientFactureId = clientFactureDeNotification(n);
+    if (clientFactureId) {
+      dispatch(ouvrirClientPanelSur(clientFactureId));
+      return;
+    }
     const lien = lienNotification(n);
     if (!lien) return;
     const { data: dossiers, currentClientFactureId } = store.getState().dossierCommun;
@@ -223,7 +230,7 @@ export default function Notifications() {
                   }`}
                 >
                   {o.label}
-                  <span className="ml-1.5 rounded px-1.5 py-0.5 text-[10px] bg-slate-100 text-slate-600">{o.n}</span>
+                  <span className="ml-1.5 rounded px-1.5 py-0.5 text-2xs bg-slate-100 text-slate-600">{o.n}</span>
                 </button>
               ))}
             </nav>
@@ -305,7 +312,7 @@ export default function Notifications() {
           <div className="space-y-5">
             {groupes.map(([groupe, items]) => (
               <section key={groupe} aria-label={groupe}>
-                <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-widest text-slate-400">{groupe}</h2>
+                <h2 className="mb-2 px-1 text-2xs font-bold uppercase tracking-wider text-slate-400">{groupe}</h2>
                 <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm">
                   {items.map((notif) => {
                     const icone = notif.type ? ICONE_NOTIFICATION[notif.type] : undefined;

@@ -72,7 +72,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
         : 'bg-gray-50 border-gray-100 text-gray-500'
       }`}>
         <span>{fmt(value)}</span>
-        <span className="text-[10px] text-gray-300 shrink-0">auto</span>
+        <span className="text-2xs text-gray-300 shrink-0">auto</span>
       </div>
     </div>
   );
@@ -82,7 +82,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
       <label className="text-xs font-medium text-gray-500">{label}</label>
       <div className="rounded-xl px-3 py-2.5 text-sm font-mono border bg-green-50 border-green-200 text-green-700 font-semibold flex items-center justify-between gap-2">
         <span>{fmt(value)}</span>
-        <span className="text-[10px] text-gray-300 shrink-0">fixe</span>
+        <span className="text-2xs text-gray-300 shrink-0">fixe</span>
       </div>
     </div>
   );
@@ -160,7 +160,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
   const SectionTitle = ({ label, icon }: { label: string; icon?: string }) => (
     <div className="flex items-center gap-2 pt-2">
       {icon && <span className="text-base">{icon}</span>}
-      <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">{label}</p>
+      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">{label}</p>
       <div className="flex-1 h-px bg-gray-100" />
     </div>
   );
@@ -195,7 +195,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
             { label: 'PV Ariary', value: `${selectedParam.pVenteAriary.toLocaleString('fr-FR')} Ar` },
           ].map(({ label, value }) => (
             <div key={label}>
-              <p className="text-[10px] text-indigo-400 uppercase tracking-wide">{label}</p>
+              <p className="text-2xs text-indigo-400 uppercase tracking-wide">{label}</p>
               <p className="text-xs font-semibold text-indigo-800">{value ?? '—'}</p>
             </div>
           ))}
@@ -233,7 +233,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
       <div className="rounded-2xl border border-gray-100 overflow-hidden">
         <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Consulat</p>
-          <span className="text-[10px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">prix d'achat</span>
+          <span className="text-2xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">prix d'achat</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-4">
           <EditField
@@ -252,7 +252,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
       <div className="rounded-2xl border border-indigo-100 overflow-hidden">
         <div className="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center gap-2">
           <p className="text-xs font-semibold text-indigo-500 uppercase tracking-wide">Client</p>
-          <span className="text-[10px] text-indigo-400 bg-indigo-100 px-2 py-0.5 rounded-full">prix de vente</span>
+          <span className="text-2xs text-indigo-400 bg-indigo-100 px-2 py-0.5 rounded-full">prix de vente</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-4">
           {/* PU Client Ar — fixe depuis param, ne change jamais */}
@@ -273,7 +273,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
           <p className={`text-xs font-bold uppercase tracking-wide ${commissionAriary < 0 ? 'text-red-600' : 'text-green-600'}`}>
             Commission
           </p>
-          <p className="text-[10px] text-gray-400">Total Client (Ar) − Total Consulat (Ar)</p>
+          <p className="text-2xs text-gray-400">Total Client (Ar) − Total Consulat (Ar)</p>
         </div>
         <div className="text-right">
           <p className={`text-lg font-bold font-mono ${commissionAriary < 0 ? 'text-red-600' : 'text-green-700'}`}>
@@ -281,7 +281,7 @@ const CreateProspectionLigneModal = ({ enteteId, prestationId, onClose }: Props)
             <span className="text-sm font-normal ml-1">Ar</span>
           </p>
           {commissionAriary < 0 && (
-            <p className="text-[10px] text-red-400 mt-0.5"><AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Taux trop élevé</p>
+            <p className="text-2xs text-red-400 mt-0.5"><AlertTriangle size={14} aria-hidden="true" className="inline -mt-0.5 mr-1 shrink-0" />Taux trop élevé</p>
           )}
         </div>
       </div>

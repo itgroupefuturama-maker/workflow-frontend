@@ -41,6 +41,8 @@ import todosReducer from './front_office/todosSlice';
 import prospectionsEntetesReducer from './front_office/prospectionsEntetesSlice';
 import prospectionsLignesReducer from './front_office/prospectionsLignesSlice';
 import serviceSpecifiqueReducer from './front_office/parametre_ticketing/serviceSpecifiqueSlice';
+import packageReducer from './front_office/parametre_ticketing/packageSlice';
+import qualiteReducer from './front_office/parametre_ticketing/qualiteSlice';
 import devisReducer from './front_office/devisSlice';
 import billetLigneReducer from './front_office/billetLigneSlice';
 import exigenceReducer from './front_office/parametre_ticketing/exigenceSlice';
@@ -96,6 +98,7 @@ import clientProfilageReducer from './front_office/parametre_baseDonnee/clientPr
 import knowledgeBaseReducer from './front_office/parametre_base_connaissance/knowledgeBaseSlice';
 import controleReducer from './front_office/parametre_controle/controleSlice';
 import dashboardReducer from './front_office/parametre_dashboard/dashboardSlice';
+import clientPanelReducer from './front_office/clientPanelSlice';
 
 import {
   FLUSH,
@@ -143,6 +146,8 @@ const appReducer = combineReducers({
   prospectionsEntetes: prospectionsEntetesReducer,
   prospectionsLignes: prospectionsLignesReducer,
   serviceSpecifique: serviceSpecifiqueReducer,
+  package: packageReducer,
+  qualite: qualiteReducer,
   devis: devisReducer,
   billetLigne: billetLigneReducer,
   exigence: exigenceReducer,
@@ -222,6 +227,7 @@ const appReducer = combineReducers({
 
   // Paramètre Dashboard
   dashboard: dashboardReducer,
+  clientPanel: clientPanelReducer,
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

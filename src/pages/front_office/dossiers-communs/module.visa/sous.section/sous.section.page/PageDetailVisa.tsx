@@ -47,11 +47,11 @@ const Row = ({
   color?: { bg: string; bgLight: string; text: string; border: string };
 }) => (
   <div className="flex items-center gap-2 justify-between py-2 border-b border-slate-100 last:border-0">
-    <span className="text-[11px] font-medium text-slate-400 uppercase tracking-widest shrink-0">
+    <span className="text-2xs font-medium text-slate-400 uppercase tracking-wider shrink-0">
       {label}
     </span>
     <span
-      className="text-[13px] font-medium text-right"
+      className="text-tableau font-medium text-right"
       style={accent && color ? { color: color.text } : { color: '#1e293b' }}
     >
       {value ?? '—'}
@@ -342,16 +342,16 @@ const PageDetailVisa = () => {
                       <table className="min-w-full border-collapse">
                         <thead>
                           <tr className="bg-slate-700 text-white">
-                            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">#</th>
-                            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Référence</th>
-                            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Pays / Type</th>
-                            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Séjour</th>
-                            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Consulat</th>
-                            <th className="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Prix consulat</th>
-                            <th className="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Sous-total</th>
-                            <th className="px-4 py-3 text-center text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Passagers</th>
-                            <th className="px-4 py-3 text-center text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Soumission</th>
-                            <th className="px-4 py-3 text-center text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">Actions</th>
+                            <th className="px-4 py-3 text-left text-2xs font-bold uppercase tracking-wider whitespace-nowrap">#</th>
+                            <th className="px-4 py-3 text-left text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Référence</th>
+                            <th className="px-4 py-3 text-left text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Pays / Type</th>
+                            <th className="px-4 py-3 text-left text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Séjour</th>
+                            <th className="px-4 py-3 text-left text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Consulat</th>
+                            <th className="px-4 py-3 text-right text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Prix consulat</th>
+                            <th className="px-4 py-3 text-right text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Sous-total</th>
+                            <th className="px-4 py-3 text-center text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Passagers</th>
+                            <th className="px-4 py-3 text-center text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Soumission</th>
+                            <th className="px-4 py-3 text-center text-2xs font-bold uppercase tracking-wider whitespace-nowrap">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
@@ -380,7 +380,7 @@ const PageDetailVisa = () => {
                                 >
                                   {/* # */}
                                   <td className="px-4 py-3 whitespace-nowrap">
-                                    <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">
+                                    <span className="text-2xs font-bold text-indigo-500 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">
                                       #{idx + 1}
                                     </span>
                                   </td>
@@ -395,7 +395,7 @@ const PageDetailVisa = () => {
                                   {/* Pays / Type */}
                                   <td className="px-4 py-3 whitespace-nowrap">
                                     <p className="text-sm font-semibold text-gray-800">{vParams.pays.pays}</p>
-                                    <p className="text-[10px] text-gray-400">{vParams.code} — {vParams.visaType.nom}</p>
+                                    <p className="text-2xs text-gray-400">{vParams.code} — {vParams.visaType.nom}</p>
                                   </td>
 
                                   {/* Séjour */}
@@ -403,7 +403,7 @@ const PageDetailVisa = () => {
                                     <p className="text-xs text-gray-700 font-medium">
                                       {fmtDate(vp.dateDepart)} → {fmtDate(vp.dateRetour)}
                                     </p>
-                                    <p className="text-[10px] text-gray-400">
+                                    <p className="text-2xs text-gray-400">
                                       {vParams.visaDuree.duree}j · {vParams.visaEntree.entree} · {vp.nombre} pers.
                                     </p>
                                   </td>
@@ -411,7 +411,7 @@ const PageDetailVisa = () => {
                                   {/* Consulat */}
                                   <td className="px-4 py-3 whitespace-nowrap">
                                     <p className="text-xs font-medium text-gray-700 capitalize">{consulat?.libelle ?? '—'}</p>
-                                    <p className="text-[10px] text-gray-400">{fmtNum(vp.puConsulatDevise)} {vp.devise}</p>
+                                    <p className="text-2xs text-gray-400">{fmtNum(vp.puConsulatDevise)} {vp.devise}</p>
                                   </td>
 
                                   {/* Prix consulat Ar */}
@@ -443,7 +443,7 @@ const PageDetailVisa = () => {
                                           {passagers.map((passager) => {
                                             const visaPassager = visa.find((v: Visa) => v.passagerAbstractId === passager.id);
                                             return (
-                                              <div key={passager.id} className="flex items-center justify-between gap-2 text-[10px] bg-white border border-gray-100 rounded-lg px-2 py-1">
+                                              <div key={passager.id} className="flex items-center justify-between gap-2 text-2xs bg-white border border-gray-100 rounded-lg px-2 py-1">
                                                 <span className="text-gray-600 font-medium truncate max-w-[80px]">
                                                   {passager.clientbeneficiaire.libelle}
                                                 </span>
@@ -463,18 +463,18 @@ const PageDetailVisa = () => {
                                   <td className="px-4 py-3 whitespace-nowrap text-center">
                                     {dejaSoumis ? (
                                       <div className="flex flex-col items-center gap-0.5">
-                                        <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                        <span className="text-2xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                                           ✓ Soumis
                                         </span>
-                                        <span className="text-[10px] text-gray-400 font-mono">
+                                        <span className="text-2xs text-gray-400 font-mono">
                                           {fmtNum(ligne.soummissionPuConsilatAriary)} Ar
                                         </span>
-                                        <span className="text-[10px] text-gray-400">
+                                        <span className="text-2xs text-gray-400">
                                           Réf : {ligne.referenceSoummision ?? '—'}
                                         </span>
                                       </div>
                                     ) : (
-                                      <span className="text-[10px] text-gray-400 italic">Non soumis</span>
+                                      <span className="text-2xs text-gray-400 italic">Non soumis</span>
                                     )}
                                   </td>
 
@@ -502,7 +502,7 @@ const PageDetailVisa = () => {
                                                 ? 'Déjà soumis'
                                                 : 'Soumettre la ligne'
                                           }
-                                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg flex items-center gap-1 transition-all ${
+                                          className={`px-2.5 py-1 text-2xs font-semibold rounded-lg flex items-center gap-1 transition-all ${
                                             tousPassagersOntVisa && !dejaSoumis
                                               ? 'bg-orange-500 hover:bg-orange-600 text-white shadow-sm'
                                               : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
@@ -515,7 +515,7 @@ const PageDetailVisa = () => {
                                       {/* Détail (expand) */}
                                       <button
                                         onClick={() => toggleLigne(ligne.id)}
-                                        className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 flex items-center gap-1 transition"
+                                        className="px-2.5 py-1 text-2xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 flex items-center gap-1 transition"
                                       >
                                         {expandedLignes.has(ligne.id) ? '▲ Réduire' : '▼ Détails'}
                                       </button>
@@ -531,37 +531,37 @@ const PageDetailVisa = () => {
                                       {/* Grille infos */}
                                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                                         <div className="bg-white border border-gray-100 rounded-xl p-3 space-y-1">
-                                          <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Séjour</p>
+                                          <p className="text-2xs font-bold uppercase tracking-wider text-gray-400">Séjour</p>
                                           <p className="text-xs font-semibold text-gray-800">{fmtDate(vp.dateDepart)} → {fmtDate(vp.dateRetour)}</p>
-                                          <p className="text-[10px] text-gray-500">{vParams.visaDuree.duree}j · {vParams.visaEntree.entree} · {vp.nombre} pers.</p>
-                                          <p className="text-[10px] text-gray-400">Traitement : {vParams.dureeTraitement}j</p>
+                                          <p className="text-2xs text-gray-500">{vParams.visaDuree.duree}j · {vParams.visaEntree.entree} · {vp.nombre} pers.</p>
+                                          <p className="text-2xs text-gray-400">Traitement : {vParams.dureeTraitement}j</p>
                                         </div>
                                         <div className="bg-white border border-gray-100 rounded-xl p-3 space-y-1">
-                                          <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Consulat</p>
+                                          <p className="text-2xs font-bold uppercase tracking-wider text-gray-400">Consulat</p>
                                           <p className="text-xs font-semibold text-gray-800 capitalize">{consulat?.libelle ?? '—'}</p>
-                                          <p className="text-[10px] text-gray-500">PU : {fmtNum(vp.puConsulatDevise)} {vp.devise}</p>
-                                          <p className="text-[10px] text-gray-500">PU Ar : {fmtNum(vp.puConsulatAriary)} Ar</p>
+                                          <p className="text-2xs text-gray-500">PU : {fmtNum(vp.puConsulatDevise)} {vp.devise}</p>
+                                          <p className="text-2xs text-gray-500">PU Ar : {fmtNum(vp.puConsulatAriary)} Ar</p>
                                         </div>
                                         <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-1">
-                                          <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-400">Tarif client</p>
+                                          <p className="text-2xs font-bold uppercase tracking-wider text-indigo-400">Tarif client</p>
                                           <p className="text-xs font-bold text-indigo-700">{fmtNum(sousTotal)} Ar</p>
-                                          <p className="text-[10px] text-indigo-500">{fmtNum(vp.puClientDevise)} {vp.devise} × {vp.nombre}</p>
-                                          <p className="text-[10px] text-indigo-400">Taux : 1 {vp.devise} = {fmtNum(vp.tauxEchange)} Ar</p>
+                                          <p className="text-2xs text-indigo-500">{fmtNum(vp.puClientDevise)} {vp.devise} × {vp.nombre}</p>
+                                          <p className="text-2xs text-indigo-400">Taux : 1 {vp.devise} = {fmtNum(vp.tauxEchange)} Ar</p>
                                         </div>
                                         <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 space-y-1">
-                                          <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500">Soumission</p>
-                                          <p className="text-[10px] text-gray-600">Taux : {fmtNum(ligne.soummissionTauxChange)}</p>
-                                          <p className="text-[10px] text-gray-600">PU consulat : {fmtNum(ligne.soummissionPuConsilatAriary)} Ar</p>
-                                          <p className="text-[10px] text-gray-600">Commission : {fmtNum(ligne.soummissionCommissionAriary)} Ar</p>
-                                          <p className="text-[10px] text-gray-500">Réf. : {ligne.referenceSoummision ?? '—'}</p>
-                                          <p className="text-[10px] text-gray-500">Limite : {fmtDate(ligne.limiteSoummision)}</p>
+                                          <p className="text-2xs font-bold uppercase tracking-wider text-amber-500">Soumission</p>
+                                          <p className="text-2xs text-gray-600">Taux : {fmtNum(ligne.soummissionTauxChange)}</p>
+                                          <p className="text-2xs text-gray-600">PU consulat : {fmtNum(ligne.soummissionPuConsilatAriary)} Ar</p>
+                                          <p className="text-2xs text-gray-600">Commission : {fmtNum(ligne.soummissionCommissionAriary)} Ar</p>
+                                          <p className="text-2xs text-gray-500">Réf. : {ligne.referenceSoummision ?? '—'}</p>
+                                          <p className="text-2xs text-gray-500">Limite : {fmtDate(ligne.limiteSoummision)}</p>
                                         </div>
                                       </div>
 
                                       {/* Infos complémentaires */}
                                       {(ligne.numeroDossier || ligne.resultatVisa || ligne.variante || ligne.limitePaiement) && (
                                         <div className="rounded-xl bg-white border border-gray-100 px-4 py-3 mb-4">
-                                          <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Informations complémentaires</p>
+                                          <p className="text-2xs font-bold uppercase tracking-wider text-gray-400 mb-2">Informations complémentaires</p>
                                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                                             {ligne.numeroDossier  && <Row label="N° dossier"      value={ligne.numeroDossier} />}
                                             {ligne.variante       && <Row label="Variante"         value={ligne.variante} />}
@@ -572,7 +572,7 @@ const PageDetailVisa = () => {
                                       )}
 
                                       {/* Tableau passagers */}
-                                      <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-2">
+                                      <p className="text-2xs font-bold uppercase tracking-wider text-gray-500 mb-2">
                                         Passagers ({passagers.length} / {vp.nombre})
                                       </p>
 
@@ -585,14 +585,14 @@ const PageDetailVisa = () => {
                                           <table className="min-w-full border-collapse">
                                             <thead>
                                               <tr className="bg-gray-100 text-gray-500">
-                                                <th className="px-4 py-2 text-left text-[10px] font-bold uppercase tracking-wider">Passager</th>
-                                                <th className="px-4 py-2 text-left text-[10px] font-bold uppercase tracking-wider">Code</th>
-                                                <th className="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider">Statut</th>
-                                                <th className="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider">Visa</th>
-                                                <th className="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider">Résultat</th>
-                                                <th className="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider">Réf. dossier</th>
-                                                <th className="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider">Soumission</th>
-                                                <th className="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider">Actions</th>
+                                                <th className="px-4 py-2 text-left text-2xs font-bold uppercase tracking-wider">Passager</th>
+                                                <th className="px-4 py-2 text-left text-2xs font-bold uppercase tracking-wider">Code</th>
+                                                <th className="px-4 py-2 text-center text-2xs font-bold uppercase tracking-wider">Statut</th>
+                                                <th className="px-4 py-2 text-center text-2xs font-bold uppercase tracking-wider">Visa</th>
+                                                <th className="px-4 py-2 text-center text-2xs font-bold uppercase tracking-wider">Résultat</th>
+                                                <th className="px-4 py-2 text-center text-2xs font-bold uppercase tracking-wider">Réf. dossier</th>
+                                                <th className="px-4 py-2 text-center text-2xs font-bold uppercase tracking-wider">Soumission</th>
+                                                <th className="px-4 py-2 text-center text-2xs font-bold uppercase tracking-wider">Actions</th>
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-100">
@@ -606,7 +606,7 @@ const PageDetailVisa = () => {
                                                     {/* Passager */}
                                                     <td className="px-4 py-2.5 whitespace-nowrap">
                                                       <div className="flex items-center gap-2">
-                                                        <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-[10px] font-bold shrink-0">
+                                                        <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xs font-bold shrink-0">
                                                           {passager.clientbeneficiaire.libelle?.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase()}
                                                         </div>
                                                         <span className="text-xs font-semibold text-gray-800">
@@ -620,12 +620,12 @@ const PageDetailVisa = () => {
 
                                                     {/* Code */}
                                                     <td className="px-4 py-2.5 whitespace-nowrap">
-                                                      <span className="font-mono text-[10px] text-gray-400">{passager.clientbeneficiaire.code}</span>
+                                                      <span className="font-mono text-2xs text-gray-400">{passager.clientbeneficiaire.code}</span>
                                                     </td>
 
                                                     {/* Statut */}
                                                     <td className="px-4 py-2.5 whitespace-nowrap text-center">
-                                                      <span className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                                                      <span className={`inline-flex items-center gap-1 text-2xs font-medium px-2 py-0.5 rounded-full ${
                                                         isActif ? 'text-emerald-600 bg-emerald-50' : 'text-gray-400 bg-gray-100'
                                                       }`}>
                                                         <span className={`w-1.5 h-1.5 rounded-full ${isActif ? 'bg-emerald-500' : 'bg-gray-400'}`} />
@@ -637,7 +637,7 @@ const PageDetailVisa = () => {
                                                     <td className="px-4 py-2.5 whitespace-nowrap text-center">
                                                       {visaPassager
                                                         ? <StatusBadge status={visaPassager.statusVisa} />
-                                                        : <span className="text-[10px] text-gray-300 italic">Aucun</span>
+                                                        : <span className="text-2xs text-gray-300 italic">Aucun</span>
                                                       }
                                                     </td>
 
@@ -668,7 +668,7 @@ const PageDetailVisa = () => {
                                                               numeroDos: prestation?.numeroDos,
                                                             }
                                                           })}
-                                                          className="px-2 py-1 text-[10px] font-semibold bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition flex items-center gap-1"
+                                                          className="px-2 py-1 text-2xs font-semibold bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition flex items-center gap-1"
                                                         >
                                                           Valider infos <FiArrowRight size={9} />
                                                         </button>
@@ -676,7 +676,7 @@ const PageDetailVisa = () => {
                                                         {/* Formulaire */}
                                                         <button
                                                           onClick={() => navigate(`/dossiers-communs/visa/client-info/${passager.id}`)}
-                                                          className="px-2 py-1 text-[10px] font-semibold bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition"
+                                                          className="px-2 py-1 text-2xs font-semibold bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition"
                                                         >
                                                           Formulaire
                                                         </button>
@@ -686,7 +686,7 @@ const PageDetailVisa = () => {
                                                           href={`${API_URL}/${detail.pdfLogin}`}
                                                           target="_blank"
                                                           rel="noreferrer"
-                                                          className="px-2 py-1 text-[10px] font-semibold bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition"
+                                                          className="px-2 py-1 text-2xs font-semibold bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition"
                                                         >
                                                           PDF
                                                         </a>
@@ -696,7 +696,7 @@ const PageDetailVisa = () => {
                                                           <button
                                                             disabled={visaPassager.statusVisa !== 'A_ENREGISTRER'}
                                                             onClick={() => setSendModal({ visaId: visaPassager.id, visaEnteteId: detail.id })}
-                                                            className="px-2 py-1 text-[10px] font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition"
+                                                            className="px-2 py-1 text-2xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition"
                                                           >
                                                             Envoyer
                                                           </button>
@@ -707,7 +707,7 @@ const PageDetailVisa = () => {
                                                           <button
                                                             onClick={() => handlePay(visaPassager.id)}
                                                             disabled={payLoading || visaPassager.statusVisa !== 'ENREGISTRE'}
-                                                            className="px-2 py-1 text-[10px] font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition flex items-center gap-1"
+                                                            className="px-2 py-1 text-2xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition flex items-center gap-1"
                                                           >
                                                             💳 Payer
                                                           </button>
@@ -718,7 +718,7 @@ const PageDetailVisa = () => {
                                                           <button
                                                             onClick={() => setDecisionModal({ visaId: visaPassager.id, visaEnteteId: detail.id })}
                                                             disabled={visaPassager.statusVisa !== 'EN_COURS'}
-                                                            className="px-2 py-1 text-[10px] font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition flex items-center gap-1"
+                                                            className="px-2 py-1 text-2xs font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition flex items-center gap-1"
                                                           >
                                                             ⚖️ Décision
                                                           </button>

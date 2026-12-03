@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Outlet } from 'react-router-dom';
 import type {AppDispatch, RootState } from '../../../../app/store';
 import { fetchProspectionEntetes, updateProspectionEntete, createProspectionEntete } from '../../../../app/front_office/prospectionsEntetesSlice';
+import { messageErreurApi } from '../../../../components/modals/commissionEntete';
 import type { ProspectionEntete } from '../../../../app/front_office/prospectionsEntetesSlice';
 import { fetchFournisseurs } from '../../../../app/back_office/fournisseursSlice';
 import ProspectionModals from '../../../../components/modals/ProspectionModals';
@@ -66,7 +67,7 @@ const HomePageTicketing = () => {
     setIsSaving(false);
   };
 
-  const handleSaveModal = async () => {
+  const handleSaveModal = async (motif?: string) => {
     if (!selectedEntete) return;
 
     if (modalCommission === selectedEntete.commissionAppliquer) {
@@ -86,13 +87,15 @@ const HomePageTicketing = () => {
           typeVol: selectedEntete.typeVol,
           commissionPropose: selectedEntete.commissionPropose,
           commissionAppliquer: modalCommission,
+          motifModificationCommission: motif,
         })
       ).unwrap();
 
+      toast.success('Commission appliquée mise à jour');
       closeModal();
     } catch (err: any) {
       console.error(err);
-      toast.error("Erreur lors de la sauvegarde : " + (err?.message || "Erreur inconnue"));
+      toast.error("Erreur lors de la sauvegarde : " + messageErreurApi(err, 'Erreur inconnue'));
     } finally {
       setIsSaving(false);
     }

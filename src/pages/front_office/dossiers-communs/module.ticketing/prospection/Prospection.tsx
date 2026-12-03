@@ -1,20 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FiPlus, FiCheckSquare, FiX, FiFileText, FiSave } from 'react-icons/fi';
-import { ArrowLeftRight, Ban, Building2, Coins, Plane, PlaneLanding, PlaneTakeoff, User } from 'lucide-react';
+import { ArrowLeftRight, Ban, Building2, Coins, PackageOpen, Plane, PlaneLanding, PlaneTakeoff, User } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../../app/store';
-import { fetchProspectionLignes, createProspectionLigne, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement } from '../../../../../app/front_office/prospectionsLignesSlice';
+import { fetchProspectionLignes, createProspectionLigne, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
+import { fmtPctCommission } from '../../../../../app/front_office/packageTypes';
+import type { PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
+import AppliquerPackageModal from './AppliquerPackageModal';
+import { EnTeteGroupePackage, LigneArticleRow } from './GroupePackageRows';
+import ConfirmDialog from '../../../../../components/ConfirmDialog';
 import { fetchDestinations } from '../../../../../app/front_office/parametre_ticketing/destinationSlice';
 import { fetchPays } from '../../../../../app/front_office/parametre_ticketing/paysSlice';
+import EnTeteDossier from '../../../../../components/ui/EnTeteDossier';
 import TabContainer from '../../../../../layouts/TabContainer';
-// import { TicketingHeader } from '../../../../../components/TicketingBreadcrumb';
 import NewLineRow from './NewLigneProspection';
 import AddProspectionLigneModal from './AddProspectionLigneModal';
 import ProspectionModals from '../../../../../components/modals/ProspectionModals';
 import { createProspectionEntete, fetchProspectionEnteteById, updateProspectionEntete, type ProspectionEntete } from '../../../../../app/front_office/prospectionsEntetesSlice';
-import { TicketingHeader } from '../ticketing.sous.module/components.billet/TicketingHeader';
 import EnteteProspectionCard from './EnteteProspectionCard';
+import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
+import { BadgeCreditLigne, PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
+import { calculerCommissionObtenue } from './commissionObtenue';
+import { validerDatesVol } from './datesVol';
+import { messageErreurApi, venteEnVigueur } from '../../../../../components/modals/commissionEntete';
 import { prospectionDetailItems } from '../ticketing.sous.module/components.billet/utils/ticketingHeaderItems';
 import axios from '../../../../../service/Axios';
 import { createPortal } from 'react-dom';
@@ -38,6 +47,8 @@ export default function ProspectionDetail() {
   const dispatch = useDispatch<AppDispatch>();
 
   const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
+  // Limite de crédit Odoo du client facturé : rappel en en-tête et contrôle de chaque ligne
+  const credit = useCreditClient(dossierActif?.clientfacture?.id ?? null);
 
   const prestationId = useMemo(() => 
     dossierActif?.dossierCommunColab
@@ -78,7 +89,55 @@ export default function ProspectionDetail() {
   const {
       items: lignes,
       loading: loadingLignes,
+      packageGroupes,
+      lignesArticle,
   } = useSelector((state: RootState) => state.prospectionsLignes);
+
+  // ── Packages (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md) ──
+  const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
+  const [groupeARetirer, setGroupeARetirer] = useState<PackageGroupeResume | null>(null);
+  const [retraitEnCours, setRetraitEnCours] = useState(false);
+  const groupeParId = useMemo(() => new Map(packageGroupes.map((g) => [g.id, g])), [packageGroupes]);
+  /** Groupe d'une ligne : celui de l'entête, sinon le résumé inclus dans la ligne */
+  const groupeDeLigne = (l: ProspectionLigne): PackageGroupeResume | null =>
+    l.packageGroupeId ? (groupeParId.get(l.packageGroupeId) ?? l.packageGroupe ?? null) : null;
+  /** Ordre d'affichage : chaque groupe (en-tête, ses lignes billet, ses articles) à la place de sa 1re ligne */
+  const lignesAffichees = useMemo(() => {
+    type Item =
+      | { kind: 'ligne'; ligne: ProspectionLigne }
+      | { kind: 'groupe'; groupe: PackageGroupeResume; lignes: ProspectionLigne[] };
+    const items: Item[] = [];
+    const vus = new Set<string>();
+    for (const l of lignes) {
+      const gid = l.packageGroupeId;
+      if (!gid) { items.push({ kind: 'ligne', ligne: l }); continue; }
+      if (vus.has(gid)) continue;
+      vus.add(gid);
+      const groupe = groupeParId.get(gid) ?? l.packageGroupe;
+      if (!groupe) { items.push({ kind: 'ligne', ligne: l }); continue; }
+      items.push({ kind: 'groupe', groupe, lignes: lignes.filter((x) => x.packageGroupeId === gid) });
+    }
+    return items;
+  }, [lignes, groupeParId]);
+
+  const handleRetirerPackage = async () => {
+    if (!groupeARetirer) return;
+    setRetraitEnCours(true);
+    try {
+      await dispatch(retirerPackageGroupe(groupeARetirer.id)).unwrap();
+      toast.success(`Package « ${groupeARetirer.libelle} » retiré`);
+      setSelectedLigneIds((prev) => prev.filter((id) => !lignes.some((l) => l.id === id && l.packageGroupeId === groupeARetirer.id)));
+      setGroupeARetirer(null);
+    } catch (err) {
+      // 409 GROUPE_DEJA_VENDU (en devis en cours ou en billet) / 400 GROUPE_PACKAGE_ANNULE
+      const e = err as ErreurPackage;
+      toast.error(e?.message || 'Erreur inconnue', e?.code === 'GROUPE_DEJA_VENDU' ? 'Package déjà vendu' : 'Retrait impossible');
+      setGroupeARetirer(null);
+      if (enteteId) dispatch(fetchProspectionLignes(enteteId));
+    } finally {
+      setRetraitEnCours(false);
+    }
+  };
 
   const servicesDisponibles = useSelector(selectServicesByType("TICKET"));
 
@@ -131,6 +190,8 @@ export default function ProspectionDetail() {
     actif: afficher.RESA || afficher.EMISSION, // aucun appel tant qu'on n'affiche que la prospection
     lignesDejaChargees: lignesBilletIncluses,
   });
+  // Commission obtenue (étape la plus avancée de chaque ligne + frais) : affichée dans la carte de l'en-tête
+  const commissionObtenue = useMemo(() => calculerCommissionObtenue(lignes), [lignes]);
   const compteursVues = useMemo(() => {
     let resa = 0;
     let emission = 0;
@@ -230,8 +291,9 @@ export default function ProspectionDetail() {
       typePassager:  formData.typePassager,
       dateHeureDepart: formData.dateHeureDepart,
       dateHeureArrive: formData.dateHeureArrive || null,
-      dureeVol:    formData.dureeVol    || null,
-      dureeEscale: formData.dureeEscale || null,
+      // Le backend exige du texte (400 « dureeVol must be a string » avec null) : '' si non renseigné.
+      dureeVol:    formData.dureeVol    || '',
+      dureeEscale: formData.dureeEscale || '',
       devise:      formData.devise,
       tauxEchange: taux,
       nombre,
@@ -358,6 +420,7 @@ export default function ProspectionDetail() {
       toast.error('Veuillez remplir : numéro vol et date de départ');
       return;
     }
+    if (!validerDatesVol(newLine.dateHeureDepart, newLine.dateHeureArrive, (m) => toast.error(m))) return;
     if (!newLine.avion?.trim()) {
       toast.error('Veuillez renseigner l\'avion');
       return;
@@ -377,6 +440,25 @@ export default function ProspectionDetail() {
     if (!Number(newLine.tauxEchange) || Number(newLine.tauxEchange) <= 0) {
       toast.error('Veuillez renseigner le taux de change');
       return;
+    }
+    {
+      // Limite de crédit : même calcul que l'aperçu de la ligne (NewLigneProspection).
+      const prix = calculerPrixLigne({
+        nombre: newLine.nombre || 1,
+        tauxEchange: newLine.tauxEchange || 0,
+        commissionPct: entete?.commissionAppliquer || 0,
+        puBilletCieDevise: newLine.puBilletCompagnieDevise,
+        puServiceCieDevise: newLine.puServiceCompagnieDevise,
+        puPenaliteCieDevise: newLine.puPenaliteCompagnieDevise,
+        modeSaisieTaxe: newLine.modeSaisieTaxe,
+        tauxTaxe: newLine.tauxTaxe,
+        montantTaxeBilletUnitaireDevise: newLine.montantTaxeDevise,
+      });
+      // Pas de blocage ici : la limite est contrôlée à la transformation du devis (Devis.tsx).
+      // On prévient seulement l'agent.
+      if (ligneBloqueeParCredit(credit.credit, prix.mtBilletClientAriary + prix.mtServiceClientAriary + prix.mtPenaliteClientAriary)) {
+        toast.error('Avec cette ligne, le client dépasserait sa limite de crédit.', 'Limite de crédit dépassée');
+      }
     }
 
     setNewLine((prev: any) => ({ ...prev, isSaving: true }));
@@ -399,12 +481,13 @@ export default function ProspectionDetail() {
       setNewLine(null);
       cascade.reset();
     } catch (err: any) {
-      toast.error(err?.message || 'Veuillez vérifier la console', 'Erreur création');
+      // Ex. 404 « Aucun itinéraire n'existe pour cette ville de départ et cette ville d'arrivée… »
+      toast.error(messageErreurApi(err, 'Erreur inconnue'), 'Erreur création');
       setNewLine((prev: any) => ({ ...prev, isSaving: false }));
     }
   };
 
-  const handleSaveModal = async () => {
+  const handleSaveModal = async (motif?: string) => {
     if (!selectedEntete) return;
 
     if (modalCommission === selectedEntete.commissionAppliquer) {
@@ -424,15 +507,20 @@ export default function ProspectionDetail() {
           typeVol: selectedEntete.typeVol,
           commissionPropose: selectedEntete.commissionPropose,
           commissionAppliquer: modalCommission,
+          motifModificationCommission: motif,
         })
       ).unwrap();
 
-      // Optionnel : toast de succès
-      // toast.success("Commission appliquée mise à jour avec succès");
+      toast.success('Commission appliquée mise à jour');
       closeModal();
+      // Le backend recalcule les lignes libres et met à jour « commissionModifiee » : on recharge
+      if (enteteId) {
+        dispatch(fetchProspectionEnteteById(enteteId) as any);
+        dispatch(fetchProspectionLignes(enteteId));
+      }
     } catch (err: any) {
       console.error(err);
-      toast.error(err?.message || "Erreur inconnue", "Erreur lors de la sauvegarde");
+      toast.error(messageErreurApi(err, 'Erreur inconnue'), "Erreur lors de la sauvegarde");
     } finally {
       setIsSaving(false);
     }
@@ -463,7 +551,7 @@ export default function ProspectionDetail() {
       // La liste est déjà mise à jour via le slice (push optimiste)
     } catch (err: any) {
       console.error(err);
-      toast.error(err?.message || "Vérifiez la console", "Erreur lors de la création");
+      toast.error(messageErreurApi(err, 'Erreur inconnue'), "Erreur lors de la création");
     } finally {
       setIsCreating(false);
     }
@@ -548,6 +636,19 @@ export default function ProspectionDetail() {
   };
 
   const toggleLigneSelection = (ligneId: string) => {
+    // Une ligne déjà vendue (ligne billet en vigueur) ne peut pas entrer dans un nouveau devis
+    const l = lignes.find((x) => x.id === ligneId);
+    if (l && venteEnVigueur(l.billetLignes) && !selectedLigneIds.includes(ligneId)) return;
+    // Un package se met en devis en entier : la ligne entraîne tout son groupe
+    if (l?.packageGroupeId) {
+      if (groupeDeLigne(l)?.statut === 'ANNULE') return;
+      const ids = lignes.filter((x) => x.packageGroupeId === l.packageGroupeId).map((x) => x.id);
+      const tousCoches = ids.every((id) => selectedLigneIds.includes(id));
+      setSelectedLigneIds((prev) => (tousCoches
+        ? prev.filter((id) => !ids.includes(id))
+        : [...prev, ...ids.filter((id) => !prev.includes(id))]));
+      return;
+    }
     setSelectedLigneIds(prev =>
       prev.includes(ligneId)
         ? prev.filter(id => id !== ligneId)
@@ -577,7 +678,16 @@ export default function ProspectionDetail() {
       }
     } catch (err: any) {
       console.error(err);
-      toast.error(err.response?.data?.message || err.message, 'Erreur lors de la création du devis');
+      // 409 LIGNE_DEJA_EN_BILLET : le message liste les lignes et les billets concernés
+      // 400 GROUPE_PACKAGE_INCOMPLET : on coche les lignes manquantes du package ; 400 GROUPE_PACKAGE_ANNULE
+      const corps = err?.response?.data;
+      if (corps?.code === 'GROUPE_PACKAGE_INCOMPLET' && Array.isArray(corps?.data?.lignesManquantes)) {
+        const manquantes: string[] = corps.data.lignesManquantes.map((m: { id: string }) => m.id);
+        setSelectedLigneIds((prev) => [...prev, ...manquantes.filter((id) => !prev.includes(id))]);
+        toast.error(`${messageErreurApi(err, 'Package incomplet')} Les lignes manquantes ont été cochées.`, 'Package incomplet');
+        return;
+      }
+      toast.error(messageErreurApi(err, 'Erreur inconnue'), corps?.code === 'GROUPE_PACKAGE_ANNULE' ? 'Package retiré' : 'Erreur lors de la création du devis');
     }
   };
 
@@ -592,6 +702,186 @@ export default function ProspectionDetail() {
     const [datePart, timePart] = iso.slice(0, 16).split('T');
     const [year, month, day] = datePart.split('-');
     return `${day}/${month}/${year} ${timePart}`;
+  };
+
+  // Une ligne de prospection (normale ou billet d'un package)
+  const INCLUS = <span className="italic font-normal text-slate-400" title="Compris dans le prix total du package">Inclus</span>;
+  const renderLigne = (ligne: ProspectionLigne) => {
+    const groupe = groupeDeLigne(ligne);
+    // Package avec un TOTAL : seul le TOTAL porte la vente et la commission
+    const inclus = !!groupe?.avecTotal;
+    return (
+                              <tr key={ligne.id} className={`hover:bg-blue-50/30 transition-colors ${groupe ? 'bg-indigo-50/20' : ''} ${groupe?.statut === 'ANNULE' ? 'opacity-60' : ''}`}>
+                                {selectionMode && (() => {
+                                  const vendue = venteEnVigueur(ligne.billetLignes);
+                                  const retire = groupe?.statut === 'ANNULE';
+                                  return (
+                                    <td className="px-4 py-4 text-center"
+                                      title={vendue ? `Déjà vendue (ligne billet ${vendue.referenceLine ?? ''}) : annulez la ligne billet ou passez par la reprogrammation`
+                                        : retire ? 'Package retiré' : groupe ? 'Un package se met en devis en entier' : undefined}>
+                                      <input type="checkbox" checked={selectedLigneIds.includes(ligne.id)}
+                                        disabled={!!vendue || retire}
+                                        onChange={() => toggleLigneSelection(ligne.id)}
+                                        className="h-4 w-4 text-blue-600 border-slate-300 rounded disabled:cursor-not-allowed disabled:opacity-40" />
+                                      {vendue && <span className="mt-1 block text-2xs font-medium text-slate-400">Vendue</span>}
+                                    </td>
+                                  );
+                                })()}
+
+                                {/* Colonnes fixes */}
+                                <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-900">
+                                  {ligne.numeroDosRef || '—'}
+                                  {ligne.role && (
+                                    <div className="mt-1">
+                                      <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-2xs font-semibold text-indigo-800"
+                                        title={ligne.qualiteAttendue ? `Qualité attendue : ${ligne.qualiteAttendue.libelle}` : 'Rôle dans le package'}>
+                                        {ligne.role}
+                                      </span>
+                                    </div>
+                                  )}
+                                  {/* Une ligne déjà vendue est déjà dans l'encours Odoo : pas de double comptage */}
+                                  {!venteEnVigueur(ligne.billetLignes) && (
+                                    <div><BadgeCreditLigne credit={credit.credit} montant={montantClientLigne(ligne)} /></div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700 uppercase">
+                                  {formatStatut(ligne.status)}
+                                </td>
+                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">{ligne.nombre || '—'}</td>
+
+                                {/* Infos Vol */}
+                                {!collapsedGroups.infosVol && (
+                                  <>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-700">{ligne.numeroVol || '—'}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                      {ligne.dateHeureDepart ? formatDateISO(ligne.dateHeureDepart) : '—'}
+                                    </td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                      {ligne.dateHeureArrive ? formatDateISO(ligne.dateHeureArrive) : '—'}
+                                    </td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                      <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">{ligne.classe || '—'}</span>
+                                    </td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                      {ligne.role
+                                        ? <><span className="font-medium text-indigo-800">{ligne.role}</span> <span className="text-xs text-slate-400">({ligne.typePassager || '—'})</span></>
+                                        : (ligne.typePassager || '—')}
+                                    </td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.avion || '—'}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.departVoyage?.ville || '—'}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.destinationVoyage?.ville || '—'}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.itineraire || '—'}</td>
+                                    
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeVol || '—'}</td>
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeEscale || '—'}</td>
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.aeroportDepart || '—'}</td>
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.aeroportArrivee || '—'}</td>
+                                </>
+                                )}
+
+                                {afficher.PROSPECTION && (<>
+                                {/* Devise + Taux */}
+                                <td className="px-4 py-4 whitespace-nowrap text-sm font-mono font-semibold text-slate-600">{ligne.devise || '—'}</td>
+                                <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium">{fmtNombre(ligne.tauxEchange)}</td>
+
+                                {/* Tarifs Cie Devise */}
+                                {!collapsedGroups.tarifsCieDevise && (
+                                  <>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puBilletCompagnieDevise)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puServiceCompagnieDevise)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtNombre(ligne.tauxTaxe)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantTaxeDevise)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantTaxeAriary)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puPenaliteCompagnieDevise)}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantBilletCompagnieDevise)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantServiceCompagnieDevise)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantPenaliteCompagnieDevise)}</td>}
+                                  </>
+                                )}
+
+                                {/* Tarifs Cie Ariary */}
+                                {!collapsedGroups.tarifsCieAriary && (
+                                  <>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puBilletCompagnieAriary)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puServiceCompagnieAriary)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puPenaliteCompagnieAriary)}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantBilletCompagnieAriary)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantServiceCompagnieAriary)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantPenaliteCompagnieAriary)}</td>}
+                                  </>
+                                )}
+
+                                {/* Tarifs Client Devise */}
+                                {!collapsedGroups.tarifsClientDevise && (
+                                  <>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtDevise(ligne.montantBilletClientDevise)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtDevise(ligne.montantServiceClientDevise)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtDevise(ligne.montantPenaliteClientDevise)}</td>}
+                                  </>
+                                )}
+
+                                {/* Tarifs Client Ariary */}
+                                {!collapsedGroups.tarifsClientAriary && (
+                                  <>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtAriary(ligne.montantBilletClientAriary)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtAriary(ligne.montantServiceClientAriary)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtAriary(ligne.montantPenaliteClientAriary)}</td>}
+                                  </>
+                                )}
+
+                                {/* Commissions */}
+                                {!collapsedGroups.commissions && (
+                                  <>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
+                                      {inclus ? INCLUS : fmtDevise(ligne.commissionEnDevise)}
+                                      {groupe && fmtPctCommission(ligne.commissionPct) && (
+                                        <span className="block text-2xs font-medium text-violet-700" title="% de commission propre à cette ligne du package">{fmtPctCommission(ligne.commissionPct)}</span>
+                                      )}
+                                    </td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">{inclus ? INCLUS : fmtAriary(ligne.commissionEnAriary)}</td>
+                                  </>
+                                )}
+
+                                {/* <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">
+                                  <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">
+                                    {ligne.modePaiement || '—'}
+                                  </span>
+                                </td> */}
+
+                                </>)}
+
+                                {/* Prix Résa / Émission */}
+                                {afficher.RESA && (
+                                  <CellulesBillet vue="RESA" liee={billetParLigne.get(ligne.id)} tauxTaxe={ligne.tauxTaxe}
+                                    collapsed={false} showPenalite={showPenalite} loading={loadingBillets} />
+                                )}
+                                {afficher.EMISSION && (
+                                  <CellulesBillet vue="EMISSION" liee={billetParLigne.get(ligne.id)} tauxTaxe={ligne.tauxTaxe}
+                                    collapsed={false} showPenalite={showPenalite} loading={loadingBillets} />
+                                )}
+
+                                {/* Services */}
+                                <td className="px-4 py-4 text-sm">
+                                  <div className="flex flex-row gap-1 flex-wrap">
+                                    {ligne.serviceProspectionLigne?.length > 0 ? (
+                                      ligne.serviceProspectionLigne.map((service) => (
+                                        <span key={service.id}
+                                          className="inline-flex items-center px-2 py-0.5 bg-blue-100 text-blue-800 text-xs font-medium rounded"
+                                          title={`${service.serviceSpecifique?.libelle} = ${service.valeur}`}
+                                        >
+                                          {service.serviceSpecifique?.libelle?.slice(0, 6) || '?'}: {service.valeur == 'true' ? 'Oui' : service.valeur == 'false' ? 'Non' : service.valeur}
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-slate-400 italic text-xs">Aucun</span>
+                                    )}
+                                  </div>
+                                </td>
+
+                                {/* Actions */}
+                                <td className="px-4 py-4 whitespace-nowrap text-center text-sm text-slate-400">—</td>
+                              </tr>
+    );
   };
 
   const PANEL_HEIGHT = 320; // hauteur estimée du panneau (max-h-72 = 288px + header + footer)
@@ -620,7 +910,7 @@ export default function ProspectionDetail() {
           <div className="px-5 py-3 bg-gradient-to-r from-blue-600 to-blue-700 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 bg-blue-200 rounded-full animate-pulse" />
-              <span className="text-xs font-black text-white uppercase tracking-widest">
+              <span className="text-xs font-bold text-white uppercase tracking-wider">
                 {searchLoading ? 'Recherche en cours...' : `${suggestions.length} Suggestions trouvées`}
               </span>
             </div>
@@ -628,7 +918,7 @@ export default function ProspectionDetail() {
               type="button"
               onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
               onClick={() => setShowSuggestions(false)}
-              className="text-blue-100 hover:text-white text-[11px] font-bold bg-white/10 px-3 py-1 rounded-lg transition-colors border border-white/10"
+              className="text-blue-100 hover:text-white text-2xs font-bold bg-white/10 px-3 py-1 rounded-lg transition-colors border border-white/10"
             >
               ✕ ESC
             </button>
@@ -647,14 +937,14 @@ export default function ProspectionDetail() {
                 {/* Ligne 1 : Vol & Itinéraire */}
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-[11px] font-black font-mono text-blue-700 bg-blue-100 border border-blue-200 px-2 py-1 rounded-md shadow-sm">
+                    <span className="text-2xs font-bold font-mono text-blue-700 bg-blue-100 border border-blue-200 px-2 py-1 rounded-md shadow-sm">
                       {s.numeroVol}
                     </span>
                     <span className="text-sm font-bold text-slate-800 truncate">
                       {s.itineraire || 'Itinéraire non défini'}
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold bg-slate-200 text-slate-600 px-2 py-1 rounded uppercase tracking-tighter">
+                  <span className="text-2xs font-bold bg-slate-200 text-slate-600 px-2 py-1 rounded uppercase tracking-tighter">
                     Classe {s.classe}
                   </span>
                 </div>
@@ -664,11 +954,11 @@ export default function ProspectionDetail() {
                   
                   {/* Dates (Col 1-5) */}
                   <div className="col-span-5 space-y-1 border-r border-slate-200/60 pr-4">
-                    <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                    <div className="flex items-center gap-2 text-2xs text-slate-600">
                       <PlaneTakeoff size={13} aria-hidden="true" className="text-blue-500 opacity-70" />
                       <span className="font-medium">{s.dateHeureDepart ? formatDateISO(s.dateHeureDepart) : '—'}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                    <div className="flex items-center gap-2 text-2xs text-slate-600">
                       <PlaneLanding size={13} aria-hidden="true" className="text-red-400 opacity-70" />
                       <span className="font-medium">{s.dateHeureArrive ? formatDateISO(s.dateHeureArrive) : '—'}</span>
                     </div>
@@ -677,20 +967,20 @@ export default function ProspectionDetail() {
                   {/* Prix (Col 6-12) */}
                   <div className="col-span-7 flex flex-wrap items-center gap-x-4 gap-y-1">
                     <div className="flex flex-col">
-                      <span className="text-[9px] uppercase font-bold text-slate-400 tracking-tight">Billet</span>
-                      <span className="text-sm font-black text-emerald-600">
-                        {fmtDevise(s.puBilletCompagnieDevise)} <small className="text-[10px]">{s.devise}</small>
+                      <span className="text-2xs uppercase font-bold text-slate-400 tracking-tight">Billet</span>
+                      <span className="text-sm font-bold text-emerald-600">
+                        {fmtDevise(s.puBilletCompagnieDevise)} <small className="text-2xs">{s.devise}</small>
                       </span>
                     </div>
                     <div className="flex flex-col">
-                      <span className="text-[9px] uppercase font-bold text-slate-400 tracking-tight">Service</span>
-                      <span className="text-sm font-black text-blue-600">
-                        {fmtDevise(s.puServiceCompagnieDevise)} <small className="text-[10px]">{s.devise}</small>
+                      <span className="text-2xs uppercase font-bold text-slate-400 tracking-tight">Service</span>
+                      <span className="text-sm font-bold text-blue-600">
+                        {fmtDevise(s.puServiceCompagnieDevise)} <small className="text-2xs">{s.devise}</small>
                       </span>
                     </div>
                     <div className="flex flex-col ml-auto text-right">
-                      <span className="text-[9px] uppercase font-bold text-slate-400 tracking-tight text-right">Taux</span>
-                      <span className="text-[11px] font-mono font-bold text-slate-500">
+                      <span className="text-2xs uppercase font-bold text-slate-400 tracking-tight text-right">Taux</span>
+                      <span className="text-2xs font-mono font-bold text-slate-500">
                         {fmtNombre(s.tauxEchange)} Ar
                       </span>
                     </div>
@@ -703,7 +993,7 @@ export default function ProspectionDetail() {
                     {s.serviceProspectionLigne.map((svc: ServiceProspectionLigne) => (
                       <span
                         key={svc.id}
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[9px] font-bold border ${
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-2xs font-bold border ${
                           svc.valeur === 'true' 
                             ? 'bg-indigo-50 text-indigo-700 border-indigo-100' 
                             : 'bg-slate-50 text-slate-400 border-slate-100 opacity-60'
@@ -717,10 +1007,10 @@ export default function ProspectionDetail() {
 
                 {/* Infos Bas de carte */}
                 <div className="flex items-center justify-between mt-3 opacity-60 group-hover:opacity-100 transition-opacity">
-                  <div className="text-[10px] font-mono text-slate-400">
+                  <div className="text-2xs font-mono text-slate-400">
                       #{s.numeroDosRef} • {s.prospectionEntete?.numeroEntete}
                   </div>
-                  <div className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                  <div className="text-2xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
                       Passager : <span className="text-blue-700 uppercase">{s.typePassager}</span>
                   </div>
                 </div>
@@ -730,11 +1020,11 @@ export default function ProspectionDetail() {
 
           {/* Footer */}
           <div className="px-5 py-2.5 bg-slate-100 border-t border-slate-200 shrink-0 flex items-center justify-between">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <p className="text-2xs font-bold text-slate-400 uppercase tracking-wider">
               Sélection rapide • Pré-remplissage actif
             </p>
             {suggestions.length > 5 && (
-              <span className="text-[10px] text-blue-600 font-bold">Scrollez pour voir plus ↓</span>
+              <span className="text-2xs text-blue-600 font-bold">Scrollez pour voir plus ↓</span>
             )}
           </div>
         </div>,
@@ -752,54 +1042,22 @@ export default function ProspectionDetail() {
         <div className="flex h-full min-h-0 overflow-hidden">
           {/* ── Colonne principale ── */}
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
-            <div className="shrink-0 px-4 bg-slate-200 rounded-t-xl">
-              <div className='flex items-center justify-between gap-4'>
-                <TicketingHeader items={prospectionDetailItems(enteteId)} />
-                {/* En-tête de prospection : carte compacte à droite du fil d'Ariane */}
-                <EnteteProspectionCard entete={entete} onEdit={entete ? () => openEditModal(entete) : undefined} />
-              </div>
-            </div>
+            <EnTeteDossier
+              etapes={prospectionDetailItems(enteteId)}
+              onglets={[
+                { id: 'lignes', label: 'Lignes de prospection', compteur: lignes.length },
+                { id: 'suivi', label: 'Suivi' },
+              ]}
+              ongletActif={activeTabSousSection}
+              onOngletChange={setActiveTabSousSection}
+              actions={<PastilleCredit etat={credit} />}
+              infos={
+                <EnteteProspectionCard entete={entete} onEdit={entete ? () => openEditModal(entete) : undefined}
+                  commission={lignes.length ? commissionObtenue : null} />
+              }
+            />
 
-            <div className='px-4 bg-slate-200 rounded-b-xl'>
-
-              <div className="flex items-center justify-between">
-                <nav className="flex mb-2 gap-1" aria-label="Tabs">
-                  <button
-                    onClick={() => setActiveTabSousSection('lignes')}
-                    className={`px-4 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
-                      activeTabSousSection === 'lignes'
-                        ? 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-200/50'
-                        : 'text-slate-500 hover:text-slate-700 bg-slate-300'
-                    }`}
-                  >
-                    Lignes de prospection
-                  </button>
-                  
-                  <button
-                    onClick={() => setActiveTabSousSection('suivi')}
-                    className={`px-10 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 ${
-                      activeTabSousSection === 'suivi'
-                        ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/50'
-                        : 'text-slate-500 hover:text-slate-700 bg-slate-300'
-                    }`}
-                  >
-                    Suivi
-                  </button>
-                </nav>
-                {/* Navigation & Consultation */}
-                <button
-                  onClick={() => navigate(`/dossiers-communs/ticketing/pages/devis/${enteteId}`, {
-                    state: { targetTab: 'prospection' }
-                  })}
-                  className="flex items-center gap-2 px-4 py-2 mb-2 text-sm font-semibold text-blue-600 bg-white border border-blue-500 rounded-lg hover:bg-blue-600 hover:text-white transition-all active:scale-95"
-                >
-                  <FiFileText size={15} />
-                  Voir les devis
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto py-4">
+            <div className="flex-1 min-h-0 overflow-y-auto pt-3">
               {activeTabSousSection === 'lignes' && (
                 <section className="bg-white shadow-sm border border-slate-300 overflow-hidden">
                   <div className="bg-white border-b border-gray-300">
@@ -848,7 +1106,7 @@ export default function ProspectionDetail() {
                                   <FiCheckSquare size={15} />
                                   Créer le devis
                                   {selectedLigneIds.length > 0 && (
-                                    <span className="ml-2 inline-flex items-center justify-center w-5 h-5 bg-white/20 backdrop-blur-md rounded-full text-[10px] font-black">
+                                    <span className="ml-2 inline-flex items-center justify-center w-5 h-5 bg-white/20 backdrop-blur-md rounded-full text-2xs font-bold">
                                       {selectedLigneIds.length}
                                     </span>
                                   )}
@@ -866,6 +1124,16 @@ export default function ProspectionDetail() {
                               <>
                                 {/* Actions d'Ajout - Groupées par style */}
                                 <div className="flex items-center gap-2 ml-auto">
+                                  {/* Consultation des devis de l'en-tête */}
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/dossiers-communs/ticketing/pages/devis/${enteteId}`, { state: { targetTab: 'prospection' } })}
+                                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 transition-all hover:bg-slate-50 hover:text-slate-900 active:scale-95"
+                                  >
+                                    <FiFileText size={15} />
+                                    Voir les devis
+                                  </button>
+                                  <div className="w-px h-6 bg-slate-200 mx-1 hidden md:block" />
                                   {/* Actions de Sélection */}
                                   <button
                                     onClick={toggleSelectionMode}
@@ -891,6 +1159,19 @@ export default function ProspectionDetail() {
                                   >
                                     <FiPlus size={15} />
                                     Ligne
+                                  </button>
+                                  <button
+                                    onClick={() => setIsPackageModalOpen(true)}
+                                    disabled={!!newLine || loadingLignes || selectionMode || !enteteId}
+                                    title="Créer d'un coup les billets et les articles d'un package (ex. EVASAN)"
+                                    className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all active:scale-95 border ${
+                                      !!newLine || loadingLignes || selectionMode || !enteteId
+                                        ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
+                                        : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 shadow-sm'
+                                    }`}
+                                  >
+                                    <PackageOpen size={15} aria-hidden="true" />
+                                    Appliquer un package
                                   </button>
                                   <button
                                     onClick={() => setIsModalOpen(true)}
@@ -1154,13 +1435,13 @@ export default function ProspectionDetail() {
                               <>
                                 <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Billet</th>
                                 <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Service</th>
+                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[110px]">Taux Taxe</th>
+                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Devise</th>
+                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Ariary</th>
                                 {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Pénalité</th>}
                                 <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet</th>
                                 <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service</th>
                                 {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité</th>}
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[110px]">Taux Taxe</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Devise</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Ariary</th>
                               </>
                             )}
 
@@ -1219,147 +1500,27 @@ export default function ProspectionDetail() {
                               </td>
                             </tr>
                           ) : Array.isArray(lignes) && lignes.length > 0 ? (
-                            lignes.map((ligne) => (
-                              <tr key={ligne.id} className="hover:bg-blue-50/30 transition-colors">
-                                {selectionMode && (
-                                  <td className="px-4 py-4 text-center">
-                                    <input type="checkbox" checked={selectedLigneIds.includes(ligne.id)}
-                                      onChange={() => toggleLigneSelection(ligne.id)}
-                                      className="h-4 w-4 text-blue-600 border-slate-300 rounded" />
-                                  </td>
-                                )}
-
-                                {/* Colonnes fixes */}
-                                <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-900">{ligne.numeroDosRef || '—'}</td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700 uppercase">
-                                  {formatStatut(ligne.status)}
-                                </td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">{ligne.nombre || '—'}</td>
-
-                                {/* Infos Vol */}
-                                {!collapsedGroups.infosVol && (
-                                  <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-700">{ligne.numeroVol || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
-                                      {ligne.dateHeureDepart ? formatDateISO(ligne.dateHeureDepart) : '—'}
-                                    </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
-                                      {ligne.dateHeureArrive ? formatDateISO(ligne.dateHeureArrive) : '—'}
-                                    </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
-                                      <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">{ligne.classe || '—'}</span>
-                                    </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.typePassager || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.avion || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.departVoyage?.ville || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.destinationVoyage?.ville || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.itineraire || '—'}</td>
-                                    
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeVol || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeEscale || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.aeroportDepart || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.aeroportArrivee || '—'}</td>
-                                </>
-                                )}
-
-                                {afficher.PROSPECTION && (<>
-                                {/* Devise + Taux */}
-                                <td className="px-4 py-4 whitespace-nowrap text-sm font-mono font-semibold text-slate-600">{ligne.devise || '—'}</td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium">{fmtNombre(ligne.tauxEchange)}</td>
-
-                                {/* Tarifs Cie Devise */}
-                                {!collapsedGroups.tarifsCieDevise && (
-                                  <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puBilletCompagnieDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puServiceCompagnieDevise)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puPenaliteCompagnieDevise)}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantBilletCompagnieDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantServiceCompagnieDevise)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantPenaliteCompagnieDevise)}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtNombre(ligne.tauxTaxe)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantTaxeDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantTaxeAriary)}</td>
-                                  </>
-                                )}
-
-                                {/* Tarifs Cie Ariary */}
-                                {!collapsedGroups.tarifsCieAriary && (
-                                  <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puBilletCompagnieAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puServiceCompagnieAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puPenaliteCompagnieAriary)}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantBilletCompagnieAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantServiceCompagnieAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantPenaliteCompagnieAriary)}</td>}
-                                  </>
-                                )}
-
-                                {/* Tarifs Client Devise */}
-                                {!collapsedGroups.tarifsClientDevise && (
-                                  <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantBilletClientDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantServiceClientDevise)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantPenaliteClientDevise)}</td>}
-                                  </>
-                                )}
-
-                                {/* Tarifs Client Ariary */}
-                                {!collapsedGroups.tarifsClientAriary && (
-                                  <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantBilletClientAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantServiceClientAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantPenaliteClientAriary)}</td>}
-                                  </>
-                                )}
-
-                                {/* Commissions */}
-                                {!collapsedGroups.commissions && (
-                                  <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">{fmtDevise(ligne.commissionEnDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">{fmtAriary(ligne.commissionEnAriary)}</td>
-                                  </>
-                                )}
-
-                                {/* <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">
-                                  <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">
-                                    {ligne.modePaiement || '—'}
-                                  </span>
-                                </td> */}
-
-                                </>)}
-
-                                {/* Prix Résa / Émission */}
-                                {afficher.RESA && (
-                                  <CellulesBillet vue="RESA" liee={billetParLigne.get(ligne.id)} tauxTaxe={ligne.tauxTaxe}
-                                    collapsed={false} showPenalite={showPenalite} loading={loadingBillets} />
-                                )}
-                                {afficher.EMISSION && (
-                                  <CellulesBillet vue="EMISSION" liee={billetParLigne.get(ligne.id)} tauxTaxe={ligne.tauxTaxe}
-                                    collapsed={false} showPenalite={showPenalite} loading={loadingBillets} />
-                                )}
-
-                                {/* Services */}
-                                <td className="px-4 py-4 text-sm">
-                                  <div className="flex flex-row gap-1 flex-wrap">
-                                    {ligne.serviceProspectionLigne?.length > 0 ? (
-                                      ligne.serviceProspectionLigne.map((service) => (
-                                        <span key={service.id}
-                                          className="inline-flex items-center px-2 py-0.5 bg-blue-100 text-blue-800 text-xs font-medium rounded"
-                                          title={`${service.serviceSpecifique?.libelle} = ${service.valeur}`}
-                                        >
-                                          {service.serviceSpecifique?.libelle?.slice(0, 6) || '?'}: {service.valeur == 'true' ? 'Oui' : service.valeur == 'false' ? 'Non' : service.valeur}
-                                        </span>
-                                      ))
-                                    ) : (
-                                      <span className="text-slate-400 italic text-xs">Aucun</span>
-                                    )}
-                                  </div>
-                                </td>
-
-                                {/* Actions */}
-                                <td className="px-4 py-4 whitespace-nowrap text-center text-sm text-slate-400">—</td>
-                              </tr>
-                            ))
+                            lignesAffichees.map((item) => (item.kind === 'ligne' ? renderLigne(item.ligne) : (
+                              <Fragment key={item.groupe.id}>
+                                <EnTeteGroupePackage
+                                  groupe={item.groupe}
+                                  lignes={item.lignes}
+                                  articles={lignesArticle.filter((a) => a.packageGroupeId === item.groupe.id)}
+                                  selectionMode={selectionMode}
+                                  selectionne={item.lignes.every((l) => selectedLigneIds.includes(l.id))}
+                                  onToggleSelection={() => item.lignes[0] && toggleLigneSelection(item.lignes[0].id)}
+                                  onRetirer={() => setGroupeARetirer(item.groupe)}
+                                />
+                                {item.lignes.map((l) => renderLigne(l))}
+                                {lignesArticle
+                                  .filter((a) => a.packageGroupeId === item.groupe.id)
+                                  .sort((a, b) => a.ordre - b.ordre)
+                                  .map((a) => (
+                                    <LigneArticleRow key={a.id} article={a} avecTotal={item.groupe.avecTotal}
+                                      annule={item.groupe.statut === 'ANNULE'} selectionMode={selectionMode} />
+                                  ))}
+                              </Fragment>
+                            )))
                           ) : (
                             <tr>
                               <td colSpan={99} className="px-6 py-10 text-center text-slate-500">
@@ -1375,6 +1536,7 @@ export default function ProspectionDetail() {
                             <NewLineRow
                               newLine={newLine}
                               commissionPct={entete?.commissionAppliquer || 0}
+                              credit={credit}
                               cascade={cascade}
                               servicesDisponibles={servicesDisponibles}
                               updateNewLineField={updateNewLineField}
@@ -1406,6 +1568,28 @@ export default function ProspectionDetail() {
           onClose={() => setIsModalOpen(false)}
           servicesDisponibles={servicesDisponibles}
           onSave={handleSaveFromModal}
+          commissionAppliquer={entete?.commissionAppliquer || 0}
+          credit={credit}
+        />
+        {enteteId && (
+          <AppliquerPackageModal
+            isOpen={isPackageModalOpen}
+            onClose={() => setIsPackageModalOpen(false)}
+            prospectionEnteteId={enteteId}
+            servicesDisponibles={servicesDisponibles}
+            commissionPct={Number(entete?.commissionAppliquer) || 0}
+          />
+        )}
+        <ConfirmDialog
+          isOpen={!!groupeARetirer}
+          title="Retirer le package"
+          message={groupeARetirer
+            ? `Retirer « ${groupeARetirer.libelle} » ? Ses lignes passent « supprimées » et ses articles « annulés » (ils restent visibles pour l'historique). Possible seulement tant que le package n'est ni dans un devis en cours ni vendu.`
+            : ''}
+          confirmLabel="Retirer"
+          isLoading={retraitEnCours}
+          onConfirm={handleRetirerPackage}
+          onClose={() => !retraitEnCours && setGroupeARetirer(null)}
         />
         <ProspectionModals
           terme="compagnie"

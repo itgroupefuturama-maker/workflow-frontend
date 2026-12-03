@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FiCheckCircle, FiXCircle, FiAlertTriangle, FiInfo, FiX } from 'react-icons/fi';
-import { subscribe, dismissToast, type ToastItem, type ToastType } from './toastStore';
+import { subscribe, dismissToast, abonnerReglagesToasts, reglagesToasts, type PositionToast, type ToastItem, type ToastType } from './toastStore';
+
+const POSITIONS: Record<PositionToast, string> = {
+  'top-right': 'top-4 right-4',
+  'top-left': 'top-4 left-4',
+  'top-center': 'top-4 left-1/2 -translate-x-1/2',
+  'bottom-right': 'bottom-4 right-4 flex-col-reverse',
+  'bottom-left': 'bottom-4 left-4 flex-col-reverse',
+  'bottom-center': 'bottom-4 left-1/2 -translate-x-1/2 flex-col-reverse',
+};
 
 const STYLES: Record<ToastType, { border: string; icon: React.ReactNode; iconColor: string }> = {
   success: { border: 'border-l-green-500', icon: <FiCheckCircle />, iconColor: 'text-green-600' },
@@ -13,11 +22,12 @@ export default function ToastContainer() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => subscribe(setToasts), []);
+  const { position } = useSyncExternalStore(abonnerReglagesToasts, reglagesToasts);
 
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-[10000] flex flex-col gap-2 w-full max-w-sm pointer-events-none">
+    <div className={`fixed ${POSITIONS[position]} z-[10000] flex flex-col gap-2 w-full max-w-sm pointer-events-none`}>
       {toasts.map((t) => {
         const s = STYLES[t.type];
         return (

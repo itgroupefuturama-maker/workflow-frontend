@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axiosInstance from '../../../service/Axios';
+import type { PassagerControle } from '../parametre_controle/controleSlice';
 
 // ─── Interfaces ───────────────────────────────────────────────
 
@@ -54,44 +55,48 @@ export interface StatParams {
   limit?: number;
 }
 
-export interface EtatVenteBilletInfo {
-  id: string;
-  numeroBillet: string | null;
+/** Montant en devise et en Ariary (état de vente) */
+export interface MontantEtatVente {
+  devise: number;
+  ariary: number;
 }
 
-export interface EtatVenteClientBeneficiaireInfo {
-  id: string;
-  nom: string;
-  prenom: string;
-  billet: EtatVenteBilletInfo[];
-}
-
-export interface EtatVenteClientBeneficiaire {
-  id: string;
-  code: string;
-  libelle: string;
-  clientbeneficiaireInfo?: EtatVenteClientBeneficiaireInfo[];
-}
-
+/**
+ * Ligne de l'état de vente : une ligne VENTE du Contrôle + son ACHAT jumeau
+ * (FRONTEND_PROMPT_ETAT_VENTE_CONTROLE.md). Montants pris sur les colonnes facture (émission).
+ */
 export interface EtatVenteLigne {
   id: string;
-  numDosCommun: string;
-  statutTransaction: string;
-  numDosPrestation: string;
-  clientFacture: { id: string; code: string; libelle: string };
-  fournisseur: { id: string; code: string; libelle: string };
-  clientBeneficiaire?: EtatVenteClientBeneficiaire[];
-  prestation: string;
+  controleAchatId: string | null;
+  ligneId: string | null;
+  /** Date d'émission (ticketing) ; date de la VENTE pour les autres modules */
+  dateEmission: string | null;
   dateTransaction: string;
-  createdAt: string;
-  cmCAriary: number;
-  fcCAriary: number;
-  commissionAppliquer: number;
-  commission: number;
-  tauxTaxe: number;
-  montantTaxeDevise: number;
-  montantTaxeAriary: number;
+  numDosCommun: string;
+  numDosPrestation: string;
+  origineLigne: string | null;
+  statutTransaction: string;
+  /** Modification : la ligne ne compte que les frais */
+  fraisSeulement: boolean;
+  prestation: string;
+  commentaire: string | null;
   module: { id: string; nom: string };
+  clientFacture: { id: string; code: string; libelle: string } | null;
+  fournisseur: { id: string; code: string; libelle: string } | null;
+  /** Passagers de la ligne billet, comme la page Contrôle */
+  passagers: PassagerControle[] | null;
+  devise: string | null;
+  tauxChange: number | null;
+  commissionAppliquer: number;
+  tauxTaxe: number;
+  /** FACTURE (valeurs d'émission) ou BC (autres modules pas encore confirmés) */
+  valeurs: 'FACTURE' | 'BC';
+  prixAchat: MontantEtatVente | null;
+  commission: MontantEtatVente | null;
+  taxe: MontantEtatVente | null;
+  /** TTC = achat + commission + taxe */
+  prixClient: MontantEtatVente | null;
+  prixClientHorsTaxe: MontantEtatVente | null;
 }
 
 export interface EtatVenteResultat {
@@ -109,8 +114,12 @@ export interface EtatVenteParams {
   moduleId?: string;
   fournisseurId?: string;
   clientFacture?: string;
+  /** Numéro du dossier commun (ex. "20") : la route ne renvoie que les ventes de ce dossier */
+  numDosCommun?: string;
   page?: number;
   limit?: number;
+  /** Charge toutes les pages (100 lignes chacune) et renvoie une seule liste : totaux et exports complets. */
+  toutes?: boolean;
 }
 
 export interface TypeChambrePF {
@@ -310,25 +319,50 @@ export const fetchStatParDossier = createAsyncThunk(
   }
 );
 
+/**
+ * Charge l'état de vente (GET /dashboard/liste-par-periode-module-client).
+ * Avec `toutes`, charge toutes les pages (100 lignes chacune) en une seule liste : totaux et exports complets.
+ * Exportée pour les écrans qui gardent leur propre résultat (AccueilView) au lieu du state partagé.
+ */
+export async function chargerEtatVente(params: EtatVenteParams): Promise<EtatVenteResultat> {
+  const query = new URLSearchParams();
+  if (params.year)          query.set('year',          String(params.year));
+  if (params.month)         query.set('month',         String(params.month));
+  if (params.quinzaine)     query.set('quinzaine',     String(params.quinzaine));
+  if (params.moduleId)      query.set('moduleId',      params.moduleId);
+  if (params.fournisseurId) query.set('fournisseurId', params.fournisseurId);
+  if (params.clientFacture) query.set('clientFacture', params.clientFacture);
+  if (params.numDosCommun)  query.set('numDosCommun',  params.numDosCommun);
+  const limit = params.limit ?? 100;
+  const chargerPage = async (page: number) => {
+    query.set('page',  String(page));
+    query.set('limit', String(limit));
+    const res = await axiosInstance.get(`/dashboard/liste-par-periode-module-client?${query.toString()}`);
+    if (!res.data.success) throw new Error();
+    return res.data.data as EtatVenteResultat;
+  };
+
+  const premiere = await chargerPage(params.page ?? 1);
+  if (!params.toutes || premiere.totalPages <= 1) return premiere;
+
+  // Toutes les pages (plafond de sécurité : 50 pages = 5 000 lignes avec limit 100).
+  const data = [...premiere.data];
+  for (let page = 2; page <= Math.min(premiere.totalPages, 50); page++) {
+    data.push(...(await chargerPage(page)).data);
+  }
+  return { ...premiere, page: 1, totalPages: 1, limit: data.length, data };
+}
+
+export const messageErreurEtatVente = (err: unknown) =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Erreur chargement état de vente';
+
 export const fetchEtatVente = createAsyncThunk(
   'dashboard/fetchEtatVente',
   async (params: EtatVenteParams, { rejectWithValue }) => {
     try {
-      const query = new URLSearchParams();
-      if (params.year)          query.set('year',          String(params.year));
-      if (params.month)         query.set('month',         String(params.month));
-      if (params.quinzaine)     query.set('quinzaine',     String(params.quinzaine));
-      if (params.moduleId)      query.set('moduleId',      params.moduleId);
-      if (params.fournisseurId) query.set('fournisseurId', params.fournisseurId);
-      if (params.clientFacture) query.set('clientFacture', params.clientFacture);
-      query.set('page',  String(params.page  ?? 1));
-      query.set('limit', String(params.limit ?? 100));
-
-      const res = await axiosInstance.get(`/dashboard/liste-par-periode-module-client?${query.toString()}`);
-      if (!res.data.success) throw new Error();
-      return res.data.data as EtatVenteResultat;
-    } catch (err: any) {
-      return rejectWithValue(err?.response?.data?.message || 'Erreur chargement état de vente');
+      return await chargerEtatVente(params);
+    } catch (err) {
+      return rejectWithValue(messageErreurEtatVente(err));
     }
   }
 );

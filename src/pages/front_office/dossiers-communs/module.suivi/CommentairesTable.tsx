@@ -36,7 +36,7 @@ const CommentairesTable: React.FC<{ prestationId: string }> = ({ prestationId })
             <MessageSquare size={18} />
           </div>
           <h3 className="font-bold text-slate-700 text-sm">Commentaires</h3>
-          <span className="px-2 py-0.5 bg-slate-300 text-slate-600 text-[10px] font-bold rounded-full">
+          <span className="px-2 py-0.5 bg-slate-300 text-slate-600 text-2xs font-bold rounded-full">
             {commentaires.length}
           </span>
         </div>
@@ -50,7 +50,7 @@ const CommentairesTable: React.FC<{ prestationId: string }> = ({ prestationId })
               <div className="flex items-start gap-3">
                 {/* Avatar Initiales */}
                 <div className="w-8 h-8 rounded-full bg-indigo-100 border border-indigo-200 flex items-center justify-center shrink-0">
-                  <span className="text-[10px] font-bold text-indigo-700">
+                  <span className="text-2xs font-bold text-indigo-700">
                     {comment.User.prenom.charAt(0).toUpperCase()}
                   </span>
                 </div>
@@ -59,7 +59,7 @@ const CommentairesTable: React.FC<{ prestationId: string }> = ({ prestationId })
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-slate-900">{comment.User.prenom}</span>
-                      <span className="flex items-center gap-1 text-[11px] text-slate-400 font-medium">
+                      <span className="flex items-center gap-1 text-2xs text-slate-400 font-medium">
                         <Clock size={12} />
                         {new Date(comment.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
                       </span>

@@ -1,17 +1,17 @@
 import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FiCheck, FiCheckCircle, FiChevronDown, FiChevronRight, FiEye, FiMoreVertical, FiRefreshCw, FiX } from 'react-icons/fi';
+import { FiCheck, FiCheckCircle, FiChevronDown, FiChevronRight, FiEye, FiMoreVertical, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { useDispatch, useSelector } from 'react-redux';
 import { approuverDirectionDevis, fetchDevisByEntete, updateApprouverDevisStatut, updateValidateDevisStatut, type Ligne, type Entete } from '../../../../../app/front_office/devisSlice';
 import { annulerDevis } from '../../../../../app/front_office/devisSlice';
 import axios from '../../../../../service/Axios';
+import EnTeteDossier from '../../../../../components/ui/EnTeteDossier';
 import TabContainer from '../../../../../layouts/TabContainer';
 import AnnulationDevisModal from '../../../../../components/modals/AnnulationDevisModal';
 import ConfirmDialog from '../../../../../components/ConfirmDialog';
 import { API_URL } from '../../../../../service/env';
-import { TicketingHeader } from './components.billet/TicketingHeader';
 import { devisListeItems } from './components.billet/utils/ticketingHeaderItems';
 import { PdfDownloadButton } from '../../module.pdf/pdf.generation/components/PdfDownloadButton';
 import type { DevisListItem } from '../../module.pdf/pdf.generation/types/devis.types';
@@ -21,6 +21,9 @@ import SkeletonTableRows from '../../../../../components/ui/SkeletonTableRows';
 import { useAuthorization } from '../../../../../hooks/useAuthorization';
 
 import { fmtAriary, fmtDevise } from '../../../../../utils/format';
+import { fmtPctCommission, type LigneArticle, type PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
+import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
+import { BadgeCreditLigne, PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
 const MODULE = 'ticketing';
@@ -29,16 +32,16 @@ const MODULE = 'ticketing';
 /*  Badge de statut                                                    */
 /* ------------------------------------------------------------------ */
 const STATUT_CONFIG: Record<string, { label: string; className: string }> = {
-  CREER:               { label: 'Créé',       className: 'bg-slate-100 text-slate-600 border-slate-200' },
-  DEVIS_A_APPROUVER:   { label: 'À approuver', className: 'bg-amber-50 text-amber-700 border-amber-200' },
-  DEVIS_APPROUVE:      { label: 'Approuvé',    className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  ANNULER:             { label: 'Annulé',      className: 'bg-red-50 text-red-700 border-red-200' },
+  CREER:               { label: 'Créé',        className: 'bg-slate-100 text-slate-600 ring-slate-200' },
+  DEVIS_A_APPROUVER:   { label: 'À approuver', className: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  DEVIS_APPROUVE:      { label: 'Approuvé',    className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  ANNULER:             { label: 'Annulé',      className: 'bg-red-50 text-red-700 ring-red-200' },
 };
 
 function StatusBadge({ statut }: { statut: string }) {
-  const cfg = STATUT_CONFIG[statut] ?? { label: statut, className: 'bg-slate-100 text-slate-600 border-slate-200' };
+  const cfg = STATUT_CONFIG[statut] ?? { label: statut, className: 'bg-slate-100 text-slate-600 ring-slate-200' };
   return (
-    <span className={`inline-flex items-center px-2 py-1 rounded-md border text-[11px] font-medium whitespace-nowrap ${cfg.className}`}>
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium whitespace-nowrap ring-1 ring-inset ${cfg.className}`}>
       {cfg.label}
     </span>
   );
@@ -52,8 +55,11 @@ type PrimaryAction = {
   label: string;
   icon: React.ReactNode;
   onClick: () => void;
-  variant: 'primary' | 'success' | 'neutral';
+  // Une couleur par étape du devis, pour repérer d'un coup d'œil l'action attendue
+  variant: 'envoyer' | 'approuver' | 'transformer' | 'voir' | 'bloque';
   loading?: boolean;
+  disabled?: boolean;
+  title?: string;
 } | null;
 
 function getPrimaryAction(
@@ -67,7 +73,9 @@ function getPrimaryAction(
     onVoirBillets: () => void;
   },
   loadingFlags: { client: boolean; transformer: boolean },
-  canManage: boolean
+  canManage: boolean,
+  /** Calcul en clair si la transformation dépasserait la limite de crédit du client ; null sinon */
+  blocageCredit: string | null = null,
 ): PrimaryAction {
   switch (statut) {
     case 'CREER':
@@ -78,7 +86,7 @@ function getPrimaryAction(
         label: 'Envoyer au client',
         icon: <FiCheckCircle size={14} />,
         onClick: handlers.onEnvoyerClient,
-        variant: 'success',
+        variant: 'envoyer',
         loading: loadingFlags.client,
       };
     case 'DEVIS_A_APPROUVER':
@@ -87,7 +95,7 @@ function getPrimaryAction(
         label: 'Approuver / Client',
         icon: <FiCheck size={14} />,
         onClick: handlers.onApprouverClient,
-        variant: 'primary',
+        variant: 'approuver',
       };
     case 'DEVIS_APPROUVE':
       // Un devis déjà transformé reste bloqué en UI (même si la relation backend est 1-N) —
@@ -98,15 +106,25 @@ function getPrimaryAction(
           label: 'Voir les billets',
           icon: <FiEye size={14} />,
           onClick: handlers.onVoirBillets,
-          variant: 'primary',
+          variant: 'voir',
         };
       }
       if (!canManage) return null;
+      if (blocageCredit) {
+        return {
+          label: 'Limite de crédit dépassée',
+          icon: <FiX size={14} />,
+          onClick: () => {},
+          variant: 'bloque',
+          disabled: true,
+          title: blocageCredit,
+        };
+      }
       return {
         label: 'Transformer / Billet',
         icon: <FiRefreshCw size={14} />,
         onClick: handlers.onTransformer,
-        variant: 'success',
+        variant: 'transformer',
         loading: loadingFlags.transformer,
       };
     default:
@@ -117,16 +135,19 @@ function getPrimaryAction(
 function PrimaryActionButton({ action }: { action: PrimaryAction }) {
   if (!action) return <span className="text-xs text-slate-300 italic px-2">—</span>;
   const variants: Record<string, string> = {
-    primary: 'bg-indigo-600 hover:bg-indigo-700 text-white',
-    success: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    neutral: 'bg-slate-100 hover:bg-slate-200 text-slate-700',
+    envoyer: 'bg-sky-600 hover:bg-sky-700 text-white',                                        // 1. Envoyer au client
+    approuver: 'bg-amber-500 hover:bg-amber-600 text-white',                                  // 2. Approbation du client
+    transformer: 'bg-emerald-600 hover:bg-emerald-700 text-white',                            // 3. Transformer en billet
+    voir: 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-700',               // Terminé : consulter les billets
+    bloque: 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200 cursor-not-allowed',        // Limite de crédit dépassée
   };
   return (
     <button
       type="button"
       onClick={action.onClick}
-      disabled={action.loading}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-60 ${variants[action.variant]}`}
+      disabled={action.loading || action.disabled}
+      title={action.title}
+      className={`inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${action.disabled ? '' : 'disabled:opacity-60'} ${variants[action.variant]}`}
     >
       {action.loading ? <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white/70 border-t-transparent" /> : action.icon}
       {action.loading ? 'En cours…' : action.label}
@@ -222,17 +243,77 @@ function RowMenu({ items, onOpen }: { items: { label: string; icon: React.ReactN
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Articles des packages (SERVICE / TOTAL) — lot 3 §5                  */
+/* ------------------------------------------------------------------ */
+function ArticlesPackageDevis({ groupes, articles }: { groupes: PackageGroupeResume[]; articles: LigneArticle[] }) {
+  const ids = [...new Set(articles.map((a) => a.packageGroupeId))];
+  return (
+    <div className="mt-3 overflow-x-auto rounded-md border border-slate-200 bg-white">
+      <p className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-slate-500">Articles du package</p>
+      <table className="min-w-full text-xs">
+        <tbody className="divide-y divide-slate-100">
+          {ids.map((gid) => {
+            const g = groupes.find((x) => x.id === gid);
+            return articles
+              .filter((a) => a.packageGroupeId === gid)
+              .sort((a, b) => a.ordre - b.ordre)
+              .map((a) => {
+                const inclus = !!g?.avecTotal && a.type !== 'TOTAL';
+                return (
+                  <tr key={a.id}>
+                    <td className="px-3 py-2 whitespace-nowrap text-slate-500">{g?.libelle ?? '—'}</td>
+                    <td className="px-3 py-2">
+                      <span className={`mr-2 rounded px-1.5 py-0.5 text-2xs font-semibold ring-1 ${a.type === 'TOTAL' ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-amber-50 text-amber-700 ring-amber-200'}`}>
+                        {a.type === 'TOTAL' ? 'Prix total' : 'Service'}
+                      </span>
+                      <span className="font-medium text-slate-800">{a.libelle}</span>
+                      <span className="ml-1 text-slate-400">× {a.quantite}</span>
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-700 whitespace-nowrap">
+                      {a.prixAchat === null ? '—' : <>{fmtDevise(a.montantAchatDevise)} {a.devise}</>}
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium text-indigo-700 whitespace-nowrap">
+                      {inclus ? <span className="italic font-normal text-slate-400">Inclus</span> : <>{fmtDevise(a.montantVenteDevise)} {a.devise}</>}
+                    </td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <p className="font-semibold text-emerald-700">{fmtAriary(a.montantCommissionAriary)} Ar</p>
+                      <p className="text-2xs text-slate-400">
+                        {fmtDevise(a.montantCommissionDevise)} {a.devise}
+                        {fmtPctCommission(a.commissionPct) && <span className="ml-1 font-medium text-violet-700">· {fmtPctCommission(a.commissionPct)}</span>}
+                      </p>
+                    </td>
+                  </tr>
+                );
+              });
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function Devis () {
 
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { canManage } = useAuthorization();
+  // Articles des packages de l'entête chargée : secours si le devis n'a pas son instantané lignesArticle
+  const lignesArticleEntete = useSelector((state: RootState) => state.prospectionsLignes.lignesArticle);
   const canManageTicketing = canManage(MODULE);
 
   const { enteteId } = useParams<{ enteteId: string }>();
 
   const { items: devisList, loading, error } = useSelector((state: RootState) => state.devis);
+  // Limite de crédit Odoo du client facturé : la transformation en billet est refusée si elle la dépasse
+  const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
+  const credit = useCreditClient(dossierActif?.clientfacture?.id ?? null);
   const [openDevisId, setOpenDevisId] = useState<string | null>(null);
+  const [statutFiltre, setStatutFiltre] = useState('');
+  const [recherche, setRecherche] = useState('');
+  const devisAffiches = devisList.filter((d) =>
+    (!statutFiltre || d.statut === statutFiltre)
+    && (!recherche.trim() || (d.reference ?? '').toLowerCase().includes(recherche.trim().toLowerCase())));
 
   const [showAnnulationModal, setShowAnnulationModal] = useState(false);
   const [selectedDevisForCancel, setSelectedDevisForCancel] = useState<any | null>(null);
@@ -379,51 +460,120 @@ export default function Devis () {
       <TabContainer tabs={tabs} activeTab={activeTab} setActiveTab={handleTabChange}>
         <div className="flex h-full min-h-0 overflow-hidden">
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
-            <div className="shrink-0 px-4 bg-white">
-              <TicketingHeader items={devisListeItems(enteteId)} />
-            </div>
+            <EnTeteDossier etapes={devisListeItems(enteteId)} actions={<PastilleCredit etat={credit} />} />
 
             {error && (
-              <div className="mx-4 mt-4 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
+              <div className="mt-3 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
                 <strong>Erreur :</strong> {error}
               </div>
             )}
 
             {!error && (
-              <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
-                  <div className="bg-white rounded-lg border border-slate-200 overflow-hidden mt-3">
+              <div className="flex-1 min-h-0 overflow-y-auto pb-4">
+                  {/* En-tête de liste : titre, filtres par statut, recherche */}
+                  {(() => {
+                    const compte = (st: string) => devisList.filter((d) => d.statut === st).length;
+                    const puce = (actif: boolean) =>
+                      `h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+                        actif ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'}`;
+                    return (
+                      <div className="mt-3 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h2 className="text-base font-semibold text-slate-900">Devis de l'en-tête</h2>
+                            <p className="text-xs text-slate-500">Envoi au client, approbation, puis transformation en billet.</p>
+                          </div>
+                          <div className="relative w-64">
+                            <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input type="text" value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher une référence…"
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 text-tableau outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-200" />
+                            {recherche && (
+                              <button type="button" onClick={() => setRecherche('')} title="Effacer"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button type="button" onClick={() => setStatutFiltre('')} className={puce(statutFiltre === '')}>
+                            Tous <span className="opacity-60">{devisList.length}</span>
+                          </button>
+                          {Object.entries(STATUT_CONFIG).map(([st, cfg]) => (
+                            <button key={st} type="button" onClick={() => setStatutFiltre(statutFiltre === st ? '' : st)} className={puce(statutFiltre === st)}>
+                              {cfg.label} <span className="opacity-60">{compte(st)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                     <table className="min-w-full text-sm border-collapse">
                       <thead className="bg-slate-50 sticky top-0 z-10">
                         <tr className="border-b border-slate-200">
                           <th className="w-8"></th>
-                          <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Référence</th>
-                          <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Créé le</th>
-                          <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Compagnie</th>
-                          <th className="px-4 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Type de vol</th>
-                          <th className="px-4 py-3 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Commission Appliquée</th>
-                          <th className="px-4 py-3 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Commission Proposée</th>
-                          <th className="px-4 py-3 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Total</th>
-                          <th className="px-4 py-3 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Statut</th>
-                          <th className="px-4 py-3 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Preuve client</th>
-                          <th className="px-4 py-3 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Actions</th>
+                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Référence</th>
+                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Créé le</th>
+                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Compagnie</th>
+                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Type de vol</th>
+                          <th className="px-4 py-3 text-right text-2xs font-semibold text-slate-500 whitespace-nowrap">Commission</th>
+                          <th className="px-4 py-3 text-right text-2xs font-semibold text-slate-500 whitespace-nowrap">Total</th>
+                          <th className="px-4 py-3 text-center text-2xs font-semibold text-slate-500 whitespace-nowrap">Statut</th>
+                          <th className="px-4 py-3 text-center text-2xs font-semibold text-slate-500 whitespace-nowrap">Preuve client</th>
+                          <th className="px-4 py-3 text-right text-2xs font-semibold text-slate-500 whitespace-nowrap">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {loading ? (
                           <SkeletonTableRows columns={10} />
-                        ) : devisList.length === 0 ? (
+                        ) : devisAffiches.length === 0 ? (
                           <tr>
-                            <td colSpan={10} className="text-center py-12 text-slate-500 text-sm">
-                              Aucun devis généré pour cet en-tête.
+                            <td colSpan={10} className="py-12 text-center text-tableau text-slate-400">
+                              {devisList.length === 0 ? 'Aucun devis généré pour cet en-tête.' : 'Aucun devis ne correspond à ces filtres.'}
+                              {devisList.length > 0 && (
+                                <button type="button" onClick={() => { setStatutFiltre(''); setRecherche(''); }}
+                                  className="ml-2 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                                  Réinitialiser
+                                </button>
+                              )}
                             </td>
                           </tr>
-                        ) : devisList.map((devis) => {
+                        ) : devisAffiches.map((devis) => {
                           const entete: Partial<Entete> = devis.data?.entete || {};
                           const prospectionEntete = devis.prospectionEntete || {};
                           const lignes = devis.data?.lignes || [];
                           const isOpen = openDevisId === devis.id;
+                          // Packages du devis (lot 3 §5) : instantané du devis, sinon résumé des lignes / entête chargée
+                          const groupesDevis: PackageGroupeResume[] = devis.data?.groupesPackage
+                            ?? [...new Map(lignes.filter((l: Ligne) => l.packageGroupe).map((l: Ligne) => [l.packageGroupe!.id, l.packageGroupe!])).values()];
+                          const idsGroupes = new Set(groupesDevis.map((g) => g.id));
+                          const articlesDevis: LigneArticle[] = (devis.data?.lignesArticle
+                            ?? lignesArticleEntete.filter((a) => idsGroupes.has(a.packageGroupeId)))
+                            .filter((a) => a.statut !== 'ANNULE');
+                          const groupeAvecTotal = (l: Ligne) => !!l.packageGroupeId
+                            && !!(groupesDevis.find((g) => g.id === l.packageGroupeId) ?? l.packageGroupe)?.avecTotal;
+                          // Montant du devis : prix client TTC de ses lignes (même calcul que la prospection) + articles des packages
+                          const montantDevis = lignes.length
+                            ? lignes.reduce((t: number, l: Ligne) => t + montantClientLigne(l), 0)
+                              + articlesDevis.reduce((t, a) => t + (Number(a.montantVenteAriary) || 0), 0)
+                            : Number(devis.totalGeneral) || 0;
+                          const aTransformer = devis.statut === 'DEVIS_APPROUVE' && !devis.transformeEnBilletAt;
+                          const bloqueParCredit = aTransformer && ligneBloqueeParCredit(credit.credit, montantDevis);
+                          const blocageCredit = bloqueParCredit && credit.credit
+                            ? [
+                                'Transformation refusée : avec ce devis, le client dépasserait sa limite de crédit.',
+                                `Le client doit déjà : ${fmtAriary(credit.credit.encours)} Ar`,
+                                `Ce devis : + ${fmtAriary(montantDevis)} Ar`,
+                                `Total : ${fmtAriary(credit.credit.encours + montantDevis)} Ar`,
+                                `Limite de crédit autorisée : ${fmtAriary(credit.credit.limiteCredit ?? 0)} Ar`,
+                              ].join('\n')
+                            : null;
 
                           const handleCreateBillet = async () => {
+                            if (bloqueParCredit) {
+                              setPendingAction(null);
+                              toast.error('Avec ce devis, le client dépasserait sa limite de crédit.', 'Transformation refusée');
+                              return;
+                            }
                             setTransformerLoading((prev) => ({ ...prev, [devis.id]: true }));
                             try {
                               const payload = {
@@ -435,10 +585,11 @@ export default function Devis () {
                                 setPendingAction(null);
                                 navigate(`/dossiers-communs/ticketing/pages/billet/${devis.id}?prospectionEnteteId=${devis.data?.entete?.id}`);
                               } else {
-                                toast.error('Erreur lors de la création du billet');
+                                toast.error(response.data?.message || 'Erreur lors de la création du billet');
                               }
                             } catch (err: any) {
                               console.error('Erreur création billet:', err);
+                              // 409 LIGNE_DEJA_EN_BILLET / DEVIS_DEJA_TRANSFORME : le message indique le billet concerné
                               const msg = err.response?.data?.message || 'Erreur serveur';
                               toast.error(`Échec création billet : ${msg}`);
                             } finally {
@@ -451,25 +602,34 @@ export default function Devis () {
                               <tr
                                 key={devis.id}
                                 onClick={() => toggleDevis(devis.id)}
-                                className={`border-b border-slate-100 cursor-pointer transition-colors ${isOpen ? 'bg-indigo-50/40' : 'hover:bg-slate-50'}`}
+                                className={`border-b border-slate-100 cursor-pointer transition-colors ${isOpen ? 'bg-slate-50' : 'hover:bg-slate-50'}`}
                               >
                                 <td className="pl-4">
                                   {isOpen ? <FiChevronDown size={14} className="text-slate-400" /> : <FiChevronRight size={14} className="text-slate-400" />}
                                 </td>
-                                <td className="px-4 py-3 font-medium text-slate-800">{devis.reference}</td>
+                                <td className="px-4 py-3 font-mono text-tableau font-semibold text-slate-900 whitespace-nowrap">{devis.reference}</td>
                                 <td className="px-4 py-3 text-slate-500">
                                   {new Date(devis.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                                 </td>
-                                <td className="px-4 py-3 text-slate-600">{entete.fournisseur?.libelle || '—'}</td>
-                                <td className="px-4 py-3 text-slate-600">{entete.typeVol || '—'}</td>
-                                <td className="px-4 py-3 text-right text-slate-600">
-                                  {entete.commissionAppliquer != null ? `${entete.commissionAppliquer} %` : '—'}
+                                <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">{entete.fournisseur?.libelle || '—'}</td>
+                                <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                                  {({ LONG_COURRIER: 'Long courrier', NATIONAL: 'Vol national', REGIONAL: 'Vol régional' } as Record<string, string>)[entete.typeVol ?? ''] ?? entete.typeVol ?? '—'}
                                 </td>
-                                <td className="px-4 py-3 text-right text-slate-600">
-                                  {entete.commissionPropose != null ? `${entete.commissionPropose} %` : '—'}
+                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                  <p className="font-medium text-slate-800">{entete.commissionAppliquer != null ? `${entete.commissionAppliquer} %` : '—'}</p>
+                                  {lignes.length > 0 && (
+                                    <p className="text-2xs font-semibold text-emerald-700" title="Commission obtenue : somme des commissions des lignes du devis">
+                                      {fmtAriary(lignes.reduce((t: number, l: Ligne) => t + (Number(l.commissionEnAriary) || 0), 0)
+                                        + articlesDevis.reduce((t, a) => t + (Number(a.montantCommissionAriary) || 0), 0))} Ar
+                                    </p>
+                                  )}
+                                  {entete.commissionPropose != null && (
+                                    <p className="text-2xs text-slate-400">proposée {entete.commissionPropose} %</p>
+                                  )}
                                 </td>
-                                <td className="px-4 py-3 text-right font-medium text-slate-800">
+                                <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                                   {fmtAriary(devis.totalGeneral)} Ar
+                                  {aTransformer && <div><BadgeCreditLigne credit={credit.credit} montant={montantDevis} /></div>}
                                 </td>
                                 <td className="px-4 py-3 text-center">
                                   <StatusBadge statut={devis.statut} />
@@ -527,7 +687,8 @@ export default function Devis () {
                                           onVoirBillets: () => navigate(`/dossiers-communs/ticketing/pages/billet/${devis.id}?prospectionEnteteId=${devis.data?.entete?.id}`),
                                         },
                                         { client: !!clientLoading[devis.id], transformer: !!transformerLoading[devis.id] },
-                                        canManageTicketing
+                                        canManageTicketing,
+                                        blocageCredit,
                                       )}
                                     />
                                     <PdfDownloadButton
@@ -576,18 +737,19 @@ export default function Devis () {
 
                               {isOpen && (
                                 <tr className="bg-slate-50/60">
-                                  <td colSpan={11} className="px-4 pb-5 pt-1">
+                                  <td colSpan={10} className="px-4 pb-5 pt-1">
                                     {lignes.length > 0 ? (
                                       <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
                                         <table className="min-w-full text-xs">
                                           <thead className="bg-slate-50">
                                             <tr>
-                                              <th className="px-3 py-2 text-left font-medium text-slate-400 uppercase tracking-wide">Vol & itinéraire</th>
-                                              <th className="px-3 py-2 text-left font-medium text-slate-400 uppercase tracking-wide">Passager / classe</th>
-                                              <th className="px-3 py-2 text-left font-medium text-slate-400 uppercase tracking-wide">Horaires</th>
-                                              <th className="px-3 py-2 text-right font-medium text-emerald-600 uppercase tracking-wide">Tarif compagnie</th>
-                                              <th className="px-3 py-2 text-right font-medium text-indigo-500 uppercase tracking-wide">Tarif client</th>
-                                              <th className="px-3 py-2 text-left font-medium text-slate-400 uppercase tracking-wide">Services & conditions</th>
+                                              <th className="px-3 py-2 text-left font-medium text-slate-400 whitespace-nowrap">Vol & itinéraire</th>
+                                              <th className="px-3 py-2 text-left font-medium text-slate-400 whitespace-nowrap">Passager / classe</th>
+                                              <th className="px-3 py-2 text-left font-medium text-slate-400 whitespace-nowrap">Horaires</th>
+                                              <th className="px-3 py-2 text-right font-medium text-emerald-600 whitespace-nowrap">Tarif compagnie</th>
+                                              <th className="px-3 py-2 text-right font-medium text-indigo-500 whitespace-nowrap">Tarif client</th>
+                                              <th className="px-3 py-2 text-right font-medium text-emerald-700 whitespace-nowrap">Commission</th>
+                                              <th className="px-3 py-2 text-left font-medium text-slate-400 whitespace-nowrap">Services & conditions</th>
                                             </tr>
                                           </thead>
                                           <tbody className="divide-y divide-slate-100">
@@ -596,18 +758,21 @@ export default function Devis () {
                                                 <td className="px-3 py-2">
                                                   <p className="font-medium text-indigo-600">{ligne.numeroVol || 'N/A'}</p>
                                                   <p className="text-slate-600 mt-0.5">{ligne.itineraire}</p>
-                                                  <p className="text-slate-400 mt-1 text-[10px] uppercase">Réf : {ligne.numeroDosRef || '—'}</p>
+                                                  <p className="text-slate-400 mt-1 text-2xs uppercase">Réf : {ligne.numeroDosRef || '—'}</p>
                                                 </td>
                                                 <td className="px-3 py-2">
+                                                  {ligne.role && (
+                                                    <span className="mb-1 inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-2xs font-semibold text-indigo-800">{ligne.role}</span>
+                                                  )}
                                                   <p className="text-slate-600">{ligne.typePassager}</p>
-                                                  <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium">
+                                                  <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-2xs font-medium">
                                                     Classe {ligne.classe}
                                                   </span>
                                                 </td>
                                                 <td className="px-3 py-2 text-slate-600">
                                                   <p>Départ : {new Date(ligne.dateHeureDepart).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</p>
                                                   <p>Arrivée : {ligne.dateHeureArrive ? new Date(ligne.dateHeureArrive).toLocaleString('fr-FR', { timeStyle: 'short' }) : '—'}</p>
-                                                  <p className="text-indigo-400 font-medium text-[10px] uppercase mt-1">
+                                                  <p className="text-indigo-400 font-medium text-2xs uppercase mt-1">
                                                     {ligne.avion || 'N/A'} · {ligne.aeroportDepart || 'N/A'} → {ligne.aeroportArrivee || 'N/A'}
                                                   </p>
                                                 </td>
@@ -615,26 +780,61 @@ export default function Devis () {
                                                   {fmtDevise(ligne.montantBilletCompagnieDevise + ligne.montantServiceCompagnieDevise)} {ligne.devise}
                                                 </td>
                                                 <td className="px-3 py-2 text-right text-indigo-700 font-medium">
-                                                  {fmtDevise(ligne.montantBilletClientDevise + ligne.montantServiceClientDevise)} {ligne.devise}
+                                                  {groupeAvecTotal(ligne)
+                                                    ? <span className="italic font-normal text-slate-400" title="Compris dans le prix total du package">Inclus</span>
+                                                    : <>{fmtDevise(ligne.montantBilletClientDevise + ligne.montantServiceClientDevise)} {ligne.devise}</>}
+                                                </td>
+                                                <td className="px-3 py-2 text-right whitespace-nowrap">
+                                                  <p className="font-semibold text-emerald-700">{fmtAriary(ligne.commissionEnAriary)} Ar</p>
+                                                  <p className="text-2xs text-slate-400">
+                                                    {fmtDevise(ligne.commissionEnDevise)} {ligne.devise}
+                                                    {ligne.packageGroupeId && fmtPctCommission(ligne.commissionPct) && <span className="ml-1 font-medium text-violet-700">· {fmtPctCommission(ligne.commissionPct)}</span>}
+                                                  </p>
                                                 </td>
                                                 <td className="px-3 py-2">
                                                   <div className="flex flex-wrap gap-1">
                                                     {ligne.serviceProspectionLigne?.length > 0
                                                       ? ligne.serviceProspectionLigne.map((svc) => (
-                                                          <span key={svc.id} className="px-1.5 py-0.5 bg-indigo-50 text-indigo-500 text-[10px] font-medium rounded border border-indigo-100">
+                                                          <span key={svc.id} className="px-1.5 py-0.5 bg-indigo-50 text-indigo-500 text-2xs font-medium rounded border border-indigo-100">
                                                             {svc.serviceSpecifique?.libelle}: {svc.valeur === 'true' ? 'Oui' : svc.valeur === 'false' ? 'Non' : svc.valeur}
                                                           </span>
                                                         ))
-                                                      : <span className="text-slate-300 italic text-[10px]">Aucun service</span>}
+                                                      : <span className="text-slate-300 italic text-2xs">Aucun service</span>}
                                                   </div>
                                                 </td>
                                               </tr>
                                             ))}
                                           </tbody>
+                                          {lignes.length > 1 && (() => {
+                                            const somme = (f: (l: Ligne) => number) => lignes.reduce((t: number, l: Ligne) => t + (Number(f(l)) || 0), 0);
+                                            const devises = [...new Set(lignes.map((l: Ligne) => l.devise).filter(Boolean))];
+                                            const dev = devises.length === 1 ? devises[0] : '';
+                                            return (
+                                              <tfoot>
+                                                <tr className="border-t border-slate-200 bg-slate-50 font-semibold">
+                                                  <td colSpan={3} className="px-3 py-2 text-slate-700">Total des {lignes.length} lignes</td>
+                                                  <td className="px-3 py-2 text-right text-slate-800">
+                                                    {dev ? <>{fmtDevise(somme((l) => l.montantBilletCompagnieDevise + l.montantServiceCompagnieDevise))} {dev}</> : '—'}
+                                                  </td>
+                                                  <td className="px-3 py-2 text-right text-indigo-700">
+                                                    {dev ? <>{fmtDevise(somme((l) => l.montantBilletClientDevise + l.montantServiceClientDevise))} {dev}</> : '—'}
+                                                  </td>
+                                                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                                                    <p className="text-emerald-700">{fmtAriary(somme((l) => l.commissionEnAriary))} Ar</p>
+                                                    {dev && <p className="text-2xs font-normal text-slate-400">{fmtDevise(somme((l) => l.commissionEnDevise))} {dev}</p>}
+                                                  </td>
+                                                  <td />
+                                                </tr>
+                                              </tfoot>
+                                            );
+                                          })()}
                                         </table>
                                       </div>
                                     ) : (
                                       <p className="text-xs text-slate-400 italic py-3">Aucune ligne dans ce devis</p>
+                                    )}
+                                    {articlesDevis.length > 0 && (
+                                      <ArticlesPackageDevis groupes={groupesDevis} articles={articlesDevis} />
                                     )}
                                   </td>
                                 </tr>
@@ -686,9 +886,9 @@ export default function Devis () {
             )}
 
             {showValidateModal && (
-              <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
                 <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
-                  <div className="bg-gray-50 border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+                  <div className="border-b border-slate-200 px-5 py-4 flex items-center justify-between">
                     <div>
                       <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <FiCheck size={18} />
@@ -768,7 +968,7 @@ export default function Devis () {
                     )}
                   </div>
 
-                  <div className="bg-gray-50 border-t border-gray-200 px-6 py-4 flex justify-end gap-3">
+                  <div className="border-t border-slate-100 bg-slate-50 px-5 py-3 flex justify-end gap-2">
                     <Button
                       variant="secondary"
                       onClick={() => {

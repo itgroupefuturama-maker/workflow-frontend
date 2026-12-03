@@ -147,38 +147,38 @@ const DetailAttestation = () => {
               <table className="min-w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-700 text-white">
-                    <th colSpan={4} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                    <th colSpan={4} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                       <div className="flex items-center gap-2">
                         <Info size={12} /> Résumé de l'attestation
                       </div>
                     </th>
                   </tr>
                   <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Dossier &amp; Fournisseur</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Prix actif</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Total commission</th>
-                    <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Création</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Dossier &amp; Fournisseur</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Prix actif</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Total commission</th>
+                    <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Création</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="hover:bg-gray-50 transition">
                     <td className="px-4 py-3 whitespace-nowrap">
                       <p className="text-sm font-semibold text-gray-900">{selectedEntete.prestation?.numeroDos || '—'}</p>
-                      <p className="text-[10px] text-gray-500">
+                      <p className="text-2xs text-gray-500">
                         {selectedEntete.fournisseur?.libelle}
                         <span className="text-gray-400 ml-1">({selectedEntete.fournisseur?.code})</span>
                       </p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="text-base font-black text-slate-800 font-mono">
+                      <span className="text-base font-bold text-slate-800 font-mono">
                         {selectedEntete.puAriary?.toLocaleString('fr-FR')}
-                        <span className="text-[10px] text-gray-400 ml-1 font-normal">Ar</span>
+                        <span className="text-2xs text-gray-400 ml-1 font-normal">Ar</span>
                       </span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="text-base font-black text-emerald-700 font-mono">
+                      <span className="text-base font-bold text-emerald-700 font-mono">
                         {selectedEntete.totalCommission.toLocaleString('fr-FR')}
-                        <span className="text-[10px] text-emerald-500 ml-1 font-semibold">Ar</span>
+                        <span className="text-2xs text-emerald-500 ml-1 font-semibold">Ar</span>
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-600 whitespace-nowrap">
@@ -242,25 +242,25 @@ const DetailAttestation = () => {
                     <table className="min-w-full border-collapse">
                       <thead>
                         <tr className="bg-slate-700 text-white">
-                          <th colSpan={8} className="px-4 py-2.5 text-left text-[11px] font-black uppercase tracking-wider">
+                          <th colSpan={8} className="px-4 py-2.5 text-left text-2xs font-bold uppercase tracking-wider">
                             <div className="flex items-center gap-2">
                               <FileText size={12} />
                               Lignes d'attestation
-                              <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                              <span className="bg-white/20 text-white text-2xs px-1.5 py-0.5 rounded-full font-bold">
                                 {selectedDetail.attestationLigne.length}
                               </span>
                             </div>
                           </th>
                         </tr>
                         <tr className="bg-gray-50 border-b border-gray-100">
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">#</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Réf. ligne</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">N° Vol</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Itinéraire</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Départ</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-left">Arrivée</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Passagers</th>
-                          <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 text-center">Actions</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">#</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Réf. ligne</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">N° Vol</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Itinéraire</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Départ</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-left">Arrivée</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Passagers</th>
+                          <th className="px-4 py-2 text-2xs font-bold uppercase tracking-wider text-gray-400 text-center">Actions</th>
                         </tr>
                       </thead>
 
@@ -289,7 +289,7 @@ const DetailAttestation = () => {
                                 {/* Réf ligne */}
                                 <td className="px-4 py-3 whitespace-nowrap">
                                   <p className="text-xs font-semibold text-slate-700">{ligne.numeroDosRef || '—'}</p>
-                                  <span className="font-mono text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
+                                  <span className="font-mono text-2xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
                                     {ligne.referenceLine || '—'}
                                   </span>
                                 </td>
@@ -297,14 +297,14 @@ const DetailAttestation = () => {
                                 {/* N° Vol + avion */}
                                 <td className="px-4 py-3 whitespace-nowrap">
                                   <p className="text-xs font-bold text-slate-800 font-mono">{ligne.numeroVol || '—'}</p>
-                                  <p className="text-[10px] text-slate-400">{ligne.avion || '—'}</p>
+                                  <p className="text-2xs text-slate-400">{ligne.avion || '—'}</p>
                                 </td>
 
                                 {/* Itinéraire */}
                                 <td className="px-4 py-3 whitespace-nowrap">
                                   <div className="flex items-center gap-1.5 bg-indigo-50 rounded-lg px-2 py-1 max-w-[160px]">
                                     <PlaneTakeoff size={10} className="text-indigo-400 shrink-0" />
-                                    <span className="text-[10px] font-medium text-indigo-700 truncate">
+                                    <span className="text-2xs font-medium text-indigo-700 truncate">
                                       {ligne.itineraire || '—'}
                                     </span>
                                   </div>
@@ -315,7 +315,7 @@ const DetailAttestation = () => {
                                   <p className="text-xs font-semibold text-slate-700">
                                     {new Date(ligne.dateHeureDepart).toLocaleDateString('fr-FR', { dateStyle: 'short' })}
                                   </p>
-                                  <p className="text-[10px] text-slate-400">
+                                  <p className="text-2xs text-slate-400">
                                     {new Date(ligne.dateHeureDepart).toLocaleTimeString('fr-FR', { timeStyle: 'short' })}
                                   </p>
                                 </td>
@@ -325,14 +325,14 @@ const DetailAttestation = () => {
                                   <p className="text-xs font-semibold text-slate-700">
                                     {new Date(ligne.dateHeureArrive).toLocaleDateString('fr-FR', { dateStyle: 'short' })}
                                   </p>
-                                  <p className="text-[10px] text-slate-400">
+                                  <p className="text-2xs text-slate-400">
                                     {new Date(ligne.dateHeureArrive).toLocaleTimeString('fr-FR', { timeStyle: 'short' })}
                                   </p>
                                 </td>
 
                                 {/* Passagers */}
                                 <td className="px-4 py-3 whitespace-nowrap text-center" onClick={e => e.stopPropagation()}>
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-blue-50 border border-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
+                                  <span className="inline-flex items-center gap-1 text-2xs font-semibold bg-blue-50 border border-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
                                     <Users size={9} />
                                     {passagers.length}
                                   </span>
@@ -343,13 +343,13 @@ const DetailAttestation = () => {
                                   <div className="flex items-center justify-center gap-1.5">
                                     {/* <button
                                       onClick={() => handleOpenPdfItineraire(ligne.id)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-600 hover:text-white transition"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-2xs font-semibold bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-600 hover:text-white transition"
                                     >
                                       <FileText size={10} /> PDF
                                     </button> */}
                                     <button
                                       onClick={() => toggleLigne(ligne.id)}
-                                      className="px-2.5 py-1 text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 rounded-lg transition"
+                                      className="px-2.5 py-1 text-2xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 rounded-lg transition"
                                     >
                                       {expanded ? '▲' : '▼'}
                                     </button>
@@ -365,20 +365,20 @@ const DetailAttestation = () => {
                                     <td colSpan={8} className="px-4 py-1.5">
                                       <div className="flex items-center gap-1.5">
                                         <PlaneTakeoff size={10} className="text-slate-500" />
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Informations vol</span>
+                                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Informations vol</span>
                                       </div>
                                     </td>
                                   </tr>
                                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Classe</th>
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Type passager</th>
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Durée vol</th>
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Escale</th>
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>N° Réservation</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Classe</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Type passager</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Durée vol</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Escale</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>N° Réservation</th>
                                   </tr>
                                   <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                     <td className="px-4 py-2.5" colSpan={2}>
-                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                      <span className={`text-2xs font-bold px-2 py-0.5 rounded-md ${
                                         ligne.classe === 'BUSINESS' ? 'bg-purple-100 text-purple-700' :
                                         ligne.classe === 'PREMIERE' ? 'bg-amber-100 text-amber-700' :
                                         ligne.classe === 'PREMIUM'  ? 'bg-blue-100 text-blue-700' :
@@ -401,12 +401,12 @@ const DetailAttestation = () => {
                                   {ligne.destinationVoyage && (
                                     <>
                                       <tr className="bg-slate-50/60 border-b border-slate-100">
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={4}>Code destination</th>
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={4}>Ville</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={4}>Code destination</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={4}>Ville</th>
                                       </tr>
                                       <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                         <td className="px-4 py-2.5" colSpan={4}>
-                                          <span className="font-mono text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
+                                          <span className="font-mono text-2xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
                                             {ligne.destinationVoyage.code}
                                           </span>
                                         </td>
@@ -420,24 +420,24 @@ const DetailAttestation = () => {
                                   {/* ─── Statuts ─── */}
                                   <tr className="bg-slate-100 border-t border-slate-200">
                                     <td colSpan={8} className="px-4 py-1.5">
-                                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Statuts &amp; Dates</span>
+                                      <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Statuts &amp; Dates</span>
                                     </td>
                                   </tr>
                                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Statut ligne</th>
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Statut</th>
-                                    <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Créé le</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Statut ligne</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Statut</th>
+                                    <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={3}>Créé le</th>
                                   </tr>
                                   <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
                                     <td className="px-4 py-2.5" colSpan={2}>
                                       {(ligne as any).statusLigne && (
-                                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                                        <span className="text-2xs font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
                                           {(ligne as any).statusLigne}
                                         </span>
                                       )}
                                     </td>
                                     <td className="px-4 py-2.5" colSpan={3}>
-                                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                      <span className={`text-2xs font-bold uppercase px-2 py-0.5 rounded-full ${
                                         ligne.status === 'ACTIF'  ? 'bg-emerald-100 text-emerald-700' :
                                         ligne.status === 'CREER'  ? 'bg-blue-100 text-blue-700' :
                                         'bg-slate-100 text-slate-500'
@@ -455,8 +455,8 @@ const DetailAttestation = () => {
                                     <td colSpan={8} className="px-4 py-1.5">
                                       <div className="flex items-center gap-1.5">
                                         <Users size={10} className="text-slate-500" />
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Passagers</span>
-                                        <span className="text-[10px] bg-slate-300 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">
+                                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Passagers</span>
+                                        <span className="text-2xs bg-slate-300 text-slate-600 px-1.5 py-0.5 rounded-full font-bold">
                                           {passagers.length}
                                         </span>
                                       </div>
@@ -470,12 +470,12 @@ const DetailAttestation = () => {
                                   ) : (
                                     <>
                                       <tr className="bg-slate-50/60 border-b border-slate-100">
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Nom complet</th>
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Nationalité</th>
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Type doc</th>
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Réf. doc</th>
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Validité doc</th>
-                                        <th className="px-4 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-left">Contact</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Nom complet</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left" colSpan={2}>Nationalité</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Type doc</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Réf. doc</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Validité doc</th>
+                                        <th className="px-4 py-1.5 text-2xs font-semibold text-slate-400 uppercase tracking-wide text-left">Contact</th>
                                       </tr>
                                       {passagers.map((ap, pIdx) => {
                                         const info = ap.clientbeneficiaireInfo;
@@ -506,27 +506,27 @@ const DetailAttestation = () => {
 
                                             {/* Type doc */}
                                             <td className="px-4 py-2.5 whitespace-nowrap">
-                                              <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">
+                                              <span className="text-2xs font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md">
                                                 {info.typeDoc || '—'}
                                               </span>
                                             </td>
 
                                             {/* Réf doc */}
-                                            <td className="px-4 py-2.5 text-[10px] font-mono text-slate-500 whitespace-nowrap">
+                                            <td className="px-4 py-2.5 text-2xs font-mono text-slate-500 whitespace-nowrap">
                                               {info.referenceDoc || '—'}
                                             </td>
 
                                             {/* Validité doc */}
                                             <td className="px-4 py-2.5 whitespace-nowrap">
                                               {info.dateValiditeDoc ? (
-                                                <span className={`flex items-center gap-1 text-[10px] font-medium ${docExpired ? 'text-red-500' : 'text-emerald-600'}`}>
+                                                <span className={`flex items-center gap-1 text-2xs font-medium ${docExpired ? 'text-red-500' : 'text-emerald-600'}`}>
                                                   {docExpired ? '⚠ Expiré' : '✓ Valide'} — {new Date(info.dateValiditeDoc).toLocaleDateString('fr-FR')}
                                                 </span>
                                               ) : '—'}
                                             </td>
 
                                             {/* Contact */}
-                                            <td className="px-4 py-2.5 text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                                            <td className="px-4 py-2.5 text-2xs font-mono text-slate-400 whitespace-nowrap">
                                               {(info as any).tel || (info as any).whatsapp || '—'}
                                             </td>
                                           </tr>

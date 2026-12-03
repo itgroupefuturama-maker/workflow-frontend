@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../../app/store';
 import { createAssociation } from '../../app/front_office/parametre_ticketing/associationsPaysVoyageSlice';
@@ -25,11 +25,15 @@ export default function AssociationModal({ isOpen, onClose, defaultPaysId }: Ass
   const [exigenceId, setExigenceId] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
+  // Chargement des listes : une seule demande par ouverture (évite la boucle infinie quand
+  // l'API renvoie une liste vide ou une erreur : la liste restait vide et l'effet relançait l'appel).
+  const demande = useRef(false);
   useEffect(() => {
-    if (isOpen) {
-      if (pays.length === 0 && !paysLoading) dispatch(fetchPays());
-      if (exigences.length === 0 && !exigencesLoading) dispatch(fetchExigences());
-    }
+    if (!isOpen) { demande.current = false; return; }
+    if (demande.current) return;
+    demande.current = true;
+    if (pays.length === 0 && !paysLoading) dispatch(fetchPays());
+    if (exigences.length === 0 && !exigencesLoading) dispatch(fetchExigences());
   }, [isOpen, pays.length, exigences.length, paysLoading, exigencesLoading, dispatch]);
 
   // Pré-remplit le pays avec celui sélectionné dans la colonne de gauche

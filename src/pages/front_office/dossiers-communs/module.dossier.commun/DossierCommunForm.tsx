@@ -1,15 +1,16 @@
 import { FiArrowLeft, FiCheck, FiChevronDown, FiSearch, FiX } from "react-icons/fi";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { RootState, AppDispatch } from "../../../../app/store";
 import { createDossierCommun, resetCreateStatus } from "../../../../app/front_office/dossierCommunSlice";
-import axiosInstance from "../../../../service/Axios";
-import type { ModuleAttribution, UserAttribution } from "../../../../app/back_office/profilesSlice";
+import { useModulesColabs } from "../../../../hooks/useModulesColabs";
 import Button from "../../../../components/ui/Button";
 import Card from "../../../../components/ui/Card";
 import { toast } from "../../../../components/Toast/toast";
+import { creationBloqueeParCredit, useCreditClient } from "../../../../components/clientPanel/credit/credit";
+import AlerteCreditCreation from "../../../../components/clientPanel/credit/AlerteCreditCreation";
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -168,7 +169,7 @@ const ClientSelect = ({
                       <span className="font-medium truncate">{c.libelle}</span>
                       {c.code && <span className="text-xs text-slate-400 shrink-0">{c.code}</span>}
                       {c.statut === "INACTIF" && (
-                        <span className="text-[10px] uppercase font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                        <span className="text-2xs uppercase font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                           Inactif
                         </span>
                       )}
@@ -191,76 +192,35 @@ export default function DossierCommunForm() {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
 
-  const { data: profiles } = useSelector((state: RootState) => state.profiles);
   const { data: clients } = useSelector((state: RootState) => state.clientFactures);
   const { creating } = useSelector((state: RootState) => state.dossierCommun);
 
-  const [clientFactureId, setClientFactureId] = useState<string | null>(null);
+  // Arrivée depuis le panneau Fiche client (« Formulaire complet ») : client et dernier
+  // contact préremplis via le state de navigation — l'agent peut les changer.
+  const prefill = useLocation().state as {
+    clientFactureId?: string; contactPrincipal?: string | null; whatsapp?: string | null;
+  } | null;
+
+  const [clientFactureId, setClientFactureId] = useState<string | null>(prefill?.clientFactureId ?? null);
   const [referenceTravelPlaner, setReferenceTravelPlaner] = useState("");
   const [description, setDescription] = useState("");
-  const [contactPrincipal, setContactPrincipal] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
+  const [contactPrincipal, setContactPrincipal] = useState(prefill?.contactPrincipal ?? "");
+  const [whatsapp, setWhatsapp] = useState(prefill?.whatsapp ?? "");
   const [colabs, setColabs] = useState<Record<string, string>>({}); // moduleId -> userId
-  // Suggestions (moduleId -> userId) mémorisées pour le client qui les a produites
-  const [suggestionState, setSuggestionState] = useState<{ clientId: string; map: Record<string, string> } | null>(
-    null
-  );
-  const suggestions: Record<string, string> =
-    suggestionState && suggestionState.clientId === clientFactureId ? suggestionState.map : {};
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     dispatch(resetCreateStatus());
   }, [dispatch]);
 
-  // Modules disponibles et leurs utilisateurs (dérivés des profils)
-  const modules = useMemo(() => {
-    const map = new Map<
-      string,
-      { module: ModuleAttribution["module"]; users: Map<string, UserAttribution["user"]> }
-    >();
-    profiles.forEach((prof) => {
-      prof.modules?.forEach((m) => {
-        if (m.module?.status?.toUpperCase() !== "ACTIF") return; // modules inactifs masqués
-        if (!map.has(m.module.id)) map.set(m.module.id, { module: m.module, users: new Map() });
-        prof.users?.forEach((u) => map.get(m.module.id)!.users.set(u.user.id, u.user));
-      });
-    });
-    return Array.from(map.entries()).map(([id, d]) => ({
-      id,
-      module: d.module,
-      users: Array.from(d.users.entries()).map(([userId, user]) => ({ userId, ...user })),
-    }));
-  }, [profiles]);
+  // Modules disponibles + responsables suggérés selon le client facturé (hook partagé avec
+  // la création rapide du panneau Fiche client).
+  const { modules, suggestions } = useModulesColabs(clientFactureId);
 
-  // Suggestions de responsables selon le client facturé
-  useEffect(() => {
-    if (!clientFactureId) return;
-
-    let cancelled = false;
-    Promise.all(
-      modules.map(async ({ id: moduleId }) => {
-        try {
-          const res = await axiosInstance.get(`/prestations/${moduleId}/clientFact/${clientFactureId}`);
-          const colabId = res.data?.success ? res.data.data?.collaboratorId : null;
-          return colabId ? ([moduleId, colabId] as const) : null;
-        } catch {
-          return null;
-        }
-      })
-    ).then((results) => {
-      if (cancelled) return;
-      const next: Record<string, string> = {};
-      results.forEach((r) => {
-        if (r) next[r[0]] = r[1];
-      });
-      setSuggestionState({ clientId: clientFactureId, map: next });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [clientFactureId, modules]);
+  // Limite de crédit Odoo du client choisi : création refusée si elle est dépassée
+  const credit = useCreditClient(clientFactureId);
+  const bloqueParCredit = creationBloqueeParCredit(credit.credit);
+  const verificationCredit = !!clientFactureId && credit.loading && !credit.credit && !credit.indisponible;
 
   const toggleModule = (moduleId: string, users: { userId: string }[]) => {
     setColabs((prev) => {
@@ -292,6 +252,10 @@ export default function DossierCommunForm() {
       toast.error("Chaque module activé doit avoir un responsable.");
       return;
     }
+    if (bloqueParCredit) {
+      toast.error("La limite de crédit de ce client est atteinte.", "Dossier non créé");
+      return;
+    }
 
     try {
       await dispatch(
@@ -308,7 +272,8 @@ export default function DossierCommunForm() {
       dispatch(resetCreateStatus());
       navigate("/dossiers-communs");
     } catch (err: unknown) {
-      toast.error(typeof err === "string" ? err : "Impossible de créer le dossier.");
+      // Rien n'a été enregistré côté backend (création tout ou rien) : l'agent peut corriger et réessayer
+      toast.error(typeof err === "string" ? err : "Impossible de créer le dossier.", "Dossier non créé");
     }
   };
 
@@ -341,6 +306,11 @@ export default function DossierCommunForm() {
                 <ClientSelect clients={clients} value={clientFactureId} onChange={setClientFactureId} />
               </div>
               {clientError && <p className="mt-1.5 text-xs text-red-600">Ce champ est obligatoire.</p>}
+              {clientFactureId && (
+                <div className="mt-3">
+                  <AlerteCreditCreation etat={credit} />
+                </div>
+              )}
             </Field>
           </FormSection>
 
@@ -443,7 +413,7 @@ export default function DossierCommunForm() {
                           ))}
                         </select>
                         {active && suggested && userId === suggested && (
-                          <span className="shrink-0 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          <span className="shrink-0 text-2xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                             Suggéré
                           </span>
                         )}
@@ -466,8 +436,12 @@ export default function DossierCommunForm() {
               <Button type="button" variant="secondary" onClick={() => navigate(-1)} disabled={creating}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={creating}>
-                {creating ? "Création…" : "Créer le dossier"}
+              <Button
+                type="submit"
+                disabled={creating || bloqueParCredit || verificationCredit}
+                title={bloqueParCredit ? "Limite de crédit atteinte : création impossible" : undefined}
+              >
+                {creating ? "Création…" : verificationCredit ? "Vérification du crédit…" : "Créer le dossier"}
               </Button>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import type { ClientBeneficiaireInfo } from "../../app/portail_client/clientBeneficiaireInfosSlice";
+import { LIBELLE_TYPE_DOC, type ClientBeneficiaireInfo, type TypeDocIdentite } from "../../app/portail_client/clientBeneficiaireInfosSlice";
 import { FiX, FiUser, FiFileText, FiPhone } from 'react-icons/fi';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 
@@ -164,7 +164,7 @@ const BeneficiaireInfosModal: React.FC<Props> = ({
                             </div>
                             <div className="flex-1">
                               <h5 className="font-semibold text-slate-900 mb-1">
-                                {info.typeDoc === 'PASSEPORT' ? 'Passeport' : 'Laissez-passer'}
+                                {LIBELLE_TYPE_DOC[info.typeDoc as TypeDocIdentite] ?? info.typeDoc}
                               </h5>
                               <p className="text-sm text-slate-600 font-mono">
                                 {info.referenceDoc}

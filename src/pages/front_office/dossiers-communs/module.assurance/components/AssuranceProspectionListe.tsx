@@ -81,7 +81,7 @@ const AssuranceProspectionListe = () => {
               >
                 {tab.label}
                 {tab.count !== undefined && (
-                  <span className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] ${activeTabSousSection === tab.id ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'}`}>
+                  <span className={`ml-2 px-1.5 py-0.5 rounded-md text-2xs ${activeTabSousSection === tab.id ? 'bg-slate-100 text-slate-600' : 'bg-slate-200/50 text-slate-500'}`}>
                     {tab.count}
                   </span>
                 )}
@@ -171,19 +171,19 @@ const AssuranceProspectionListe = () => {
                                 <Td>
                                   <div className="flex flex-col">
                                     <span className="font-bold text-slate-900 leading-tight">{entete.prestation.numeroDos}</span>
-                                    <span className="text-[11px] text-slate-500 font-medium">{entete.fournisseur.libelle}</span>
+                                    <span className="text-2xs text-slate-500 font-medium">{entete.fournisseur.libelle}</span>
                                   </div>
                                 </Td>
                                 <Td>
                                   <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-indigo-50 border border-indigo-100 rounded-full">
                                     <div className={`w-1 h-1 rounded-full ${hasLines ? 'bg-indigo-500' : 'bg-slate-300'}`} />
-                                    <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-tight">
+                                    <span className="text-2xs font-bold text-indigo-700 uppercase tracking-tight">
                                       {entete.assuranceProspectionLigne?.length ?? 0} Ligne(s)
                                     </span>
                                   </div>
                                 </Td>
                                 <Td><Badge status={entete.prestation.status === 'CREER' ? 'créé' : entete.prestation.status} /></Td>
-                                <Td className="text-[11px] font-medium text-slate-400 uppercase">{fmtDate(entete.createdAt)}</Td>
+                                <Td className="text-2xs font-medium text-slate-400 uppercase">{fmtDate(entete.createdAt)}</Td>
                                 
                                 {/* ACTIONS COLONNE */}
                                 <Td className="pr-6">
@@ -194,7 +194,7 @@ const AssuranceProspectionListe = () => {
                                       <button
                                         onClick={() => { dispatch(clearCreateError()); handleOpenDevis(entete); }}
                                         disabled={!hasLines}
-                                        className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 text-white text-[11px] font-bold rounded-lg transition-all shadow-sm shadow-amber-100"
+                                        className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 text-white text-2xs font-bold rounded-lg transition-all shadow-sm shadow-amber-100"
                                       >
                                         <ClipboardCheck size={13} />
                                         Devis
@@ -237,7 +237,7 @@ const AssuranceProspectionListe = () => {
                                       </div>
                                     ) : (
                                       <div className="overflow-hidden border-t border-slate-200">
-                                        <table className="w-full text-[11px] tabular-nums">
+                                        <table className="w-full text-2xs tabular-nums">
                                           <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-100">
                                             <tr>
                                               <th className="px-3 py-2">Zone</th>

@@ -16,6 +16,7 @@ import {
   makeLayout,
   type PageLayout,
 } from '../lib/pdf-base';
+import { adresseUneLigne, agence, contactUneLigne } from '../../../../../../app/parametresAgence';
 
 // ─────────────────────────────────────────────────────────────────────
 // Sécurité encodage — jsPDF (police standard) = WinAnsiEncoding.
@@ -304,20 +305,19 @@ function _drawLettreHeader(
   setColor(doc, design.colors.headerBg, 'text');
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
-  doc.text('AL BOURAQ TRAVEL', textX, 19);
+  doc.text(agence().nomCommercial, textX, 19);
 
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
   setColor(doc, [100, 100, 100], 'text');
-  doc.text(design.staticTexts?.headerSubtitle ?? 'Notre réactivité à votre service !', textX, 25);
+  doc.text(design.staticTexts?.headerSubtitle ?? agence().slogan ?? '', textX, 25);
 
   doc.setFontSize(7.5);
   doc.setFont('helvetica', 'normal');
   setColor(doc, [120, 120, 120], 'text');
   doc.text(
     sanitizeForPdf(
-      design.staticTexts?.footerContact ??
-        'Bât. MATURA, RDC – Andranamahery Ankorondrano  |  +261 38 01 637 17'
+      `${adresseUneLigne(agence(), false)}  |  ${contactUneLigne()}`
     ),
     textX,
     30
@@ -364,7 +364,7 @@ function _drawIntro(doc: jsPDF, cursor: Cursor, _design: PdfDesign, layout: Page
   doc.setFont('helvetica', 'normal');
   setColor(doc, [30, 30, 30], 'text');
   doc.text(
-    'Nous, soussignés AGENCE DE VOYAGES « AL BOURAQ TRAVEL », attestons par la présente que :',
+    `Nous, soussignés AGENCE DE VOYAGES « ${agence().nomCommercial} », attestons par la présente que :`,
     margin,
     cursor.y,
     { maxWidth: contentW }
