@@ -202,7 +202,7 @@ Légende statut : `[ ]` à faire · `[~]` en cours · `[x]` terminé
 
 Fichiers déjà modifiés mais non commités — à finaliser, tester puis committer avant de passer à la suite :
 
-- `Dockerfile`, `docker-compose.yml`, `nginx.conf` (nouveau) — mise en place du déploiement Docker/Nginx
+- `Dockerfile`, `docker-compose.yml`, `nginx/default.conf.template` (remplace `nginx.conf` le 2026-12-02) — déploiement Docker/Nginx
 - `src/service/env.ts` — suppression du fallback d'URL en dur ✅
 - Modules `module.etat.vente`, `module.hotel`, `module.ticketing/prospection`, `Fournisseur.tsx` — changements fonctionnels importants (ex. `PageEtatVente.tsx` : ~600 lignes modifiées)
 - Nouveaux fichiers non trackés : `src/components/ConfirmDialog.tsx`, `src/components/Toast/`, `src/utils/export*Excel.ts` (5 fichiers) — à ajouter au repo (`git add`) une fois validés
@@ -221,3 +221,41 @@ Fichiers déjà modifiés mais non commités — à finaliser, tester puis commi
 - **2026-08-18 (suite)** : Retour backend reçu sur les cookies auth (`FRONTEND_PROMPT_AUTH_COOKIES.md`) — implémentation en mode transitoire (cookie httpOnly + Bearer en parallèle). Partie 1 (point bloquant CSRF) traitée côté frontend : `withCredentials` + header `X-CSRF-Token` + refresh basé sur le cookie dans `Axios.tsx`, appel `POST /auth/logout` dans `AppBar.tsx`. `npx tsc -b --noEmit` : 0 erreur → **committé** (`c1fa079a`). Checklist mise à jour avec la liste des tests manuels à faire une fois le backend accessible en conditions réelles (cases à cocher ajoutées sous l'item auth) et les 2 questions encore ouvertes à transmettre au backend (domaine(s) prod, SameSite). **Rien d'autre en attente côté frontend sur ce point tant que ces tests n'ont pas été faits.** Prochaine étape suggérée : soit tester la partie 1 dès que le backend cookie est accessible, soit avancer sur un autre item 🟠 (code splitting, RBAC, dédoublonnage export Excel, `any` explicites) en attendant.
 - **2026-08-18 (chantier pagination)** : Audit complet des ~75 slices Redux (3 agents en parallèle) → 13 endpoints à fort volume identifiés, chargeant la liste complète avec recherche/filtres 100% côté client. Brief envoyé (`BACKEND_PROMPT_PAGINATION.md`), backend a implémenté `page`/`limit`/`search`/filtres en mode rétrocompatible sur les 13 (réponse dans `FRONTEND_PROMPT_PAGINATION.md`). Créé les composants réutilisables `src/components/Pagination.tsx` et `src/hooks/useDebouncedValue.ts`. Migré 1 écran de référence (`Client.Facture.tsx`) d'abord pour valider le pattern avant de généraliser, testé et validé par l'utilisateur → committé. Puis migré les 9 écrans suivants via 3 agents en parallèle (clients bénéficiaires/miles/passeports, compagnie-clients/SAV/billets, suivi/todos/profilage/stats hôtel) — règle systématique : si la liste complète existante sert aussi de dropdown ailleurs dans l'app, ajouter un état/thunk paginé à côté sans toucher à l'existant. Un bug de crash (`Cannot read properties of undefined`) découvert et corrigé sur les 10 écrans (état Redux persisté antérieur au chantier) via des valeurs par défaut à la déstructuration. `dossier-commun` (le 13e, l'exemple de départ de l'utilisateur) était bloqué : `ListeDossierByModule.tsx` filtre par module + statut du collaborateur, logique non couverte par le contrat initial — complément de brief envoyé (`BACKEND_PROMPT_PAGINATION_DOSSIER_COMMUN.md`), backend a ajouté le paramètre `module` manquant (`FRONTEND_PROMPT_PAGINATION_DOSSIER_COMMUN.md`). Migré `ListeDossierByModule.tsx` et `DossierCommun.tsx` (l'écran principal `/dossiers-communs`, plus complexe : sidebar par module, filtres client/créateur/date, tri — géré en hybride, recherche/module/statut server-side + pagination, le reste appliqué à la page affichée). `Sidebar.tsx` (menu latéral) volontairement laissé inchangé sur décision utilisateur — widget de navigation compact, pas un tableau, déjà scopé à l'utilisateur connecté. **Les 13 endpoints et 12 écrans sont maintenant tous migrés, testés et validés par l'utilisateur, et committés** (`d0e72d20`… jusqu'à `7d7d715b`). `npx tsc -b --noEmit`/`npm run build` : 0 erreur à chaque étape. Reste en aparté, non bloquant : 3 endpoints phase 2 jamais traités (`fournisseurs`, `users`, `miles-transaction/client/{id}`) et un bug de routage backend préexistant signalé sur `/sav/*` (vérifié sans impact sur les écrans concernés).
 - **2026-08-14 (suite)** : Fin de la vague 2 — les 43 dernières erreurs corrigées via 4 agents en parallèle par domaine fonctionnel (types PDF, formulaires client/hôtel, ticketing/billet, dossier commun/assurance/suivi), chacun avec consigne stricte d'investiguer la cause réelle avant de corriger (pas de cast à l'aveugle). Plusieurs vrais bugs fonctionnels découverts et corrigés au passage (détail dans le bloc ci-dessus) : un `modePaiement` jamais envoyé au backend, un check d'erreur API qui ne détectait jamais l'échec (`dispatch(thunk).then(r => r.payload?.error)`), un id de ticket envoyé à la place d'un id de ligne de vol lors d'un report, un `beneficiaireId` manquant à la création d'un bénéficiaire, une conversion `"" → undefined` qui cassait un contrat API, et un filtre de recherche du tableau de bord totalement inopérant. Une régression introduite en cours de route par la cascade d'unification des types hôtel/devis a été repérée et corrigée avant de considérer la vague terminée. **`npx tsc -b --noEmit` et `npm run build` passent maintenant à 0 erreur.** `npm run lint` remonte encore ~715 erreurs mais toutes pré-existantes (couvertes par d'autres items de la checklist). Rien n'a été committé — tout est encore dans le working tree (122 fichiers modifiés). Prochaine étape suggérée : faire tester l'appli par l'utilisateur (beaucoup de vrais bugs corrigés = comportement qui change), puis committer, puis passer à l'item suivant (`.env.example` non versionné, ou sécurité des tokens si le retour backend est arrivé).
+
+## Mise en ligne sur serveur externe — préparation du 2026-12-02
+
+Choix retenu : **front et API sur le même domaine**. nginx sert l'application et relaie `/api` et `/socket.io` vers le backend. En local, rien ne change.
+
+### Fait côté front
+- [x] Clé Odoo retirée du dépôt (`ODOO_API_EXEMPLES.http` déplacé dans `~/workflow-frontend-hors-depot/`, ajouté au `.gitignore`).
+- [x] 15 dossiers `_sauvegarde_*` déplacés dans `~/workflow-frontend-hors-depot/sauvegardes/` ; `.DS_Store` et 2 fichiers « copy » retirés du suivi git.
+- [x] `.env.local` renommé `.env.development.local` : lu seulement par `npm run dev`, donc un build de prod n'embarque plus d'adresse interne (vérifié : aucune IP ni nom interne dans `dist`).
+- [x] `nginx/default.conf.template` :
+  - relais `/api` avec réécriture du cookie `/auth` → `/api/auth` ;
+  - relais `/socket.io` (WebSocket) ;
+  - `index.html` jamais mis en cache ;
+  - en-têtes de sécurité ;
+  - requêtes jusqu'à 50 Mo (25 Mo par fichier côté backend, mais une émission peut envoyer 20 PJ + la preuve d'achat).
+- [x] `Dockerfile` (`npm ci`, `VITE_API_URL=/api` par défaut, `BACKEND_URL` au démarrage), `.dockerignore` (exclut secrets, `.env.*`, `*.http`, docs), `docker-compose.yml`, `.env.production.example`.
+- [x] Socket.io : `SOCKET_URL` (`src/service/env.ts`), qui se connecte au domaine courant en prod.
+- [x] Hooks appelés après un `return` dans `DossierCommunManage.tsx` (risque de plantage) : corrigé.
+- [x] Panneau « JSON envoyé au serveur » (nouvelle ligne de prospection) visible seulement en local.
+- [x] Droits des icônes `public/*.png` (avant : 600, soit une erreur 403 sous nginx).
+- [x] 2026-12-03, après la réponse du backend :
+  - `BACKEND_URL` par défaut : `http://backend:6060`, ou `http://127.0.0.1:6060` si nginx n'est pas dans Docker ;
+  - portail client : sans `VITE_API_URL_PORTAIL`, les 7 appels passent par `/api/portail-client/...` avec la session agent (`src/app/portail_client/clientFormSlice.ts`), et les liens `doc.pj` passent par `/api/...` ;
+  - en local, l'ancien portail reste utilisé tant que la variable est définie.
+
+### En attente du backend (`~/echanges-front-back/vers-backend/`)
+- [x] Rotation de `ODOO_INBOUND_API_KEY` faite côté backend le 02/12. **Reste à l'équipe** : transmettre la nouvelle clé à Odoo par un canal privé. Le backend révoquera ensuite l'ancienne.
+- [x] `trust proxy`, cookies `Secure` + `SameSite=Lax`, Socket.io, chemins de fichiers relatifs, port 6060 : livré (branche `feat/mise-en-ligne`).
+- [ ] Confirmation des routes `/portail-client/...` utilisées par le front (`2026-12-03_ROUTES_PORTAIL_CLIENT.md`).
+- [x] Paramètres de l'agence en base + modèle d'export par fournisseur : livré et intégré le 03/12 (question restante : `2026-12-03_PARAMETRES_AGENCE_SUITE.md`).
+
+### Reste à faire côté front
+- [x] PDF, exports et « Paramètres de l'application » branchés sur `/parametres-agence` (`src/app/parametresAgence.ts`). La page « Paramètres PDF » est fusionnée dedans, et les réglages factices sont supprimés.
+- [ ] Taux par défaut 4900 et listes de devises écrits en dur : utiliser le paramétrage des devises existant.
+- [ ] Classes de vol, types de passager et types de client : une seule source (PLATINIUM manque dans `Client.Beneficiaire.tsx`).
+- [ ] Harmoniser tailles, graisses et italique (échelle commune).
+- [ ] Optionnel : purger la clé de l'historique git (`git filter-repo`, puis push forcé coordonné avec l'équipe). Inutile une fois la clé changée.
+- [ ] Le jour J : `docker compose up -d --build` avec un `.env` contenant `BACKEND_URL` (laisser `VITE_API_URL_PORTAIL` vide). Côté backend : `FRONTEND_ORIGIN=https://<domaine>`. Vérifier la connexion, un F5 (pas de déconnexion), une création, les notifications temps réel et l'ouverture d'une pièce jointe.

@@ -57,3 +57,12 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 /generated/prismanode_modules/
 .env
+
+# ── Ne jamais versionner (secrets, sauvegardes locales) ──
+ODOO_API_EXEMPLES.http
+*.secret.http
+.env.production.local
+_sauvegarde*/
+Claude outputs/
+
+!.env.production.example

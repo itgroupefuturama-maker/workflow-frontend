@@ -1,9 +1,15 @@
+# Déploiement de production. Valeurs à définir dans un fichier .env à côté (jamais versionné) :
+#   BACKEND_URL=http://backend:6060   (même réseau Docker que le backend ; sinon http://127.0.0.1:6060 — sans slash final)
+#   (VITE_API_URL_PORTAIL : à laisser vide → le portail passe par /api/portail-client)
 services:
   react-app:
     build:
       context: .
       args:
-        VITE_API_URL: ${VITE_API_URL}
-        VITE_API_URL_PORTAIL: ${VITE_API_URL_PORTAIL}
+        VITE_API_URL: /api
+        VITE_API_URL_PORTAIL: ${VITE_API_URL_PORTAIL:-}
+    environment:
+      BACKEND_URL: ${BACKEND_URL}
     ports:
       - "3000:80"
+    restart: unless-stopped
