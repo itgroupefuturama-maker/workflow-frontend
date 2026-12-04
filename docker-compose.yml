@@ -1,5 +1,5 @@
 # Déploiement de production. Valeurs à définir dans un fichier .env à côté (jamais versionné) :
-#   BACKEND_URL=http://backend:6060   (même réseau Docker que le backend ; sinon http://127.0.0.1:6060 — sans slash final)
+#   BACKEND_URL=http://backend:6060   (valeur par défaut : conteneur « backend » sur le réseau Docker « workflow », sans slash final)
 #   (VITE_API_URL_PORTAIL : à laisser vide → le portail passe par /api/portail-client)
 services:
   react-app:
@@ -9,7 +9,14 @@ services:
         VITE_API_URL: /api
         VITE_API_URL_PORTAIL: ${VITE_API_URL_PORTAIL:-}
     environment:
-      BACKEND_URL: ${BACKEND_URL}
+      BACKEND_URL: ${BACKEND_URL:-http://backend:6060}
     ports:
-      - "3000:80"
+      - "8080:80"
     restart: unless-stopped
+    networks:
+      - workflow
+
+# Réseau partagé avec le backend : son conteneur doit le rejoindre (external) sous le nom « backend »
+networks:
+  workflow:
+    name: workflow
