@@ -36,7 +36,8 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     # ── API : /api/xxx → BACKEND_URL/xxx ──
-    location /api/ {
+    # ^~ : prioritaire sur les règles regex plus bas (sinon /api/uploads/*.png serait cherché dans le front → 404)
+    location ^~ /api/ {
         rewrite ^/api/(.*)$ /$1 break;
         proxy_pass $backend;
         proxy_http_version 1.1;
@@ -51,7 +52,7 @@ server {
     }
 
     # ── Temps réel (Socket.io) ──
-    location /socket.io/ {
+    location ^~ /socket.io/ {
         proxy_pass $backend;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
