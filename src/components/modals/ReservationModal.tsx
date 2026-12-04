@@ -10,6 +10,7 @@ import {
   FiUserPlus,
   FiPaperclip,
   FiExternalLink,
+  FiUser,
 } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../../app/store';
 import { fetchClientBeneficiaireInfos } from '../../app/portail_client/clientBeneficiaireInfosSlice';
@@ -591,7 +592,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
               {/* 1. Passagers */}
               <Section
                 title="Passagers"
-                description={`${nombrePassagers} passager${nombrePassagers > 1 ? 's' : ''} à renseigner${estPackage && prospection?.role ? ` · rôle ${prospection.role}` : ''}`}
+                description={`${nombrePassagers} passager${nombrePassagers > 1 ? 's' : ''} à renseigner`}
                 aside={
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
@@ -605,6 +606,26 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 }
               >
                 <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                  {/* Ligne de package : rôle attendu bien visible (Patient, Accompagnant…) */}
+                  {estPackage && (prospection?.role || prospection?.qualiteAttendue) && (
+                    <div className="xl:col-span-2 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600 text-white">
+                        <FiUser size={18} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-2xs font-semibold uppercase tracking-wide text-violet-700">Passager attendu sur cette ligne</p>
+                        <p className="text-xl font-semibold uppercase leading-tight text-violet-900">
+                          {prospection?.role || prospection?.qualiteAttendue?.libelle}
+                        </p>
+                        {prospection?.role && prospection?.qualiteAttendue && (
+                          <p className="text-xs text-violet-800/80">Qualité : {prospection.qualiteAttendue.libelle}</p>
+                        )}
+                      </div>
+                      <p className="ml-auto hidden max-w-[220px] text-right text-xs text-violet-800/80 sm:block">
+                        Choisissez la personne qui voyage en tant que <strong>{(prospection?.role || prospection?.qualiteAttendue?.libelle || '').toLowerCase()}</strong>.
+                      </p>
+                    </div>
+                  )}
                   {/* Ligne de package : choix entre les personnes proposées (qualité d'abord) et la sélection classique */}
                   {estPackage && (
                     <div className="xl:col-span-2 inline-flex w-fit rounded-lg bg-slate-100 p-0.5" role="radiogroup" aria-label="Mode de sélection des passagers">

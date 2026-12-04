@@ -13,7 +13,7 @@ import { fetchClientFactureById } from '../../../../../../app/back_office/client
 import StatusBadge from '../../components/StatusBadge';
 import CreateAccesPortailModal from '../../components/CreateAccesPortailModal';
 // import PassagerDetailModal from '../../components/PassagerDetailModal';
-import { API_URL } from '../../../../../../service/env';
+import { API_URL, PORTAIL_VIA_API } from '../../../../../../service/env';
 import TabContainer from '../../../../../../layouts/TabContainer';
 import { VisaHeader } from '../../components/VisaHeader';
 import SubmitVisaLigneModal from '../../components/SubmitVisaLigneModal';
@@ -260,7 +260,8 @@ const PageDetailVisa = () => {
                         </button>
                       )}
 
-                      {canManageVisa && (
+                      {/* Génération des comptes portail : dépend de l'ancien portail, absent en production (réponse backend ROUTES_PORTAIL_CLIENT §3) */}
+                      {canManageVisa && !PORTAIL_VIA_API && (
                         <button
                           onClick={handleGenerate}
                           disabled={generateLoading || detail.visaLigne.length === 0 || detail.statutEntete === 'ASSIGNER'}
@@ -681,7 +682,8 @@ const PageDetailVisa = () => {
                                                           Formulaire
                                                         </button>
 
-                                                        {/* PDF portail */}
+                                                        {/* PDF portail (identifiants générés par l'ancien portail : pas en production) */}
+                                                        {!PORTAIL_VIA_API && detail.pdfLogin && (
                                                         <a
                                                           href={`${API_URL}/${detail.pdfLogin}`}
                                                           target="_blank"
@@ -690,6 +692,7 @@ const PageDetailVisa = () => {
                                                         >
                                                           PDF
                                                         </a>
+                                                        )}
 
                                                         {/* Envoyer */}
                                                         {visaPassager && canManageVisa && (

@@ -39,6 +39,7 @@ import { Link } from 'react-router-dom';
 import { lienDemandeHotel, STATUT_DEMANDE_HOTEL, type StatutDemandeHotel } from '../../../../../../app/front_office/demandeHotel';
 import { estLigneBilletPackage, groupeDeLigne } from './utils/packageLigne';
 import { fmtPctCommission } from '../../../../../../app/front_office/packageTypes';
+import { CommissionIncluse } from '../../prospection/CommissionPackage';
 
 // --- Sous-composant pour les cellules de prix (évite la répétition et les erreurs de rendu) ---
 // Lignes MODIFICATION / ANNULATION : seuls les frais s'affichent (barre sous la ligne), pas les prix
@@ -1166,6 +1167,19 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {/* Commission Prospection : billet / service / total */}
                       {!collapsedGroups.commissions && (() => {
                         const c = commissionProspection(p);
+                        // Package avec prix total : commission comprise dans le TOTAL, affichée pour information
+                        if (groupePackage?.avecTotal && p?.commissionDetaillee) {
+                          return (
+                            <>
+                              <ComCell value={null} />
+                              <ComCell value={null} />
+                              <td className="px-4 py-3 text-right">
+                                <span className="text-2xs font-medium text-violet-700">Inclus</span>
+                                <CommissionIncluse c={p.commissionDetaillee} devise={groupePackage.devise} />
+                              </td>
+                            </>
+                          );
+                        }
                         return (
                           <>
                             <ComCell value={c.billet} />

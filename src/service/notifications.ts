@@ -17,7 +17,10 @@ export type NotificationType =
   | 'HOTEL_DEMANDE_ANNULEE'
   // Client facturé modifié dans Odoo (FRONTEND_PROMPT_ODOO_NOTIFICATION_CLIENT.md)
   | 'CLIENT_FACTURE_CREDIT_MODIFIE'
-  | 'CLIENT_FACTURE_MODIFIE';
+  | 'CLIENT_FACTURE_MODIFIE'
+  // Laisser-passer de crédit (2026-12-02_LAISSER_PASSER_CREDIT_REPONSE.md §4)
+  | 'CLIENT_FACTURE_LAISSER_PASSER_ACCORDE'
+  | 'CLIENT_FACTURE_LAISSER_PASSER_CONSOMME';
 
 export interface NotificationBilletData {
   billetEnteteId: string;
@@ -90,6 +93,8 @@ export const ICONE_NOTIFICATION: Record<string, { icon: LucideIcon; className: s
   HOTEL_DEMANDE_ANNULEE: { icon: CircleX, className: 'text-slate-500' },
   CLIENT_FACTURE_CREDIT_MODIFIE: { icon: CreditCard, className: 'text-amber-600' },
   CLIENT_FACTURE_MODIFIE: { icon: UserCog, className: 'text-sky-600' },
+  CLIENT_FACTURE_LAISSER_PASSER_ACCORDE: { icon: CreditCard, className: 'text-violet-600' },
+  CLIENT_FACTURE_LAISSER_PASSER_CONSOMME: { icon: CreditCard, className: 'text-slate-500' },
 };
 
 /** Client facturé modifié par Odoo : id du client dont il faut ouvrir la fiche (panneau), sinon null */

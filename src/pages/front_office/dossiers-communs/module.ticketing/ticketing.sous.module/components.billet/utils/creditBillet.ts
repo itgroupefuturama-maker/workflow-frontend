@@ -5,6 +5,8 @@
 // viennent s'ajouter, dans l'ordre des lignes (A_10, A_20…) : la 1re peut passer et la 2e dépasser.
 // Une ligne est bloquée si, avec elle, le client dépasse sa limite (règle de credit.ts › projeterCredit).
 // Si le crédit est inconnu (Odoo indisponible), rien n'est bloqué.
+// Laisser-passer : géré entièrement par Odoo (décision du 04/12). Tant qu'Odoo l'indique (credit.laisserPasser),
+// rien n'est bloqué ; les projections restent calculées pour l'affichage.
 import type { BilletLigne } from '../../../../../../../app/front_office/billetSlice';
 import { fmtMontantCredit, montantClientLigne, projeterCredit, type CreditClient, type ProjectionCredit } from '../../../../../../../components/clientPanel/credit/credit';
 import { estTerminee } from './billetStatuts';
@@ -36,6 +38,10 @@ export interface ControleCreditBillet {
   parLigne: Map<string, ProjectionCredit>;
   /** Lignes qui ne peuvent plus avancer (réserver, approuver la vente, acheter, émettre) */
   bloquees: Set<string>;
+  /** Laisser-passer accordé par Odoo : la limite ne bloque rien (information seulement) */
+  laisserPasser: boolean;
+  /** Lignes qui dépassent la limite (même avec un laisser-passer, pour l'information) */
+  depassees: Set<string>;
   /** Projection pour tout le billet (lignes pas encore dans l'encours) */
   global: ProjectionCredit;
   /** Message pour « Approuver » (envoi des ventes), null si autorisé */
@@ -55,6 +61,8 @@ export const texteBlocage = (p: ProjectionCredit, action: string) => [
 
 export function controlerCreditBillet(lignes: LigneBillet[], credit: CreditClient | null): ControleCreditBillet {
   const parLigne = new Map<string, ProjectionCredit>();
+  const laisserPasser = !!credit?.laisserPasser;
+  const depassees = new Set<string>();
   const bloquees = new Set<string>();
   const enCours = lignes
     .filter((l) => !estTerminee(l) && !estEmise(l))
@@ -67,7 +75,10 @@ export function controlerCreditBillet(lignes: LigneBillet[], credit: CreditClien
     const base = credit ? { ...credit, encours: credit.encours + dejaAjoute } : null;
     const p = projeterCredit(base, montant);
     parLigne.set(l.id, p);
-    if (p.niveau === 'depasse') bloquees.add(l.id);
+    if (p.niveau === 'depasse') {
+      depassees.add(l.id);
+      if (!laisserPasser) bloquees.add(l.id);
+    }
     dejaAjoute += montant;
   }
   const global = projeterCredit(credit, dejaAjoute);
@@ -78,6 +89,8 @@ export function controlerCreditBillet(lignes: LigneBillet[], credit: CreditClien
   return {
     parLigne,
     bloquees,
+    laisserPasser,
+    depassees,
     global,
     blocageVente: venteBloquee ? texteBlocage(parLigne.get(venteBloquee.id)!, `Vente de la ligne ${venteBloquee.referenceLine}`) : null,
     blocageEmission: emissionBloquee ? texteBlocage(parLigne.get(emissionBloquee.id)!, `Émission de la ligne ${emissionBloquee.referenceLine}`) : null,

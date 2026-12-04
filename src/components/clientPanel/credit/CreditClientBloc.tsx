@@ -3,7 +3,7 @@
 // pastille de l'onglet, avertissement de la création rapide).
 import { FiRefreshCw, FiAlertTriangle, FiCloudOff, FiInfo } from 'react-icons/fi';
 import Skeleton from '../../ui/Skeleton';
-import { fmtMontantCredit, fmtTaux, ilYa, niveauCredit, type CreditEtat } from './credit';
+import { fmtMontantCredit, fmtTaux, ilYa, niveauCredit, type CreditClient, type CreditEtat } from './credit';
 
 const COULEURS = {
   ok:         { barre: 'bg-emerald-500', texte: 'text-emerald-700', fond: 'bg-emerald-50 border-emerald-200' },
@@ -22,6 +22,23 @@ function BoutonActualiser({ loading, onClick }: { loading: boolean; onClick: () 
     >
       <FiRefreshCw size={11} className={loading ? 'animate-spin' : ''} /> Actualiser
     </button>
+  );
+}
+
+const dateHeure = (iso: string) =>
+  new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Laisser-passer : valeur d'Odoo, affichée telle quelle (Odoo l'accorde et le retire) */
+function EtatLaisserPasser({ credit }: { credit: CreditClient }) {
+  if (!credit.laisserPasser) return null;
+  return (
+    <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2.5 text-violet-900">
+      <p className="flex items-center gap-1.5 text-sm font-semibold">🎫 Laisser-passer accordé par Odoo</p>
+      <p className="mt-0.5 text-xs text-violet-800/80">
+        {credit.laisserPasserAccordeAt && <>Depuis le {dateHeure(credit.laisserPasserAccordeAt)}. </>}
+        Tant qu'il est actif dans Odoo, la limite de crédit ne bloque aucune opération pour ce client.
+      </p>
+    </div>
   );
 }
 
@@ -72,6 +89,8 @@ export default function CreditClientBloc({ etat }: { etat: CreditEtat }) {
           </span>
         </div>
       )}
+
+      <EtatLaisserPasser credit={credit} />
 
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         {niveau === 'sansLimite' ? (

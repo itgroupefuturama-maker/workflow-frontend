@@ -23,6 +23,13 @@ export interface PackageGroupeResume {
   tauxEchange: number;
 }
 
+/** Commission d'un élément du package, calculée par le backend au taux du package (= `commission_detaillee`
+ *  envoyée à Odoo). Avec un prix total, celle des lignes et services est informative (comprise dans le TOTAL). */
+export interface CommissionDetaillee {
+  devise: number;
+  ariary: number;
+}
+
 /** Article SERVICE ou TOTAL d'un groupe : ni vol ni passager (lot 3 §4) */
 export interface LigneArticle {
   id: string;
@@ -47,6 +54,8 @@ export interface LigneArticle {
   montantVenteAriary: number;
   montantCommissionDevise: number;
   montantCommissionAriary: number;
+  /** SERVICE : sa commission (même avec un prix total) ; TOTAL : la commission de tout le package */
+  commissionDetaillee?: CommissionDetaillee | null;
   statut: StatutPackageGroupe | string;
   prospectionEnteteId: string | null;
   billetEnteteId: string | null;
@@ -64,6 +73,8 @@ export interface ChampsPackageLigne {
   prixVente?: number | null;
   /** % de commission propre à la ligne du package (null pour une ligne normale) */
   commissionPct?: number | null;
+  /** Commission de la ligne de package ; null pour une ligne normale */
+  commissionDetaillee?: CommissionDetaillee | null;
   packageGroupe?: PackageGroupeResume | null;
 }
 
@@ -100,3 +111,20 @@ export const fmtPctCommission = (p: number | null | undefined): string | null =>
   p === null || p === undefined || Number.isNaN(Number(p))
     ? null
     : `${Number(p).toLocaleString('fr-FR', { maximumFractionDigits: 2 }).replace('-', '−')} %`;
+
+/**
+ * Commission d'un package : celle du TOTAL s'il existe, sinon la somme des éléments (lignes + services).
+ * Ne jamais additionner le TOTAL avec les éléments : ce serait compter la commission deux fois.
+ */
+export function commissionPackage(
+  articles: Pick<LigneArticle, 'type' | 'statut' | 'commissionDetaillee'>[],
+  lignes: Pick<ChampsPackageLigne, 'commissionDetaillee'>[] = [],
+): CommissionDetaillee | null {
+  const actifs = articles.filter((a) => a.statut !== 'ANNULE');
+  const total = actifs.find((a) => a.type === 'TOTAL')?.commissionDetaillee;
+  if (total) return total;
+  const elements = [...actifs.map((a) => a.commissionDetaillee), ...lignes.map((l) => l.commissionDetaillee)]
+    .filter((c): c is CommissionDetaillee => !!c);
+  if (elements.length === 0) return null;
+  return elements.reduce((t, c) => ({ devise: t.devise + Number(c.devise || 0), ariary: t.ariary + Number(c.ariary || 0) }), { devise: 0, ariary: 0 });
+}

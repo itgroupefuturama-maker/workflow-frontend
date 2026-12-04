@@ -2,7 +2,8 @@
 // En-tête de groupe + articles SERVICE / TOTAL : une seule cellule large, le contenu reste visible
 // même quand le tableau défile horizontalement (sticky left).
 import { PackageOpen } from 'lucide-react';
-import { fmtPctCommission, type LigneArticle, type PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
+import { commissionPackage, fmtPctCommission, type LigneArticle, type PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
+import { TITRE_COMMISSION_INCLUSE } from './CommissionPackage';
 import type { ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { venteGroupeAriary } from './calculPackage';
@@ -46,6 +47,14 @@ export function EnTeteGroupePackage({ groupe, lignes, articles, selectionMode, s
           {!retire && (
             <span className="text-xs font-semibold text-slate-800">Vente : {fmtAriary(venteGroupeAriary(lignes, articles))} Ar</span>
           )}
+          {!retire && (() => {
+            const c = commissionPackage(articles, lignes.filter((l) => l.status !== 'SUPPRIMER'));
+            return c && (
+              <span className="text-xs font-semibold text-emerald-700" title="Commission du package (celle envoyée à Odoo)">
+                Commission : {fmtAriary(c.ariary)} Ar <span className="font-normal text-emerald-700/70">· {fmtDevise(c.devise)} {groupe.devise}</span>
+              </span>
+            );
+          })()}
           {!retire && !selectionMode && (
             <button type="button" onClick={onRetirer}
               title="Retirer ce package (erreur de saisie) : possible tant qu'il n'est ni en devis en cours ni vendu"
@@ -86,9 +95,20 @@ export function LigneArticleRow({ article: a, avecTotal, annule, selectionMode }
           <span className="font-semibold text-slate-800">
             Vente : {inclus ? <span className="italic font-normal text-slate-400">Inclus</span> : `${fmtAriary(a.montantVenteAriary)} Ar`}
           </span>
-          <span className={`font-semibold ${a.montantCommissionAriary < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-            Commission : {fmtAriary(a.montantCommissionAriary)} Ar
-          </span>
+          {inclus && a.commissionDetaillee ? (
+            <span className="cursor-help text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
+              Commission : {fmtAriary(a.commissionDetaillee.ariary)} Ar · {fmtDevise(a.commissionDetaillee.devise)} {a.devise} <span className="italic text-slate-400">(incluse)</span>
+            </span>
+          ) : (() => {
+            const ar = a.commissionDetaillee?.ariary ?? a.montantCommissionAriary;
+            const dev = a.commissionDetaillee?.devise ?? a.montantCommissionDevise;
+            return (
+              <span className={`font-semibold ${ar < 0 ? 'text-red-600' : 'text-emerald-700'}`}
+                title={a.type === 'TOTAL' ? 'Commission de tout le package (lignes billet + services)' : undefined}>
+                {a.type === 'TOTAL' ? 'Commission du package' : 'Commission'} : {fmtAriary(ar)} Ar · {fmtDevise(dev)} {a.devise}
+              </span>
+            );
+          })()}
           {a.statut === 'ANNULE' && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-2xs font-medium text-slate-600">Annulé</span>}
         </div>
       </td>

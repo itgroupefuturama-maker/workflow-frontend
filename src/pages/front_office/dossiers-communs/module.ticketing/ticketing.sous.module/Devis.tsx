@@ -22,6 +22,7 @@ import { useAuthorization } from '../../../../../hooks/useAuthorization';
 
 import { fmtAriary, fmtDevise } from '../../../../../utils/format';
 import { fmtPctCommission, type LigneArticle, type PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
+import { TITRE_COMMISSION_INCLUSE } from '../prospection/CommissionPackage';
 import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
 import { BadgeCreditLigne, PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
 const useAppDispatch = () => useDispatch<AppDispatch>();
@@ -277,9 +278,17 @@ function ArticlesPackageDevis({ groupes, articles }: { groupes: PackageGroupeRes
                       {inclus ? <span className="italic font-normal text-slate-400">Inclus</span> : <>{fmtDevise(a.montantVenteDevise)} {a.devise}</>}
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
-                      <p className="font-semibold text-emerald-700">{fmtAriary(a.montantCommissionAriary)} Ar</p>
+                      {inclus && a.commissionDetaillee ? (
+                        <p className="cursor-help text-2xs text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
+                          <span className="italic text-slate-400">Inclus</span> · Commission {fmtAriary(a.commissionDetaillee.ariary)} Ar
+                        </p>
+                      ) : (
+                        <p className="font-semibold text-emerald-700" title={a.type === 'TOTAL' ? 'Commission de tout le package' : undefined}>
+                          {fmtAriary(a.commissionDetaillee?.ariary ?? a.montantCommissionAriary)} Ar
+                        </p>
+                      )}
                       <p className="text-2xs text-slate-400">
-                        {fmtDevise(a.montantCommissionDevise)} {a.devise}
+                        {fmtDevise(a.commissionDetaillee?.devise ?? a.montantCommissionDevise)} {a.devise}
                         {fmtPctCommission(a.commissionPct) && <span className="ml-1 font-medium text-violet-700">· {fmtPctCommission(a.commissionPct)}</span>}
                       </p>
                     </td>
@@ -785,9 +794,15 @@ export default function Devis () {
                                                     : <>{fmtDevise(ligne.montantBilletClientDevise + ligne.montantServiceClientDevise)} {ligne.devise}</>}
                                                 </td>
                                                 <td className="px-3 py-2 text-right whitespace-nowrap">
-                                                  <p className="font-semibold text-emerald-700">{fmtAriary(ligne.commissionEnAriary)} Ar</p>
+                                                  {groupeAvecTotal(ligne) && ligne.commissionDetaillee ? (
+                                                    <p className="cursor-help text-2xs text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
+                                                      <span className="italic text-slate-400">Inclus</span> · Commission {fmtAriary(ligne.commissionDetaillee.ariary)} Ar
+                                                    </p>
+                                                  ) : (
+                                                    <p className="font-semibold text-emerald-700">{fmtAriary(ligne.commissionEnAriary)} Ar</p>
+                                                  )}
                                                   <p className="text-2xs text-slate-400">
-                                                    {fmtDevise(ligne.commissionEnDevise)} {ligne.devise}
+                                                    {fmtDevise(groupeAvecTotal(ligne) && ligne.commissionDetaillee ? ligne.commissionDetaillee.devise : ligne.commissionEnDevise)} {ligne.devise}
                                                     {ligne.packageGroupeId && fmtPctCommission(ligne.commissionPct) && <span className="ml-1 font-medium text-violet-700">· {fmtPctCommission(ligne.commissionPct)}</span>}
                                                   </p>
                                                 </td>

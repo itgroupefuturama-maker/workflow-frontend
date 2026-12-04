@@ -4,7 +4,7 @@ import { FiFileText, FiChevronDown, FiChevronRight, FiLoader } from 'react-icons
 import ConfirmDialog from '../../../../../../components/ConfirmDialog';
 import { toast } from '../../../../../../components/Toast/toast';
 import {
-  chargerConsolidations, consoliderFacture, nomAgent, type ConsolidationEnvoi,
+  chargerConsolidations, consoliderFacture, nomAgent, totalConsolidation, type ConsolidationEnvoi,
 } from '../../../../../../app/front_office/consolidationFacture';
 import { fmtAriary } from '../../../../../../utils/format';
 
@@ -101,7 +101,7 @@ export function SuiviConsolidations({ dossierCommunId, version }: { dossierCommu
           {etat.envois.map((e) => {
             const s = STATUT[e.statut] ?? { texte: e.statut, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
             const estOuvert = ouvert === e.id;
-            const total = e.lignes.reduce((t, l) => t + (Number(l.montantClientAriary) || 0), 0);
+            const total = totalConsolidation(e.lignes);
             return (
               <li key={e.id} className="px-5 py-2.5 text-xs">
                 <button type="button" onClick={() => setOuvert(estOuvert ? null : e.id)} aria-expanded={estOuvert}
@@ -120,6 +120,10 @@ export function SuiviConsolidations({ dossierCommunId, version }: { dossierCommu
                     {e.lignes.map((l) => (
                       <li key={l.billetLigneId} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-600">
                         {l.numeroBillet} · {l.referenceLine}
+                        {l.packageGroupeId && <span className="ml-1 font-sans font-semibold text-violet-700">· package</span>}
+                        {Number(l.montantArticlesAriary) > 0 && (
+                          <span className="ml-1 font-sans text-violet-700" title="Services et prix total du package">+ articles {fmtAriary(l.montantArticlesAriary)} Ar</span>
+                        )}
                       </li>
                     ))}
                   </ul>

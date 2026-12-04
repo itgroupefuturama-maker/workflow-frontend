@@ -22,7 +22,15 @@ export interface CreditClient {
   depassement: boolean;
   dateSynchro: string;
   source: 'ODOO';
+  /** Laisser-passer : valeur d'Odoo, recopiée telle quelle. C'est Odoo qui l'accorde et le retire (décision du
+   *  04/12) ; chez nous, tant qu'il est à true, la limite de crédit ne bloque rien (l'alerte reste affichée). */
+  laisserPasser?: boolean;
+  /** Date à laquelle on l'a vu accordé (information) */
+  laisserPasserAccordeAt?: string | null;
 }
+
+/** Odoo a accordé un laisser-passer à ce client */
+export const aLaisserPasser = (credit: CreditClient | null | undefined) => !!credit?.laisserPasser;
 
 export interface CreditEtat {
   credit: CreditClient | null;
@@ -80,8 +88,9 @@ export function useCreditClient(clientFactureId: string | null): CreditEtat {
 /**
  * Création de dossier bloquée : encours au-delà de la limite de crédit Odoo.
  * Un crédit indisponible (Odoo injoignable, client non relié) ne bloque pas.
+ * Laisser-passer accordé par Odoo : création permise, l'alerte reste affichée.
  */
-export const creationBloqueeParCredit = (credit: CreditClient | null) => !!credit?.depassement;
+export const creationBloqueeParCredit = (credit: CreditClient | null) => !!credit?.depassement && !aLaisserPasser(credit);
 
 export const fmtMontantCredit = (v: number | null, devise: string) =>
   devise === 'MGA' ? fmtAriary(v, true) : fmtDevise(v, devise);
@@ -149,9 +158,16 @@ export function projeterCredit(credit: CreditClient | null, montant = 0): Projec
   return { niveau, encoursActuel: credit.encours, montant: m, encoursApres, limite, tauxApres, disponibleApres: limite - encoursApres, devise: credit.devise };
 }
 
-/** La ligne ne peut pas être ajoutée : avec elle, le client dépasserait sa limite de crédit */
-export const ligneBloqueeParCredit = (credit: CreditClient | null, montant: number) =>
+/** Avec cette ligne, le client dépasse sa limite de crédit (alerte toujours affichée) */
+export const ligneDepasseCredit = (credit: CreditClient | null, montant: number) =>
   projeterCredit(credit, montant).niveau === 'depasse';
+
+/**
+ * La ligne ne peut pas être ajoutée / le devis ne peut pas être transformé : avec elle, le client dépasserait
+ * sa limite. Laisser-passer accordé par Odoo : pas de blocage.
+ */
+export const ligneBloqueeParCredit = (credit: CreditClient | null, montant: number) =>
+  ligneDepasseCredit(credit, montant) && !aLaisserPasser(credit);
 
 /** Montant client TTC d'une ligne (billet + service + pénalité, en Ariary) */
 export const montantClientLigne = (l: {

@@ -15,6 +15,7 @@ import Skeleton from '../../../../../components/ui/Skeleton';
 import StatusBadge from '../../module.visa/components/StatusBadge';
 import { fmtDate } from '../utils/formatters';
 import { useAuthorization } from '../../../../../hooks/useAuthorization';
+import { PORTAIL_VIA_API } from '../../../../../service/env';
 
 const MODULE = 'assurance';
 
@@ -209,6 +210,8 @@ const AssuranceEnteteListe = () => {
                         Ajouter passager
                       </button>
 
+                      {/* Génération des comptes portail : dépend de l'ancien portail, absent en production */}
+                      {!PORTAIL_VIA_API && (
                       <button
                         disabled = {genLoading[entete.id] || entete.statutEntete === 'ASSIGNER' || !canManageAssurance}
                         onClick={(e) => handleGenerer(e, entete.id)}
@@ -222,6 +225,7 @@ const AssuranceEnteteListe = () => {
                         ) : genDone[entete.id] ? '✓' : '⚡'}
                         {genLoading[entete.id] ? 'Génération…' : genDone[entete.id] ? 'Généré' : 'Générer portail'}
                       </button>
+                      )}
                     </div>
                   </div>
 

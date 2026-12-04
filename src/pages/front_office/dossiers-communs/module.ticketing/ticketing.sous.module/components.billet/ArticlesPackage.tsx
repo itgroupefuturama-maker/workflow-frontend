@@ -1,12 +1,15 @@
 // Articles SERVICE / TOTAL des packages d'un billet (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §4)
 // Ce ne sont pas des billets : ni réservation ni émission, seulement facturés.
 import { Package as PackageIcon } from 'lucide-react';
-import { fmtPctCommission, type LigneArticle, type PackageGroupeResume } from '../../../../../../app/front_office/packageTypes';
+import { commissionPackage, fmtPctCommission, type CommissionDetaillee, type LigneArticle, type PackageGroupeResume } from '../../../../../../app/front_office/packageTypes';
+import { CommissionIncluse } from '../../prospection/CommissionPackage';
 import { fmtDevise, fmtNombre } from '../../../../../../utils/format';
 
 interface Props {
   packageGroupes?: PackageGroupeResume[];
   lignesArticle?: LigneArticle[];
+  /** Commission détaillée des lignes billet du package (billetLigne[].prospectionLigne), pour le total sans prix total */
+  lignesPackage?: { packageGroupeId?: string | null; commissionDetaillee?: CommissionDetaillee | null }[];
 }
 
 const thCls = 'border-b border-slate-200 bg-slate-50 px-3 py-2 text-2xs font-semibold text-slate-500 whitespace-nowrap';
@@ -22,7 +25,7 @@ const montant = (devise: number | null | undefined, ariary: number | null | unde
     </>
   );
 
-export default function ArticlesPackage({ packageGroupes = [], lignesArticle = [] }: Props) {
+export default function ArticlesPackage({ packageGroupes = [], lignesArticle = [], lignesPackage = [] }: Props) {
   if (packageGroupes.length === 0) return null;
 
   return (
@@ -32,6 +35,7 @@ export default function ArticlesPackage({ packageGroupes = [], lignesArticle = [
           .filter((a) => a.packageGroupeId === g.id)
           .sort((a, b) => a.ordre - b.ordre);
         const annule = g.statut === 'ANNULE';
+        const commission = annule ? null : commissionPackage(articles, lignesPackage.filter((l) => l.packageGroupeId === g.id));
         return (
           <div key={g.id} className={`overflow-hidden rounded-lg border bg-white shadow-sm ${annule ? 'border-slate-200 opacity-60' : 'border-violet-200'}`}>
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-violet-50/40 px-4 py-2.5">
@@ -44,6 +48,11 @@ export default function ArticlesPackage({ packageGroupes = [], lignesArticle = [
               <p className="text-2xs text-slate-500">
                 Taux figé : <span className="font-semibold text-slate-700">{fmtNombre(g.tauxEchange)} Ar</span> / {g.devise}
                 {g.avecTotal && <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-700">Prix total</span>}
+                {commission && (
+                  <span className="ml-2 font-semibold text-emerald-700" title="Commission du package (celle envoyée à Odoo)">
+                    Commission : {fmtNombre(commission.ariary)} Ar · {fmtDevise(commission.devise)} {g.devise}
+                  </span>
+                )}
               </p>
             </header>
             {articles.length === 0 ? (
@@ -79,7 +88,10 @@ export default function ArticlesPackage({ packageGroupes = [], lignesArticle = [
                             {inclus ? <span className="text-2xs font-medium text-violet-700">Inclus</span> : montant(a.prixVente === null ? null : a.montantVenteDevise, a.montantVenteAriary, a.devise)}
                           </td>
                           <td className={`${tdNum} ${a.montantCommissionDevise < 0 ? 'text-red-600' : 'text-green-700'}`}>
-                            {inclus ? <span className="text-slate-300">—</span> : montant(a.montantCommissionDevise, a.montantCommissionAriary, a.devise)}
+                            {inclus
+                              ? (a.commissionDetaillee ? <CommissionIncluse c={a.commissionDetaillee} devise={a.devise} /> : <span className="text-slate-300">—</span>)
+                              : montant(a.commissionDetaillee?.devise ?? a.montantCommissionDevise, a.commissionDetaillee?.ariary ?? a.montantCommissionAriary, a.devise)}
+                            {a.type === 'TOTAL' && g.avecTotal && <span className="block text-2xs text-slate-400">commission du package</span>}
                             {fmtPctCommission(a.commissionPct) && <span className="block text-2xs font-medium text-violet-700">{fmtPctCommission(a.commissionPct)}</span>}
                           </td>
                           <td className="px-3 py-2 text-2xs">{a.statut === 'ANNULE' ? 'Annulé' : 'Actif'}</td>

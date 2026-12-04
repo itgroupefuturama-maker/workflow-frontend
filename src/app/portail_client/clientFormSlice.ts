@@ -234,8 +234,10 @@ export const uploadDocument = createAsyncThunk(
       const formData = new FormData();
       formData.append('pj', file);
 
-      await axios.patch(`${BASE_PORTAIL}/document/${documentId}`, formData, {  // 👈 PATCH + id dans l'URL
-        
+      // multipart explicite : l'instance axios force application/json, ce qui transformerait le FormData en JSON
+      // (le PDF ne partirait pas). Champ `pj`, PDF seulement, 10 Mo max (réponse backend ROUTES_PORTAIL_CLIENT).
+      await axios.patch(`${BASE_PORTAIL}/document/${documentId}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
       dispatch(fetchClientInfo(userId));

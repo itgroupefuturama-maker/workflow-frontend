@@ -44,7 +44,7 @@ import Button from '../../../../../components/ui/Button';
 import { selectServicesByType } from '../../../../../app/front_office/parametre_ticketing/serviceSpecifiqueSlice';
 import ConfirmDialog from '../../../../../components/ConfirmDialog';
 import ModifierLigneModal from './components.billet/ModifierLigneModal';
-import { messageRenvoiOdoo, peutMettreAJourResa } from './components.billet/utils/billetStatuts';
+import { estLigneFrais, estTerminee, messageRenvoiOdoo, peutMettreAJourResa } from './components.billet/utils/billetStatuts';
 import CorrectionLigneModal, { type ModeFenetreCorrection } from './components.billet/CorrectionLigneModal';
 import { demandeEnAttente, etatCorrection, type EtatCorrection, type TypeCorrection } from './components.billet/utils/correctionLigne';
 import { useEstAdmin } from '../../../../../hooks/useEstAdmin';
@@ -637,6 +637,12 @@ const Billet = () => {
             )}
 
             {/* Limite de crédit : l'agent voit tout de suite ce qui est bloqué et pourquoi */}
+            {/* Laisser-passer accordé par Odoo : simple information, aucun blocage */}
+            {creditBillet.laisserPasser && creditBillet.depassees.size > 0 && (
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-800">
+                🎫 Limite de crédit dépassée, mais Odoo a accordé un laisser-passer à ce client : rien n'est bloqué.
+              </p>
+            )}
             {creditBillet.bloquees.size > 0 && (
               <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
                 <span className="mt-0.5 text-base leading-none">⛔</span>
@@ -694,7 +700,8 @@ const Billet = () => {
               )}
               {/* Articles SERVICE / TOTAL des packages du billet (ni réservation ni émission) */}
               {innerTab === 'billet' && (
-                <ArticlesPackage packageGroupes={billet?.packageGroupes} lignesArticle={billet?.lignesArticle} />
+                <ArticlesPackage packageGroupes={billet?.packageGroupes} lignesArticle={billet?.lignesArticle}
+                  lignesPackage={(billet?.billetLigne ?? []).filter((l) => !estTerminee(l) && !estLigneFrais(l)).map((l) => l.prospectionLigne ?? {})} />
               )}
 
               {/* Onglet SERVICES */}

@@ -34,6 +34,8 @@ export default function ClientPanel() {
   const [typeRecherche, setTypeRecherche] = useState<ClientType>('FACTURE');
   // Incrémenté par « Actualiser » sur une fiche bénéficiaire (elle recharge ses données au remontage).
   const [rechargeBenef, setRechargeBenef] = useState(0);
+  // Incrémenté par « Actualiser » sur une fiche client facturé : crédit (Odoo) et onglets rechargés.
+  const [rechargeFacture, setRechargeFacture] = useState(0);
   const clientChoisi = !!(clientFactureId || beneficiaireId);
   const contexte = useContexteDossier();
   const clientDuDossier = contexte?.clientFactureId ?? null;
@@ -128,10 +130,13 @@ export default function ClientPanel() {
         )}
         {clientFactureId && (
           <button
-            onClick={() => dispatch(fetchPanelClientFacture(clientFactureId))}
+            onClick={() => {
+              dispatch(fetchPanelClientFacture(clientFactureId));
+              setRechargeFacture((n) => n + 1);
+            }}
             disabled={loadingDetail}
             className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg disabled:opacity-40"
-            title="Actualiser"
+            title="Actualiser la fiche (infos, crédit Odoo, profil, notes, historique)"
             aria-label="Actualiser la fiche"
           >
             <FiRefreshCw size={14} className={loadingDetail ? 'animate-spin' : ''} />
@@ -195,7 +200,7 @@ export default function ClientPanel() {
         // La fiche gère son propre défilement (en-tête et onglets fixes, contenu qui défile).
         // key : onglet « Infos » et formulaires vierges à chaque changement de client.
         <div className="min-h-0 flex-1">
-          <ClientFactureResume key={detail.id} client={detail} />
+          <ClientFactureResume key={detail.id} client={detail} recharge={rechargeFacture} />
         </div>
       ) : (
       <div className="flex-1 overflow-y-auto px-4 py-4">

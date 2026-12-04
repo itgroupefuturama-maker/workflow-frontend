@@ -1,5 +1,5 @@
 // Contrôle du crédit Odoo à la création d'un dossier (formulaire complet et création rapide).
-//   - limite dépassée : message bloquant, la création est refusée ;
+//   - limite dépassée : message bloquant, la création est refusée (sauf laisser-passer : avertissement) ;
 //   - vérification en cours / crédit indisponible : simple information, la création reste possible.
 import { FiAlertOctagon, FiCheckCircle, FiCloudOff, FiLoader, FiRefreshCw } from 'react-icons/fi';
 import { fmtMontantCredit, ilYa, type CreditEtat } from './credit';
@@ -47,12 +47,21 @@ export default function AlerteCreditCreation({ etat, compact = false }: { etat: 
   }
 
   const fmt = (v: number | null | undefined) => fmtMontantCredit(v ?? null, credit.devise);
+  // Laisser-passer : la création est permise (elle ne le consomme pas), l'alerte reste affichée
+  const laisserPasser = !!credit.laisserPasser;
   return (
     <div role="alert" className={`rounded-lg border border-red-200 bg-red-50 text-red-800 ${compact ? 'px-2.5 py-2 text-xs' : 'px-4 py-3 text-sm'}`}>
       <p className="flex items-start gap-2 font-semibold">
         <FiAlertOctagon size={compact ? 14 : 16} className="mt-0.5 shrink-0" />
-        Limite de crédit atteinte : impossible de créer un dossier pour ce client.
+        {laisserPasser
+          ? 'Limite de crédit dépassée.'
+          : 'Limite de crédit atteinte : impossible de créer un dossier pour ce client.'}
       </p>
+      {laisserPasser && (
+        <p className="mt-1.5 rounded-md bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-800 ring-1 ring-inset ring-violet-200">
+          🎫 Laisser-passer accordé par Odoo : le dossier peut être créé malgré le dépassement.
+        </p>
+      )}
       <dl className={`mt-2 grid gap-x-6 gap-y-1 ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} text-xs`}>
         <div className="flex justify-between gap-3"><dt className="text-red-700/80">Encours</dt><dd className="font-semibold tabular-nums">{fmt(credit.encours)}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-red-700/80">Limite de crédit</dt><dd className="font-semibold tabular-nums">{fmt(credit.limiteCredit)}</dd></div>

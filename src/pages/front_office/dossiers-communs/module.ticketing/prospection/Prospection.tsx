@@ -6,6 +6,7 @@ import { ArrowLeftRight, Ban, Building2, Coins, PackageOpen, Plane, PlaneLanding
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { fetchProspectionLignes, createProspectionLigne, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { fmtPctCommission } from '../../../../../app/front_office/packageTypes';
+import { TITRE_COMMISSION_INCLUSE } from './CommissionPackage';
 import type { PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
 import AppliquerPackageModal from './AppliquerPackageModal';
 import { EnTeteGroupePackage, LigneArticleRow } from './GroupePackageRows';
@@ -834,11 +835,23 @@ export default function ProspectionDetail() {
                                   <>
                                     <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
                                       {inclus ? INCLUS : fmtDevise(ligne.commissionEnDevise)}
+                                      {inclus && ligne.commissionDetaillee && (
+                                        <span className="block cursor-help text-2xs font-normal text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
+                                          Commission {fmtDevise(ligne.commissionDetaillee.devise, groupe?.devise)}
+                                        </span>
+                                      )}
                                       {groupe && fmtPctCommission(ligne.commissionPct) && (
                                         <span className="block text-2xs font-medium text-violet-700" title="% de commission propre à cette ligne du package">{fmtPctCommission(ligne.commissionPct)}</span>
                                       )}
                                     </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">{inclus ? INCLUS : fmtAriary(ligne.commissionEnAriary)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
+                                      {inclus ? INCLUS : fmtAriary(ligne.commissionEnAriary)}
+                                      {inclus && ligne.commissionDetaillee && (
+                                        <span className="block cursor-help text-2xs font-normal text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
+                                          Commission {fmtAriary(ligne.commissionDetaillee.ariary, true)}
+                                        </span>
+                                      )}
+                                    </td>
                                   </>
                                 )}
 

@@ -12,7 +12,15 @@ export interface ConsolidationLigne {
   numeroBillet: string;
   billetEnteteId?: string;
   montantClientAriary?: number | null;
+  /** Ligne d'un package (2026-12-03_ODOO_PACKAGE.md) */
+  packageGroupeId?: string | null;
+  /** Sur la 1re ligne de chaque package seulement : montant client de ses articles (services + prix total) */
+  montantArticlesAriary?: number | null;
 }
+
+/** Total facturé d'une consolidation : lignes + articles des packages (sinon un package à prix total paraît à 0) */
+export const totalConsolidation = (lignes: ConsolidationLigne[]) =>
+  lignes.reduce((t, l) => t + (Number(l.montantClientAriary) || 0) + (Number(l.montantArticlesAriary) || 0), 0);
 
 export interface ConsolidationEnvoi {
   id: string;

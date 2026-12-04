@@ -1,7 +1,7 @@
 // Fiche d'un client facturé dans le panneau, organisée en onglets pour rester lisible à 380 px :
 //   en-tête fixe (identité + « Nouveau dossier »), puis Infos · Notes · Bénéficiaires · Historique · Crédit.
 // La création rapide remplace le contenu des onglets le temps de la saisie.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
@@ -40,13 +40,18 @@ const nomAgent = (u: ClientFactureDetail['user']) =>
   u ? ([u.prenom, u.nom].filter(Boolean).join(' ') || u.pseudo || u.email) : null;
 
 // ── Fiche ───────────────────────────────────────────────────────────────────
-export default function ClientFactureResume({ client }: { client: ClientFactureDetail }) {
+/** `recharge` : incrémenté par « Actualiser » (en-tête du panneau) → crédit relu dans Odoo et onglets rechargés */
+export default function ClientFactureResume({ client, recharge = 0 }: { client: ClientFactureDetail; recharge?: number }) {
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const [onglet, setOnglet] = useState<Onglet>('infos');
   const [creation, setCreation] = useState(false);
   const [benefOuvert, setBenefOuvert] = useState<string | null>(null);
   const credit = useCreditClient(client.id);
+  const { actualiser: actualiserCredit } = credit;
+  useEffect(() => {
+    if (recharge > 0) actualiserCredit();
+  }, [recharge, actualiserCredit]);
   // Dans un dossier : notes globales + celles du module ouvert (l'agent peut tout afficher).
   const moduleDossier = useContexteDossier()?.module ?? null;
 
@@ -113,6 +118,15 @@ export default function ClientFactureResume({ client }: { client: ClientFactureD
                   Crédit dépassé
                 </button>
               )}
+              {credit.credit?.laisserPasser && (
+                <button
+                  onClick={() => { setCreation(false); setOnglet('credit'); }}
+                  title="Odoo a accordé un laisser-passer : tant qu'il est actif, la limite de crédit ne bloque rien"
+                  className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-semibold text-violet-700 hover:bg-violet-100"
+                >
+                  🎫 Laisser-passer actif
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -132,7 +146,8 @@ export default function ClientFactureResume({ client }: { client: ClientFactureD
       )}
 
       {/* ── Contenu ── */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      {/* key : « Actualiser » remonte le contenu de l'onglet, qui recharge ses données (profil, notes, historique…) */}
+      <div key={recharge} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {creation ? (
           <CreationRapideDossier client={client} credit={credit} onFermer={() => setCreation(false)} />
         ) : onglet === 'infos' ? (

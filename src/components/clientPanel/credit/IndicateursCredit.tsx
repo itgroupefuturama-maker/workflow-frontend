@@ -38,7 +38,18 @@ export function PastilleCredit({ etat }: { etat: CreditEtat }) {
   return (
     <span className="inline-flex items-center gap-1">
       <ContenuPastille etat={etat} />
+      {etat.credit?.laisserPasser && <BadgeLaisserPasser />}
       {(etat.credit || etat.indisponible) && <BoutonActualiserCredit etat={etat} />}
+    </span>
+  );
+}
+
+/** Laisser-passer accordé par Odoo et pas encore utilisé : une ligne peut être réservée malgré le dépassement */
+export function BadgeLaisserPasser({ grand = false }: { grand?: boolean }) {
+  return (
+    <span title="Odoo a accordé un laisser-passer à ce client : tant qu'il est actif dans Odoo, la limite de crédit ne bloque rien. La limite reste affichée."
+      className={`inline-flex cursor-help items-center gap-1.5 rounded-md bg-violet-50 font-semibold text-violet-700 ring-1 ring-inset ring-violet-200 ${grand ? 'px-3 py-1.5 text-sm' : 'h-8 px-2.5 text-xs'}`}>
+      🎫 Laisser-passer actif
     </span>
   );
 }
@@ -129,7 +140,10 @@ export function ApercuCreditLigne({ etat, montant, compact = false }: { etat: Cr
           </div>
         ))}
       </dl>
-      {p.niveau === 'depasse' && (
+      {p.niveau === 'depasse' && credit.laisserPasser && (
+        <p className="mt-1.5 font-semibold text-violet-800">🎫 Odoo a accordé un laisser-passer à ce client : le devis pourra être transformé en billet malgré le dépassement.</p>
+      )}
+      {p.niveau === 'depasse' && !credit.laisserPasser && (
         <p className="mt-1.5 opacity-80">La ligne peut être enregistrée, mais le devis ne pourra pas être transformé en billet tant que le client n'a pas réglé ses factures ou que sa limite n'est pas relevée dans Odoo.</p>
       )}
     </div>
