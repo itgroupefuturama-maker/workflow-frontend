@@ -5,7 +5,9 @@ import axiosInstance from '../../service/Axios';
 
 // Local : ancien serveur du portail (URL complète, sans authentification agent).
 // Production : nouveau backend, routes /portail-client/... avec la session agent (cookies + CSRF).
-const axios = PORTAIL_VIA_API ? axiosInstance : axiosBrut;
+// Choisi à l'appel et non au chargement du module : Axios.tsx → store → ce slice → Axios.tsx forment une boucle
+// d'imports, et lire axiosInstance ici planterait le build de production (« Cannot access before initialization »).
+const axios = () => (PORTAIL_VIA_API ? axiosInstance : axiosBrut);
 const BASE_PORTAIL = PORTAIL_VIA_API ? '/portail-client' : API_URL_PORTAIL;
 
 export interface ClientAssuranceFormPayload {
@@ -193,7 +195,7 @@ export const fetchClientInfo = createAsyncThunk(
   'client/fetchClientInfo',
   async (userId: string, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`${BASE_PORTAIL}/client-form/visa-abstract/${userId}`);
+      const response = await axios().get(`${BASE_PORTAIL}/client-form/visa-abstract/${userId}`);
       return response.data.data as ClientData;
     } catch (err: any) {
       return rejectWithValue(
@@ -210,7 +212,7 @@ export const createClientForm = createAsyncThunk(
     { rejectWithValue }
   ) => {
     try {
-      await axios.post(`${BASE_PORTAIL}/client-form`, {
+      await axios().post(`${BASE_PORTAIL}/client-form`, {
         ...payload,
         userId,
       });
@@ -236,7 +238,7 @@ export const uploadDocument = createAsyncThunk(
 
       // multipart explicite : l'instance axios force application/json, ce qui transformerait le FormData en JSON
       // (le PDF ne partirait pas). Champ `pj`, PDF seulement, 10 Mo max (réponse backend ROUTES_PORTAIL_CLIENT).
-      await axios.patch(`${BASE_PORTAIL}/document/${documentId}`, formData, {
+      await axios().patch(`${BASE_PORTAIL}/document/${documentId}`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
@@ -257,7 +259,7 @@ export const createClientPerson = createAsyncThunk(
     { dispatch, rejectWithValue }
   ) => {
     try {
-      await axios.post(`${BASE_PORTAIL}/client-person`, {
+      await axios().post(`${BASE_PORTAIL}/client-person`, {
         ...payload,
         userId,
       });
@@ -277,7 +279,7 @@ export const updateClientForm = createAsyncThunk(
     { dispatch, rejectWithValue }
   ) => {
     try {
-      await axios.patch(`${BASE_PORTAIL}/client-form/${id}`, {
+      await axios().patch(`${BASE_PORTAIL}/client-form/${id}`, {
         ...payload
       });
       dispatch(fetchClientInfo(userId));
@@ -296,7 +298,7 @@ export const updateClientPerson = createAsyncThunk(
     { dispatch, rejectWithValue }
   ) => {
     try {
-      await axios.patch(`${BASE_PORTAIL}/client-person/${id}`, {
+      await axios().patch(`${BASE_PORTAIL}/client-person/${id}`, {
         ...payload,
       });
       dispatch(fetchClientInfo(beneficiaireId));
@@ -317,7 +319,7 @@ export const createClientAssuranceForm = createAsyncThunk(
     try {
       const body = { ...payload, userId };
 
-      await axios.post(
+      await axios().post(
         `${BASE_PORTAIL}/client-assurance-form`,
         body,
         {
