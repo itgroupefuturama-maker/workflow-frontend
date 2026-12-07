@@ -1,3 +1,5 @@
+// Liste des passagers : billets par date de départ, sur une période (pagination serveur).
+// Même présentation que le back office et Miles compagnie (kit src/components/admin).
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../../../../app/store';
@@ -7,89 +9,103 @@ import {
 } from '../../../../app/front_office/parametre_liste_passager/passagerListeSlice';
 import { fetchPays } from '../../../../app/front_office/parametre_ticketing/paysSlice';
 import axiosInstance from '../../../../service/Axios';
-import { FiArrowLeft, FiDownload, FiEye, FiX, FiSearch } from 'react-icons/fi';
-import { useNavigate } from 'react-router-dom';
+import { FiDownload, FiEye, FiX, FiSearch, FiUsers, FiArrowRight } from 'react-icons/fi';
 import { usePassagerPdf } from '../module.pdf/pdf.generation/hooks/usePdfGenerator';
 import type { PassagerPdfFilters } from '../module.pdf/pdf.generation/generators/passager.generator';
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
 import Pagination from '../../../../components/Pagination';
 import { formatStatut } from '../../../../utils/statut';
+import {
+  PageAdmin, TableauAdmin, BoutonAdmin, MessageAdmin, inputAdmin, type ColonneAdmin,
+} from '../../../../components/admin';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Dates (heure locale) ─────────────────────────────────────────────────────
+// Pas de toISOString() : il passe en UTC et décale d'un jour (Madagascar = UTC+3, avant 3 h du matin).
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const getDefaultRange = () => {
+const ceMois = () => {
   const now = new Date();
-  const startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-  const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
-  return { startDate, endDate };
+  return {
+    startDate: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
+    endDate: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+  };
 };
-
-const today = () => new Date().toISOString().slice(0, 10);
-const tomorrow = () => {
+const aujourdhui = () => { const d = iso(new Date()); return { startDate: d, endDate: d }; };
+const demain = () => {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return { startDate: iso(d), endDate: iso(d) };
 };
-const thisWeek = () => {
+const cetteSemaine = () => {
   const now = new Date();
-  const start = new Date(now);
-  start.setDate(now.getDate() - now.getDay() + 1);
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  return { startDate: start.toISOString().slice(0, 10), endDate: end.toISOString().slice(0, 10) };
+  const debut = new Date(now);
+  debut.setDate(now.getDate() - ((now.getDay() + 6) % 7)); // lundi (dimanche compris dans la semaine en cours)
+  const fin = new Date(debut);
+  fin.setDate(debut.getDate() + 6);
+  return { startDate: iso(debut), endDate: iso(fin) };
 };
 
-const statusStyle: Record<string, string> = {
-  PLANIFIE: 'bg-blue-50 text-blue-700',
-  ANNULE:   'bg-red-50 text-red-700',
-  REPORTE: 'bg-yellow-50 text-yellow-700',
+const RACCOURCIS = [
+  { cle: 'today', libelle: "Aujourd'hui", periode: aujourdhui },
+  { cle: 'tomorrow', libelle: 'Demain', periode: demain },
+  { cle: 'week', libelle: 'Cette semaine', periode: cetteSemaine },
+  { cle: 'month', libelle: 'Ce mois', periode: ceMois },
+] as const;
+
+const fmtDate = (d: string) => new Date(d).toLocaleDateString('fr-FR');
+
+const STATUTS: Record<string, string> = {
+  PLANIFIE: 'bg-blue-50 text-blue-700 ring-blue-200',
+  REPORTE: 'bg-amber-50 text-amber-700 ring-amber-200',
+  ANNULE: 'bg-red-50 text-red-600 ring-red-200',
 };
 
-// ─── Types filtres ─────────────────────────────────────────────────────────────
+const BadgeStatutPassager = ({ statut }: { statut: string }) => (
+  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs font-semibold ring-1 ${STATUTS[statut] ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
+    <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" aria-hidden="true" />
+    {formatStatut(statut)}
+  </span>
+);
+
+const selectFiltre = 'h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-700 focus:border-marine/50 focus:outline-none focus:ring-2 focus:ring-marine/15';
+
+// ─── Filtres ──────────────────────────────────────────────────────────────────
 
 interface Filters {
-  nom: string; pnr: string; owner: string; numeroVol: string;
   typeVol: string; status: string; villeDepart: string; villeArrivee: string;
 }
 
-const emptyFilters: Filters = {
-  nom: '', pnr: '', owner: '', numeroVol: '',
-  typeVol: '', status: '', villeDepart: '', villeArrivee: '',
+const emptyFilters: Filters = { typeVol: '', status: '', villeDepart: '', villeArrivee: '' };
+
+const decouperItineraire = (p: Passager) => {
+  const [depart = '', arrivee = ''] = p.itineraire?.split('→').map((s) => s.trim()) ?? [];
+  return { depart, arrivee };
 };
 
-// Filtres additionnels non couverts par le backend (typeVol/villeDepart/villeArrivee/owner) :
-// appliqués côté client. `search`/`status` sont eux envoyés au serveur (voir loadList),
+// Filtres additionnels non couverts par le backend (typeVol/villeDepart/villeArrivee) :
+// appliqués côté client. `search`/`status` sont eux envoyés au serveur (voir l'effet de chargement),
 // ils sont réévalués ici aussi mais restent alors sans effet (déjà garantis par la requête).
 const matchesLocalFilters = (p: Passager, filters: Filters, search: string): boolean => {
-  const [itiDepart = '', itiArrivee = ''] = p.itineraire?.split('→').map((s) => s.trim()) ?? [];
+  const { depart, arrivee } = decouperItineraire(p);
   const q = search.toLowerCase();
   const matchSearch = !q || [p.nom, p.pnr, p.owner, p.numeroVol].some((v) => v?.toLowerCase().includes(q));
   return (
     matchSearch &&
     (!filters.typeVol      || p.typeVol === filters.typeVol) &&
     (!filters.status       || p.status === filters.status) &&
-    (!filters.villeDepart  || itiDepart.toLowerCase().includes(filters.villeDepart.toLowerCase())) &&
-    (!filters.villeArrivee || itiArrivee.toLowerCase().includes(filters.villeArrivee.toLowerCase()))
+    (!filters.villeDepart  || depart.toLowerCase().includes(filters.villeDepart.toLowerCase())) &&
+    (!filters.villeArrivee || arrivee.toLowerCase().includes(filters.villeArrivee.toLowerCase()))
   );
 };
 
-// ─── FilterCell : cellule de la barre filtre ──────────────────────────────────
-
-const FilterCell: React.FC<{ label: string; last?: boolean; children: React.ReactNode }> = ({
-  label, last, children,
-}) => (
-  <div className={`flex flex-col gap-0.5 px-4 py-2.5 ${!last ? 'border-r border-gray-100' : ''} min-w-[130px]`}>
-    <span className="text-2xs font-bold text-gray-400 uppercase tracking-wider">{label}</span>
-    {children}
-  </div>
-);
-
-// ─── ActiveFilterBadge ────────────────────────────────────────────────────────
-
-const ActiveFilterBadge: React.FC<{ label: string; onRemove: () => void }> = ({ label, onRemove }) => (
-  <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-600 text-xs font-bold px-2.5 py-0.5 rounded-full">
+// ─── Pastille d'un filtre actif (même rendu que Miles compagnie) ──────────────
+const FiltreActif: React.FC<{ label: string; onRemove: () => void }> = ({ label, onRemove }) => (
+  <span className="inline-flex items-center gap-1 rounded-full bg-ciel-clair px-2.5 py-0.5 text-xs font-medium text-marine ring-1 ring-ciel/40">
     {label}
-    <button onClick={onRemove} className="flex items-center hover:text-indigo-800"><FiX size={10} /></button>
+    <button type="button" onClick={onRemove} aria-label={`Retirer le filtre ${label}`} className="rounded-full text-marine/60 hover:text-marine">
+      <FiX size={11} />
+    </button>
   </span>
 );
 
@@ -97,7 +113,6 @@ const ActiveFilterBadge: React.FC<{ label: string; onRemove: () => void }> = ({ 
 
 const PageListePassage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
-  const navigate = useNavigate();
 
   const {
     passagers = [],
@@ -107,9 +122,8 @@ const PageListePassage: React.FC = () => {
   } = useSelector((state: RootState) => state.passagerListe);
   const { items: paysList } = useSelector((state: RootState) => state.pays);
 
-  const defaults = getDefaultRange();
-  const [startDate, setStartDate] = useState(defaults.startDate);
-  const [endDate, setEndDate]     = useState(defaults.endDate);
+  const [startDate, setStartDate] = useState(() => ceMois().startDate);
+  const [endDate, setEndDate]     = useState(() => ceMois().endDate);
   const [filters, setFilters]     = useState<Filters>(emptyFilters);
   const [search, setSearch]       = useState('');
   const debouncedSearch = useDebouncedValue(search, 400);
@@ -148,15 +162,12 @@ const PageListePassage: React.FC = () => {
         statut: filters.status || undefined,
       }));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, startDate, endDate, page, limit, debouncedSearch, filters.status]);
 
-  const applyDateShortcut = (type: 'today' | 'tomorrow' | 'week' | 'month') => {
-    if (type === 'today')    { const d = today();    setStartDate(d); setEndDate(d); }
-    else if (type === 'tomorrow') { const d = tomorrow(); setStartDate(d); setEndDate(d); }
-    else if (type === 'week')  { const { startDate: s, endDate: e } = thisWeek();        setStartDate(s); setEndDate(e); }
-    else                       { const { startDate: s, endDate: e } = getDefaultRange(); setStartDate(s); setEndDate(e); }
-  };
+  const raccourciActif = RACCOURCIS.find((r) => {
+    const p = r.periode();
+    return p.startDate === startDate && p.endDate === endDate;
+  })?.cle;
 
   // Filtres additionnels (typeVol/villeDepart/villeArrivee), non supportés par le
   // backend, appliqués sur la page actuellement chargée uniquement.
@@ -182,12 +193,19 @@ const PageListePassage: React.FC = () => {
     return res.data.data as Passager[];
   };
 
+  const buildPdfFilters = (): PassagerPdfFilters => ({
+    startDate, endDate,
+    ...(filters.typeVol      && { typeVol:      filters.typeVol }),
+    ...(filters.status       && { status:       filters.status }),
+    ...(filters.villeDepart  && { villeDepart:  filters.villeDepart }),
+    ...(filters.villeArrivee && { villeArrivee: filters.villeArrivee }),
+  });
+
   const handlePreviewPdf = async () => {
     setExporting(true);
     try {
       const all = await fetchFullRangeForExport();
-      const toExport = all.filter((p) => matchesLocalFilters(p, filters, search));
-      previewPdf(toExport, buildPdfFilters());
+      previewPdf(all.filter((p) => matchesLocalFilters(p, filters, search)), buildPdfFilters());
     } finally {
       setExporting(false);
     }
@@ -197,258 +215,194 @@ const PageListePassage: React.FC = () => {
     setExporting(true);
     try {
       const all = await fetchFullRangeForExport();
-      const toExport = all.filter((p) => matchesLocalFilters(p, filters, search));
-      generatePdf(toExport, buildPdfFilters(), undefined, `passagers-${startDate}-${endDate}.pdf`);
+      generatePdf(all.filter((p) => matchesLocalFilters(p, filters, search)), buildPdfFilters(), undefined, `passagers-${startDate}-${endDate}.pdf`);
     } finally {
       setExporting(false);
     }
   };
 
-  const buildPdfFilters = (): PassagerPdfFilters => ({
-    startDate, endDate,
-    ...(filters.nom          && { nom:          filters.nom }),
-    ...(filters.pnr          && { pnr:          filters.pnr }),
-    ...(filters.owner        && { owner:        filters.owner }),
-    ...(filters.numeroVol    && { numeroVol:    filters.numeroVol }),
-    ...(filters.typeVol      && { typeVol:      filters.typeVol }),
-    ...(filters.status       && { status:       filters.status }),
-    ...(filters.villeDepart  && { villeDepart:  filters.villeDepart }),
-    ...(filters.villeArrivee && { villeArrivee: filters.villeArrivee }),
-  });
+  // ── Colonnes ──
+  const colonnes: ColonneAdmin<Passager>[] = [
+    {
+      cle: 'depart', titre: 'Départ',
+      rendu: (p) => (
+        <div className="flex flex-col whitespace-nowrap">
+          <span className="font-medium text-slate-800">{fmtDate(p.dateDepart)}</span>
+          <span className="text-2xs tabular-nums text-slate-500">
+            {p.heureDepart || '—'} <FiArrowRight size={9} className="inline text-slate-300" aria-label="arrivée" /> {p.heureArrive || '—'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      cle: 'passager', titre: 'Passager',
+      rendu: (p) => <span className="whitespace-nowrap font-medium text-slate-900">{p.nom}</span>,
+    },
+    {
+      cle: 'pnr', titre: 'PNR',
+      rendu: (p) => p.pnr ? (
+        <span className="rounded-md bg-ciel-clair px-2 py-0.5 font-mono text-xs font-semibold text-marine ring-1 ring-ciel/40">{p.pnr}</span>
+      ) : <span className="text-xs italic text-slate-400">—</span>,
+    },
+    {
+      cle: 'vol', titre: 'Vol',
+      rendu: (p) => (
+        <div className="flex flex-col whitespace-nowrap">
+          <span className="font-mono text-xs font-semibold text-slate-800">{p.numeroVol || '—'}</span>
+          {p.typeVol && <span className="text-2xs text-slate-500">{p.typeVol}</span>}
+        </div>
+      ),
+    },
+    {
+      cle: 'itineraire', titre: 'Itinéraire',
+      rendu: (p) => {
+        const { depart, arrivee } = decouperItineraire(p);
+        return depart && arrivee ? (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-700">
+            {depart} <FiArrowRight size={11} className="text-ciel" aria-hidden="true" /> {arrivee}
+          </span>
+        ) : <span className="text-slate-700">{p.itineraire || '—'}</span>;
+      },
+    },
+    {
+      cle: 'owner', titre: 'Owner',
+      rendu: (p) => <span className="whitespace-nowrap text-slate-600">{p.owner || '—'}</span>,
+    },
+    {
+      cle: 'statut', titre: 'Statut',
+      rendu: (p) => <BadgeStatutPassager statut={p.status} />,
+    },
+  ];
 
-  const shortcuts = [
-    ['today',    "Aujourd'hui"],
-    ['tomorrow', 'Demain'],
-    ['week',     'Cette semaine'],
-    ['month',    'Ce mois'],
-  ] as const;
+  // ── Filtres de la barre d'outils ──
+  const filtresBarre = (
+    <>
+      <div className="relative w-full sm:w-60">
+        <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+          placeholder="Passager, PNR, vol, owner…" aria-label="Rechercher"
+          className={`${inputAdmin} pl-9 pr-8 [&::-webkit-search-cancel-button]:hidden`} />
+        {search && (
+          <button type="button" onClick={() => setSearch('')} aria-label="Effacer la recherche"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
+        )}
+      </div>
+      <select value={filters.villeDepart} onChange={(e) => setFilter('villeDepart', e.target.value)} aria-label="Ville de départ" className={`${selectFiltre} max-w-40`}>
+        <option value="">Tous les départs</option>
+        {allVilles.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+      <select value={filters.villeArrivee} onChange={(e) => setFilter('villeArrivee', e.target.value)} aria-label="Ville d'arrivée" className={`${selectFiltre} max-w-40`}>
+        <option value="">Toutes les arrivées</option>
+        {allVilles.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+      <select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} aria-label="Statut" className={selectFiltre}>
+        <option value="">Tous les statuts</option>
+        <option value="PLANIFIE">Planifié</option>
+        <option value="REPORTE">Reporté</option>
+        <option value="ANNULE">Annulé</option>
+      </select>
+      <select value={filters.typeVol} onChange={(e) => setFilter('typeVol', e.target.value)} aria-label="Type de vol" className={selectFiltre}>
+        <option value="">Tous les types</option>
+        {allTypeVols.map((t) => <option key={t} value={t}>{t}</option>)}
+      </select>
+    </>
+  );
+
+  const occupe = pdfLoading || exporting;
 
   return (
-    <div className="font-sans text-gray-900">
-
-      {/* HEADER */}
-      <div className="bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate(-1)}
-            className="p-3 bg-white shadow-sm border border-gray-100 rounded-2xl hover:bg-gray-50 transition-all">
-            <FiArrowLeft size={20} />
-          </button>
-          <div>
-            <h2 className="text-3xl font-bold text-gray-900">Liste Passager</h2>
-            <p className="text-gray-500 font-medium italic text-sm">Gestion des comptes des client bénéficiaire.</p>
+    <PageAdmin
+      surtitre="Dossiers communs"
+      titre="Liste des passagers"
+      description="Passagers des billets par date de départ, sur la période choisie."
+      icone={<FiUsers size={16} />}
+      accent="ciel"
+      retour="/"
+      actions={(
+        <>
+          <BoutonAdmin variante="secondaire" icone={<FiEye size={14} />} onClick={handlePreviewPdf}
+            disabled={occupe || meta.total === 0} title="Aperçu PDF de toute la période (pas seulement la page affichée)">
+            {exporting && !pdfLoading ? 'Chargement…' : 'Aperçu'}
+          </BoutonAdmin>
+          <BoutonAdmin icone={<FiDownload size={14} />} onClick={handleExportPdf}
+            disabled={occupe || meta.total === 0} title="Exporter en PDF toute la période (pas seulement la page affichée)">
+            {occupe ? 'Génération…' : 'Exporter PDF'}
+          </BoutonAdmin>
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-3">
+        {/* ── Période ── */}
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2">
+              <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">Du</span>
+              <input type="date" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} className={`${inputAdmin} w-auto`} />
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">au</span>
+              <input type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} className={`${inputAdmin} w-auto`} />
+            </label>
           </div>
-        </div>
-      </div>
-
-      {/* ══════════ CARTE UNIFIÉE : filtres + tableau ══════════ */}
-      <div className="bg-white m-5 border border-gray-100 rounded-xl overflow-hidden">
-
-        {/* ── Ligne 1 : barre de filtres dropdown ── */}
-        <div className="flex items-stretch flex-wrap border-b border-gray-100">
-
-          {/* Date du */}
-          <FilterCell label="Du">
-            <input type="date" value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="text-sm text-gray-800 border-none outline-none bg-transparent cursor-pointer" />
-          </FilterCell>
-
-          {/* Date au */}
-          <FilterCell label="Au">
-            <input type="date" value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="text-sm text-gray-800 border-none outline-none bg-transparent cursor-pointer" />
-          </FilterCell>
-
-          {/* Départ */}
-          <FilterCell label="Départ">
-            <select value={filters.villeDepart} onChange={(e) => setFilter('villeDepart', e.target.value)}
-              className="text-sm text-gray-700 border-none outline-none bg-transparent cursor-pointer pr-1">
-              <option value="">Toutes</option>
-              {allVilles.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
-          </FilterCell>
-
-          {/* Arrivée */}
-          <FilterCell label="Arrivée">
-            <select value={filters.villeArrivee} onChange={(e) => setFilter('villeArrivee', e.target.value)}
-              className="text-sm text-gray-700 border-none outline-none bg-transparent cursor-pointer pr-1">
-              <option value="">Toutes</option>
-              {allVilles.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
-          </FilterCell>
-
-          {/* Statut */}
-          <FilterCell label="Statut">
-            <select value={filters.status} onChange={(e) => setFilter('status', e.target.value)}
-              className="text-sm text-gray-700 border-none outline-none bg-transparent cursor-pointer pr-1">
-              <option value="">Tous</option>
-              <option value="PLANIFIE">Planifié</option>
-              <option value="REPORTE">Reporté</option>
-              <option value="ANNULE">Annulé</option>
-            </select>
-          </FilterCell>
-
-          {/* Type vol */}
-          <FilterCell label="Type vol" last>
-            <select value={filters.typeVol} onChange={(e) => setFilter('typeVol', e.target.value)}
-              className="text-sm text-gray-700 border-none outline-none bg-transparent cursor-pointer pr-1">
-              <option value="">Tous</option>
-              {allTypeVols.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </FilterCell>
-
-          {/* Spacer + Search + Boutons — poussé à droite */}
-          <div className="ml-auto flex items-center gap-2 px-4 py-2 border-l border-gray-100">
-            {/* Search */}
-            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5">
-              <FiSearch size={14} className="text-gray-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher…"
-                className="text-sm bg-transparent outline-none text-gray-700 w-36 placeholder-gray-400"
-              />
-              {search && (
-                <button onClick={() => setSearch('')} className="text-gray-400 hover:text-gray-600">
-                  <FiX size={12} />
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Raccourcis de période">
+            {RACCOURCIS.map((r) => {
+              const actif = raccourciActif === r.cle;
+              return (
+                <button key={r.cle} type="button" aria-pressed={actif}
+                  onClick={() => { const p = r.periode(); setStartDate(p.startDate); setEndDate(p.endDate); }}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                    actif ? 'bg-white text-marine shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-slate-900'
+                  }`}>
+                  {r.libelle}
                 </button>
-              )}
-            </div>
-
-            {/* Aperçu PDF — porte sur toute la période (pas juste la page affichée) */}
-            {meta.total > 0 && (
-              <button
-                onClick={handlePreviewPdf}
-                disabled={pdfLoading || exporting}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 text-sm font-bold rounded-xl hover:bg-indigo-100 transition-all disabled:opacity-50"
-              >
-                <FiEye size={14} /> {exporting ? 'Chargement…' : 'Aperçu'}
-              </button>
-            )}
-
-            {/* Export PDF — porte sur toute la période (pas juste la page affichée) */}
-            {meta.total > 0 && (
-              <button
-                onClick={handleExportPdf}
-                disabled={pdfLoading || exporting}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 transition-all disabled:opacity-50"
-              >
-                <FiDownload size={14} />
-                {pdfLoading || exporting ? 'Génération…' : 'Exporter'}
-              </button>
-            )}
+              );
+            })}
           </div>
         </div>
 
-        {/* ── Ligne 2 : raccourcis + badges actifs + compteur ── */}
-        <div className="flex items-center gap-2 px-4 py-2 bg-gray-50/60 border-b border-gray-100 flex-wrap">
-          {/* Raccourcis */}
-          <span className="text-2xs text-gray-400 font-bold uppercase tracking-wider mr-1">Période :</span>
-          {shortcuts.map(([key, label]) => (
-            <button key={key} onClick={() => applyDateShortcut(key)}
-              className="px-3 py-0.5 text-xs font-bold border border-gray-200 rounded-full bg-white text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 transition-all">
-              {label}
+        {/* ── Filtres actifs ── */}
+        {activeFilterCount > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filters.villeDepart  && <FiltreActif label={`Départ : ${filters.villeDepart}`}   onRemove={() => setFilter('villeDepart', '')} />}
+            {filters.villeArrivee && <FiltreActif label={`Arrivée : ${filters.villeArrivee}`} onRemove={() => setFilter('villeArrivee', '')} />}
+            {filters.status       && <FiltreActif label={formatStatut(filters.status)}         onRemove={() => setFilter('status', '')} />}
+            {filters.typeVol      && <FiltreActif label={`Type : ${filters.typeVol}`}          onRemove={() => setFilter('typeVol', '')} />}
+            {search               && <FiltreActif label={`« ${search} »`}                      onRemove={() => setSearch('')} />}
+            <button type="button" onClick={clearAllFilters}
+              className="ml-1 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-red-600">
+              <FiX size={11} /> Tout effacer
             </button>
-          ))}
-
-          {/* Séparateur */}
-          {activeFilterCount > 0 && <span className="w-px h-4 bg-gray-200 mx-1" />}
-
-          {/* Badges filtres actifs */}
-          {filters.villeDepart   && <ActiveFilterBadge label={`Départ: ${filters.villeDepart}`}   onRemove={() => setFilter('villeDepart', '')} />}
-          {filters.villeArrivee  && <ActiveFilterBadge label={`Arrivée: ${filters.villeArrivee}`} onRemove={() => setFilter('villeArrivee', '')} />}
-          {filters.status        && <ActiveFilterBadge label={`Statut: ${filters.status}`}         onRemove={() => setFilter('status', '')} />}
-          {filters.typeVol       && <ActiveFilterBadge label={`Type: ${filters.typeVol}`}          onRemove={() => setFilter('typeVol', '')} />}
-          {search                && <ActiveFilterBadge label={`Recherche: ${search}`}              onRemove={() => setSearch('')} />}
-
-          {/* Compteur + reset — à droite */}
-          <div className="ml-auto flex items-center gap-3">
-            {!loading && (
-              <span className="text-xs text-gray-400 font-medium">
-                {filtered.length} / {passagers.length} sur cette page — {meta.total} au total
+            {filtered.length !== passagers.length && (
+              <span className="ml-auto text-2xs text-slate-400">
+                {filtered.length} sur {passagers.length} affichés sur cette page
               </span>
             )}
-            {activeFilterCount > 0 && (
-              <button onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 text-xs font-bold text-red-500 bg-red-50 hover:bg-red-100 px-3 py-1 rounded-xl transition-all">
-                <FiX size={11} /> Réinitialiser ({activeFilterCount})
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* ── États loading / error ── */}
-        {loading && <p className="px-6 py-4 text-sm text-gray-400 italic">Chargement…</p>}
-        {error   && <p className="px-6 py-4 text-sm text-red-500 font-medium">{error}</p>}
-
-        {/* ── Tableau ── */}
-        {!loading && !error && (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-50 text-sm">
-              <thead className="bg-blue-800">
-                <tr className="text-2xs font-bold text-white uppercase tracking-wider">
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Date départ</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Heure départ</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Heure arrivée</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Passager</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">PNR</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Owner</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Vol</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Itinéraire</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Type</th>
-                  <th className="px-5 py-4 text-left whitespace-nowrap">Statut</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50 bg-white">
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="px-6 py-16 text-center text-gray-400 italic text-sm">
-                      Aucun passager trouvé pour cette période.
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((p: Passager, idx: number) => (
-                    <tr key={`${p.pnr}-${p.nom}-${idx}`}
-                      className="hover:bg-indigo-50/20 transition-colors">
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">
-                        {new Date(p.dateDepart).toLocaleDateString('fr-FR')}
-                      </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.heureDepart}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.heureArrive}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">{p.nom}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className="bg-indigo-50 text-indigo-600 text-xs font-bold px-2.5 py-0.5 rounded-full">
-                          {p.pnr}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.owner}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.numeroVol}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.itineraire}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap text-gray-600">{p.typeVol}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${statusStyle[p.status] ?? 'bg-gray-100 text-gray-600'}`}>
-                          {formatStatut(p.status)}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
           </div>
         )}
-        {!loading && !error && (
+
+        <MessageAdmin texte={error} erreur />
+
+        <TableauAdmin
+          colonnes={colonnes}
+          lignes={filtered}
+          cleLigne={(p) => `${p.pnr}-${p.nom}-${p.numeroVol}-${p.dateDepart}`}
+          chargement={loading}
+          filtres={filtresBarre}
+          totalServeur={meta.total}
+          libelleCompte="passager"
+          vide={passagers.length === 0 ? 'Aucun passager pour cette période.' : 'Aucun passager pour ces filtres sur cette page.'}
+        />
+
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <Pagination
             meta={meta}
             onPageChange={setPage}
             onLimitChange={(l) => { setLimit(l); setPage(1); }}
             itemLabel="passager"
           />
-        )}
+        </div>
       </div>
-    </div>
+    </PageAdmin>
   );
 };
 
