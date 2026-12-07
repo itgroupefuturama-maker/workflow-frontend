@@ -1,6 +1,5 @@
 // Petits blocs de présentation partagés par les fiches du panneau (client facturé et bénéficiaire).
 import type { ReactNode } from 'react';
-import { FiClock } from 'react-icons/fi';
 
 export function Carte({ titre, children }: { titre: string; children: ReactNode }) {
   return (
@@ -38,7 +37,8 @@ export interface OngletFiche<T extends string> {
   alerte?: boolean;
 }
 
-/** Barre d'onglets de la fiche (icône + libellé + pastille éventuelle). */
+/** Barre d'onglets de la fiche (icône + libellé + pastille éventuelle).
+ *  Chaque onglet prend la largeur de son libellé : 5 parts égales seraient trop étroites à 380 px. */
 export function OngletsFiche<T extends string>({ onglets, actif, onChange }: { onglets: OngletFiche<T>[]; actif: T; onChange: (id: T) => void }) {
   return (
     <nav className="flex shrink-0 border-b border-slate-200 bg-white" role="tablist" aria-label="Sections de la fiche client">
@@ -50,7 +50,7 @@ export function OngletsFiche<T extends string>({ onglets, actif, onChange }: { o
             role="tab"
             aria-selected={estActif}
             onClick={() => onChange(o.id)}
-            className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-xs font-medium transition-colors ${
+            className={`relative flex min-w-0 flex-auto flex-col items-center gap-0.5 px-1.5 pb-2 pt-2.5 text-xs font-medium transition-colors ${
               estActif ? 'text-marine' : 'text-slate-400 hover:text-slate-700'
             }`}
           >
@@ -69,19 +69,6 @@ export function OngletsFiche<T extends string>({ onglets, actif, onChange }: { o
         );
       })}
     </nav>
-  );
-}
-
-/** Bouton « Historique » sur la ligne du nom du client (libère une place dans la barre d'onglets). */
-export function BoutonHistorique({ actif, onClick }: { actif: boolean; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={actif}
-      title={actif ? 'Revenir aux onglets de la fiche' : 'Dernières transactions du client'}
-      className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-semibold ring-1 transition-colors ${
-        actif ? 'bg-marine text-white ring-marine' : 'bg-white text-marine ring-ciel/50 hover:bg-ciel-clair'
-      }`}>
-      <FiClock size={12} /> Historique
-    </button>
   );
 }
 

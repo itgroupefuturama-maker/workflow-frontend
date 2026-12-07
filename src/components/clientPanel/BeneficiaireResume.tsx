@@ -1,6 +1,6 @@
 // Fiche d'un client bénéficiaire dans le panneau (FRONTEND_PROMPT_NOTES_BENEFICIAIRE_DIRECT.md).
 // Plus légère que la fiche facturé : pas de crédit, pas de création de dossier.
-//   en-tête fixe (identité), puis Infos · Notes · Clients facturés.
+//   en-tête fixe (identité), puis Infos · Profil & notes · Clients facturés · Historique.
 // Données :
 //   • GET /client-beneficiaires/:id                              → identité + factures[].clientFacture ;
 //   • GET /clientbeneficiaire-infos/clientbeneficiaire/:id       → documents de voyage, téléphone, naissance…
@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
   FiPhone, FiMessageCircle, FiUser, FiCalendar, FiFlag, FiChevronRight, FiPaperclip,
-  FiExternalLink, FiInfo, FiSliders, FiFileText, FiBriefcase, FiLoader,
+  FiExternalLink, FiInfo, FiSliders, FiBriefcase, FiLoader, FiClock,
 } from 'react-icons/fi';
 import axiosInstance from '../../service/Axios';
 import { API_URL } from '../../service/env';
@@ -27,10 +27,10 @@ import ProfilClientCarte from '../profilClient/ProfilClientCarte';
 import CartesFideliteBeneficiaire from './CartesFideliteBeneficiaire';
 import { useContexteDossier } from './useContexteDossier';
 import { AVATAR, initiales, formatDate, DOC_LABEL, CATEGORIE_LABEL, validite } from './ficheUtils';
-import { BoutonHistorique, Carte, FOND_ENTETE_FICHE, Ligne, OngletsFiche, type OngletFiche } from './FicheBlocs';
+import { Carte, FOND_ENTETE_FICHE, Ligne, OngletsFiche, type OngletFiche } from './FicheBlocs';
 import HistoriqueApercu from './historique/HistoriqueApercu';
 
-type Onglet = 'infos' | 'profil' | 'notes' | 'factures' | 'historique';
+type Onglet = 'infos' | 'profil' | 'factures' | 'historique';
 
 interface FactureLiee { id: string; code: string; libelle: string; statut: string; typeClient?: string | null }
 
@@ -139,9 +139,9 @@ export default function BeneficiaireResume({ beneficiaireId }: { beneficiaireId:
 
   const ONGLETS: OngletFiche<Onglet>[] = [
     { id: 'infos', label: 'Infos', icon: <FiInfo size={14} /> },
-    { id: 'profil', label: 'Profil', icon: <FiSliders size={14} /> },
-    { id: 'notes', label: 'Notes', icon: <FiFileText size={14} /> },
+    { id: 'profil', label: 'Profil & notes', icon: <FiSliders size={14} /> },
     { id: 'factures', label: 'Clients facturés', icon: <FiBriefcase size={14} />, pastille: factures.length || undefined },
+    { id: 'historique', label: 'Historique', icon: <FiClock size={14} /> },
   ];
 
   return (
@@ -162,10 +162,7 @@ export default function BeneficiaireResume({ beneficiaireId }: { beneficiaireId:
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-2">
-              <h2 className="min-w-0 flex-1 truncate text-base font-bold leading-tight text-slate-900" title={benef.libelle}>{benef.libelle}</h2>
-              <BoutonHistorique actif={onglet === 'historique'} onClick={() => setOnglet((o) => (o === 'historique' ? 'infos' : 'historique'))} />
-            </div>
+            <h2 className="truncate text-base font-bold leading-tight text-slate-900" title={benef.libelle}>{benef.libelle}</h2>
             <CategorieClientVedette type={benef.typeClient} className="mt-1.5" />
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-2xs">
               <span className="rounded border border-ciel/40 bg-ciel-clair px-1.5 py-0.5 font-semibold text-cyan-800">Bénéficiaire</span>
@@ -263,11 +260,12 @@ export default function BeneficiaireResume({ beneficiaireId }: { beneficiaireId:
             </div>
           </div>
         ) : onglet === 'profil' ? (
-          <ProfilClientCarte cible="BENEFICIAIRE" clientId={benef.id} />
+          <div className="flex flex-col gap-4">
+            <ProfilClientCarte cible="BENEFICIAIRE" clientId={benef.id} />
+            <ClientNotesSection clientType="BENEFICIAIRE" clientId={benef.id} candidats={facturesRefs} module={moduleDossier} />
+          </div>
         ) : onglet === 'historique' ? (
           <HistoriqueApercu clientType="BENEFICIAIRE" clientId={benef.id} />
-        ) : onglet === 'notes' ? (
-          <ClientNotesSection clientType="BENEFICIAIRE" clientId={benef.id} candidats={facturesRefs} module={moduleDossier} />
         ) : factures.length === 0 ? (
           <p className="py-8 text-center text-xs italic text-slate-400">Ce bénéficiaire n’est rattaché à aucun client facturé.</p>
         ) : (

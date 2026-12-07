@@ -1,12 +1,13 @@
 // Fiche d'un client facturé dans le panneau, organisée en onglets pour rester lisible à 380 px :
-//   en-tête fixe (identité + « Nouveau dossier »), puis Infos · Notes · Bénéficiaires · Historique · Crédit.
+//   en-tête fixe (identité + « Nouveau dossier »), puis Infos · Profil & notes · Bénéficiaires · Historique · Crédit.
+// Profil et notes partagent un onglet (peu de contenu par client) : le profil en haut, les notes dessous.
 // La création rapide remplace le contenu des onglets le temps de la saisie.
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
   FiMail, FiPhone, FiMapPin, FiMessageCircle, FiUser, FiChevronDown, FiChevronRight,
-  FiExternalLink, FiClock, FiInfo, FiSliders, FiFileText, FiUsers, FiCreditCard, FiFolderPlus,
+  FiExternalLink, FiClock, FiInfo, FiSliders, FiUsers, FiCreditCard, FiFolderPlus,
 } from 'react-icons/fi';
 import type { AppDispatch } from '../../app/store';
 import type { ClientFactureDetail } from '../../app/back_office/clientFacturesSlice';
@@ -24,10 +25,10 @@ import type { ClientRef } from './notes/clientNotes';
 import { useContexteDossier } from './useContexteDossier';
 import PreferencesBeneficiaire from './PreferencesBeneficiaire';
 import { AVATAR, initiales, formatDate } from './ficheUtils';
-import { BoutonHistorique, Carte, FOND_ENTETE_FICHE, Ligne, OngletsFiche, type OngletFiche } from './FicheBlocs';
+import { Carte, FOND_ENTETE_FICHE, Ligne, OngletsFiche, type OngletFiche } from './FicheBlocs';
 import ProfilClientCarte from '../profilClient/ProfilClientCarte';
 
-type Onglet = 'infos' | 'profil' | 'notes' | 'beneficiaires' | 'historique' | 'credit';
+type Onglet = 'infos' | 'profil' | 'beneficiaires' | 'historique' | 'credit';
 
 const PROFIL_RISQUE: Record<string, string> = {
   FAIBLE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -70,9 +71,9 @@ export default function ClientFactureResume({ client, recharge = 0 }: { client: 
 
   const ONGLETS: OngletFiche<Onglet>[] = [
     { id: 'infos', label: 'Infos', icon: <FiInfo size={14} /> },
-    { id: 'profil', label: 'Profil', icon: <FiSliders size={14} /> },
-    { id: 'notes', label: 'Notes', icon: <FiFileText size={14} /> },
+    { id: 'profil', label: 'Profil & notes', icon: <FiSliders size={14} /> },
     { id: 'beneficiaires', label: 'Bénéficiaires', icon: <FiUsers size={14} />, pastille: nbBenef || undefined },
+    { id: 'historique', label: 'Historique', icon: <FiClock size={14} /> },
     { id: 'credit', label: 'Crédit', icon: <FiCreditCard size={14} />, alerte: !!credit.credit?.depassement },
   ];
 
@@ -94,11 +95,7 @@ export default function ClientFactureResume({ client, recharge = 0 }: { client: 
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-2">
-              <h2 className="min-w-0 flex-1 truncate text-base font-bold leading-tight text-slate-900" title={client.libelle}>{client.libelle}</h2>
-              <BoutonHistorique actif={onglet === 'historique' && !creation}
-                onClick={() => { setCreation(false); setOnglet((o) => (o === 'historique' ? 'infos' : 'historique')); }} />
-            </div>
+            <h2 className="truncate text-base font-bold leading-tight text-slate-900" title={client.libelle}>{client.libelle}</h2>
             <CategorieClientVedette type={client.typeClient} className="mt-1.5" />
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-2xs">
               <span className="font-mono text-slate-500">{client.code}</span>
@@ -174,9 +171,10 @@ export default function ClientFactureResume({ client, recharge = 0 }: { client: 
             </Carte>
           </div>
         ) : onglet === 'profil' ? (
-          <ProfilClientCarte cible="FACTURE" clientId={client.id} />
-        ) : onglet === 'notes' ? (
-          <ClientNotesSection clientType="FACTURE" clientId={client.id} candidats={beneficiairesRefs} module={moduleDossier} />
+          <div className="flex flex-col gap-4">
+            <ProfilClientCarte cible="FACTURE" clientId={client.id} />
+            <ClientNotesSection clientType="FACTURE" clientId={client.id} candidats={beneficiairesRefs} module={moduleDossier} />
+          </div>
         ) : onglet === 'beneficiaires' ? (
           !nbBenef ? (
             <p className="py-8 text-center text-xs italic text-slate-400">Aucun bénéficiaire.</p>
