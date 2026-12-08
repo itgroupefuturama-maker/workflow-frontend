@@ -9,7 +9,7 @@ import {
   type TypeDocIdentite,
 } from '../../../app/portail_client/clientBeneficiaireInfosSlice';
 import type { AppDispatch, RootState } from '../../../app/store';
-import { API_URL } from '../../../service/env';
+import { urlFichier } from '../../../service/env';
 import {
   FiArrowLeft, FiUpload, FiLoader, FiFileText,
   FiEdit2, FiX, FiUser, FiCheck, FiPhone, FiCalendar, FiClock,
@@ -425,7 +425,7 @@ export default function ClientBeneficiaireInfosForm() {
                       <div className="flex items-center gap-2">
                         {info.document && (
                           <a
-                            href={`${API_URL}/${info.document}`}
+                            href={urlFichier(info.document)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="p-2 rounded-lg border border-[#e8e2db] text-[#6b5e52]

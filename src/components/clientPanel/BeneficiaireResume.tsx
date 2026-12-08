@@ -12,7 +12,7 @@ import {
   FiExternalLink, FiInfo, FiSliders, FiBriefcase, FiLoader, FiClock,
 } from 'react-icons/fi';
 import axiosInstance from '../../service/Axios';
-import { API_URL } from '../../service/env';
+import { urlFichier } from '../../service/env';
 import type { AppDispatch } from '../../app/store';
 import { selectPanelClientFacture } from '../../app/front_office/clientPanelSlice';
 import type { ClientBeneficiaireInfo } from '../../app/portail_client/clientBeneficiaireInfosSlice';
@@ -48,7 +48,7 @@ interface BeneficiairePanel {
 
 /** Lien du fichier joint d'un document (même construction que la page Documents clients) */
 const urlPieceJointe = (chemin: string) =>
-  /^https?:\/\//.test(chemin) ? chemin : `${API_URL}/${chemin.replace(/^\//, '')}`;
+  /^https?:\/\//.test(chemin) ? chemin : urlFichier(chemin.replace(/^\//, ''));
 
 export default function BeneficiaireResume({ beneficiaireId }: { beneficiaireId: string }) {
   const navigate = useNavigate();

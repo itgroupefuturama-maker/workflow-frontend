@@ -6,7 +6,7 @@ import { Upload, Loader2, CheckCircle2, Paperclip } from "lucide-react";
 import type { AppDispatch } from "../../../../../app/store";
 import type { RootState } from "../../../../../app/store";
 import StatusBadge from "./StatusBadge";
-import { API_URL } from "../../../../../service/env";
+import { urlFichier } from "../../../../../service/env";
 import { useParams } from "react-router-dom";
 
 const DocumentRow = ({ doc }: { doc: UserDocument }) => {
@@ -72,7 +72,7 @@ const DocumentRow = ({ doc }: { doc: UserDocument }) => {
       {/* Fichier joint existant */}
       {uploadedName && (
         <a
-          href={`${API_URL}${pj}`}
+          href={urlFichier(pj)}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 text-xs text-blue-600 hover:text-blue-800 bg-white border border-gray-200 hover:border-blue-300 rounded-lg px-3 py-2 transition"

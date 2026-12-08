@@ -13,7 +13,7 @@ import { fetchClientFactureById } from '../../../../../../app/back_office/client
 import StatusBadge from '../../components/StatusBadge';
 import CreateAccesPortailModal from '../../components/CreateAccesPortailModal';
 // import PassagerDetailModal from '../../components/PassagerDetailModal';
-import { API_URL, PORTAIL_VIA_API } from '../../../../../../service/env';
+import { PORTAIL_VIA_API, urlFichier } from '../../../../../../service/env';
 import TabContainer from '../../../../../../layouts/TabContainer';
 import { VisaHeader } from '../../components/VisaHeader';
 import SubmitVisaLigneModal from '../../components/SubmitVisaLigneModal';
@@ -685,7 +685,7 @@ const PageDetailVisa = () => {
                                                         {/* PDF portail (identifiants générés par l'ancien portail : pas en production) */}
                                                         {!PORTAIL_VIA_API && detail.pdfLogin && (
                                                         <a
-                                                          href={`${API_URL}/${detail.pdfLogin}`}
+                                                          href={urlFichier(detail.pdfLogin)}
                                                           target="_blank"
                                                           rel="noreferrer"
                                                           className="px-2 py-1 text-2xs font-semibold bg-sky-500 text-white rounded-lg hover:bg-sky-600 transition"

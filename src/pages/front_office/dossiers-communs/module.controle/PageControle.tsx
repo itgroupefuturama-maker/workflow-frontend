@@ -9,7 +9,7 @@ import type { AppDispatch, RootState } from '../../../../app/store';
 import { fetchControles } from '../../../../app/front_office/parametre_controle/controleSlice';
 import EnTeteControle from '../../../../components/ui/EnTeteControle';
 import { beneficiairesDeLigne, libellePartenaire, numerosBilletDeLigne, STATUT_FC, TYPE_PARTENAIRE, TYPE_PJ } from '../../../../utils/controleAffichage';
-import { API_URL } from '../../../../service/env';
+import { urlFichier } from '../../../../service/env';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const formatDate = (iso: string) => {
@@ -309,7 +309,7 @@ const PageControle = () => {
         ) : (
           <div className="flex flex-col gap-1">
             {item.pjControle.map(pj => (
-              <a key={pj.id} href={`${API_URL}/${pj.url}`} target="_blank" rel="noopener noreferrer"
+              <a key={pj.id} href={urlFichier(pj.url)} target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-700 hover:text-slate-950 hover:underline">
                 <FiFileText size={12} className="text-slate-400" /> {TYPE_PJ[pj.type] ?? pj.type}
                 {/\.pdf$/i.test(pj.url) && <span className="text-2xs font-semibold text-red-600">PDF</span>}

@@ -10,7 +10,7 @@ import { fetchClientFactureById } from '../../../../../../app/back_office/client
 import TabContainer from '../../../../../../layouts/TabContainer';
 import { AssuranceHeader } from '../../components/AssuranceHeader';
 import DossierActifCard from '../../../../../../components/CarteDossierActif/DossierActifCard';
-import { API_URL, PORTAIL_VIA_API } from '../../../../../../service/env';
+import { PORTAIL_VIA_API, urlFichier } from '../../../../../../service/env';
 import { FiArrowRight, FiFile } from 'react-icons/fi';
 import PageSkeleton from '../../../../../../components/ui/PageSkeleton';
 import { fmtDate, fmtNum } from '../../utils/formatters';
@@ -108,7 +108,7 @@ const PageDetailAssurance = () => {
                 {/* Identifiants générés par l'ancien portail : pas en production (réponse backend ROUTES_PORTAIL_CLIENT §3) */}
                 {!PORTAIL_VIA_API && detail.assuranceEntete?.pdfLogin && (
                 <a
-                  href={`${API_URL}/${detail.assuranceEntete?.pdfLogin}`}
+                  href={urlFichier(detail.assuranceEntete?.pdfLogin)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-2xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-orange-600 hover:border-orange-200 transition shadow-sm"
@@ -430,7 +430,7 @@ const PageDetailAssurance = () => {
                           </td>
                           <td className="px-4 py-2.5 whitespace-nowrap">
                             <a
-                              href={`${API_URL}/${doc.pj}`}
+                              href={urlFichier(doc.pj)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 text-2xs font-semibold text-indigo-600 hover:text-indigo-800 transition"

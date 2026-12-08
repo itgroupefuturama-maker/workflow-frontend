@@ -22,7 +22,7 @@ import { fetchPreferencesBeneficiaire } from '../../app/back_office/clientFactur
 import PreferencesInlinePanel from './Hotel/PreferencesInlinePanel';
 import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { API_URL } from '../../service/env';
+import { urlFichier } from '../../service/env';
 import { ChampPreuve } from '../ui/Preuve';
 import type { PackageGroupeResume } from '../../app/front_office/packageTypes';
 import PassagersPackagePicker from './PassagersPackagePicker';
@@ -52,7 +52,7 @@ const fmt = (val?: number | null, suffix = '') =>
 
 // Le back renvoie un chemin relatif (ex. "uploads/…") ; on garde une URL déjà absolue telle quelle.
 const fichierUrl = (chemin: string) =>
-  /^https?:\/\//i.test(chemin) ? chemin : `${String(API_URL ?? '').replace(/\/+$/, '')}/${chemin.replace(/^\/+/, '')}`;
+  urlFichier(chemin);
 
 const formatDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
 

@@ -14,7 +14,7 @@ import type { PdfAudience, PdfDesignId } from '../../../module.pdf/pdf.generatio
 import { ModalHotelPdfSelector } from '../../components/ModalHotelPdfSelector';
 import { useHotelPdf } from '../../../module.pdf/pdf.generation/hooks/usePdfGenerator';
 import ApprouverDevisModal, { type DeviseOption } from '../../../../../../components/modals/Hotel/ApprouverDevisModal';
-import { API_URL } from '../../../../../../service/env';
+import { urlFichier } from '../../../../../../service/env';
 import { useAuthorization } from '../../../../../../hooks/useAuthorization';
 import PageSkeleton from '../../../../../../components/ui/PageSkeleton';
 import { formatStatut } from '../../../../../../utils/statut';
@@ -375,7 +375,7 @@ export default function PageHotelDevis() {
 
                     {/* PDF Direction — voir */}
                     {/* <button
-                      onClick={() => urlPdfDirection && window.open(`${API_URL}/${urlPdfDirection}`, '_blank')}
+                      onClick={() => urlPdfDirection && window.open(urlFichier(urlPdfDirection), '_blank')}
                       disabled={!urlPdfDirection || actionLoading === 'pdfDirection'}
                       className="flex items-center gap-2 px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-colors disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed"
                     >
@@ -411,7 +411,7 @@ export default function PageHotelDevis() {
 
                     {/* PDF Client — voir */}
                     {/* <button
-                      onClick={() => urlPdfClient && window.open(`${API_URL}/${urlPdfClient}`, '_blank')}
+                      onClick={() => urlPdfClient && window.open(urlFichier(urlPdfClient), '_blank')}
                       disabled={!urlPdfClient || actionLoading === 'pdfClient'}
                       className="flex items-center gap-2 px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-colors disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed"
                     >
@@ -591,7 +591,7 @@ export default function PageHotelDevis() {
                                 <div>
                                   <p className="text-gray-500 text-xs uppercase tracking-wide mb-0.5">Preuve client</p>
                                   <a
-                                    href={`${API_URL}/${devis.urlPreuveApprobation}`}
+                                    href={urlFichier(devis.urlPreuveApprobation)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="text-indigo-600 text-sm font-medium hover:underline"

@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { History } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../app/store';
 import { fetchControlesByDossier } from '../../../../app/front_office/parametre_controle/controleSlice';
-import { API_URL } from '../../../../service/env';
+import { urlFichier } from '../../../../service/env';
 import { FiFileText } from 'react-icons/fi';
 import EnTeteControle from '../../../../components/ui/EnTeteControle';
 import { libellePartenaire, STATUT_FC, TYPE_PARTENAIRE, TYPE_PJ } from '../../../../utils/controleAffichage';
@@ -254,7 +254,7 @@ const EvolutionClientTable: React.FC<{ prestationId: string; moduleName?: string
                           {item.pjControle.map((pj) => (
                             <a
                               key={pj.id}
-                              href={`${API_URL}/${pj.url}`}
+                              href={urlFichier(pj.url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-xs hover:bg-indigo-100 transition-colors"

@@ -8,7 +8,7 @@
 // Tant que le serveur n'a pas répondu, on utilise les valeurs initiales confirmées par l'agence.
 import { useSyncExternalStore } from 'react';
 import axiosInstance from '../service/Axios';
-import { API_URL } from '../service/env';
+import { urlFichier } from '../service/env';
 import { configurerToasts, type PositionToast } from '../components/Toast/toastStore';
 
 export type PositionNotification = 'HAUT_DROITE' | 'HAUT_GAUCHE' | 'HAUT_CENTRE' | 'BAS_DROITE' | 'BAS_GAUCHE' | 'BAS_CENTRE';
@@ -91,7 +91,7 @@ export const agence = (): ParametresAgence => etat.parametres;
 export const imagesAgence = (): ImagesAgence => etat.images;
 
 export const urlFichierAgence = (chemin: string | null | undefined): string | null =>
-  !chemin ? null : /^(https?:|data:)/.test(chemin) ? chemin : `${API_URL}/${chemin.replace(/^\//, '')}`;
+  !chemin ? null : /^(https?:|data:)/.test(chemin) ? chemin : urlFichier(chemin.replace(/^\//, ''));
 
 const POSITION_TOAST: Record<PositionNotification, PositionToast> = {
   HAUT_DROITE: 'top-right', HAUT_GAUCHE: 'top-left', HAUT_CENTRE: 'top-center',

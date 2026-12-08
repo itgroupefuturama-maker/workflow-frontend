@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { fetchAllClientBeneficiaireInfosPaginated } from '../../../../app/portail_client/clientBeneficiaireInfosSlice';
 import type { AppDispatch, RootState } from '../../../../app/store';
 import { useNavigate } from 'react-router-dom';
-import { API_URL } from '../../../../service/env';
+import { urlFichier } from '../../../../service/env';
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
 import Pagination from '../../../../components/Pagination';
 
@@ -482,7 +482,7 @@ const PagePassport: React.FC = () => {
                         <td className="px-4 py-2.5">
                           {info.document ? (
                             <a
-                              href={`${API_URL}/${info.document}`}
+                              href={urlFichier(info.document)}
                               target="_blank" rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               className="text-2xs text-blue-500 hover:text-blue-700 transition-colors"

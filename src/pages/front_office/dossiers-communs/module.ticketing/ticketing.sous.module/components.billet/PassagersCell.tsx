@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { BilletEntete, BilletLigne } from '../../../../../../app/front_office/billetSlice';
 import { formatStatut } from '../../../../../../utils/statut';
 import { AlertTriangle, ChevronDown, Clock, FileText, IdCard } from 'lucide-react';
-import { API_URL } from '../../../../../../service/env';
+import { urlFichier } from '../../../../../../service/env';
 import { MiniaturePreuve } from '../../../../../../components/ui/Preuve';
 
 // « Reporter » : bouton masqué en attendant la réponse du backend / métier
@@ -115,7 +115,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                 <div className="flex shrink-0 items-center">
                   {/* E-billet de la compagnie (fichier joint à l'achat) */}
                   {b.pjBillet && (
-                    <a href={`${API_URL}/${b.pjBillet}`} target="_blank" rel="noopener noreferrer"
+                    <a href={urlFichier(b.pjBillet)} target="_blank" rel="noopener noreferrer"
                       className={iconBtn} title="E-billet de la compagnie (joint à l'achat)" aria-label="E-billet de la compagnie">
                       <FileText size={15} />
                     </a>
@@ -145,7 +145,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                     <dd className="truncate text-slate-700">{info?.typeDoc ? formatStatut(info.typeDoc) : '—'}</dd>
                     <dd className="truncate">
                       {info?.document ? (
-                        <a href={`${API_URL}/${info.document}`} target="_blank" rel="noopener noreferrer"
+                        <a href={urlFichier(info.document)} target="_blank" rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-blue-600 hover:underline"
                           title="Ouvrir le fichier du document">
                           <FileText size={11} className="shrink-0" />

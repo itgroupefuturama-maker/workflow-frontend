@@ -12,6 +12,15 @@ export const API_URL_PORTAIL: string | undefined = import.meta.env.VITE_API_URL_
 // API_URL, comportement inchangé.
 export const API_PROXY_URL = import.meta.env.VITE_API_PROXY_URL || API_URL;
 
+/**
+ * Lien vers un fichier du backend (`uploads/...`, PDF générés) pour `<img src>`, `<a href>`, `window.open`.
+ * Depuis la mise en ligne, `/uploads` exige la connexion (cookie access_token, 2026-12-04_FICHIERS_PROTEGES_MISE_EN_LIGNE.md).
+ * En dev, un lien direct vers VITE_API_URL est cross-site : le cookie SameSite=Lax ne part pas → 401, image vide.
+ * On passe donc par la même base que les appels API (proxy /api en dev, /api en prod).
+ */
+export const urlFichier = (chemin: string): string =>
+  /^(https?:|data:|blob:)/.test(chemin) ? chemin : `${API_PROXY_URL}/${chemin.replace(/^\//, '')}`;
+
 // Socket.io. En local, VITE_API_URL est une URL complète (http://pc-portable-back:5050) : on s'y connecte
 // directement, comme avant. En production, l'API est servie sur le même domaine que le front, derrière
 // nginx (VITE_API_URL=/api) : on se connecte alors au domaine courant (`undefined`) et nginx relaie
@@ -28,5 +37,5 @@ export const PORTAIL_VIA_API = !API_URL_PORTAIL;
 /** Lien vers un fichier du portail (`doc.pj`) */
 export const urlFichierPortail = (chemin: string): string =>
   /^https?:\/\//.test(chemin) ? chemin
-    : PORTAIL_VIA_API ? `${API_URL}/${chemin.replace(/^\//, '')}`
+    : PORTAIL_VIA_API ? urlFichier(chemin)
     : `${API_URL_PORTAIL}${chemin}`;

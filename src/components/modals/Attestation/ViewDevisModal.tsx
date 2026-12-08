@@ -1,6 +1,6 @@
 // ViewDevisModal.tsx
 import React from 'react';
-import { API_URL } from '../../../service/env';
+import { API_PROXY_URL } from '../../../service/env';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 
 interface ViewDevisModalProps {
@@ -22,7 +22,7 @@ const ViewDevisModal: React.FC<ViewDevisModalProps> = ({
   if (!isOpen) return null;
 
   const handleOpenPdfPerson = () => {
-    const pdfUrl = `${API_URL}/attestation/pdf/${devisData.clientBeneficiaire.id}/${devisData.attestationEntete.id}`;
+    const pdfUrl = `${API_PROXY_URL}/attestation/pdf/${devisData.clientBeneficiaire.id}/${devisData.attestationEntete.id}`;
     // Option 1 : Ouvrir dans un nouvel onglet (recommandé pour PDF)
     window.open(pdfUrl, '_blank', 'noopener,noreferrer');
   };

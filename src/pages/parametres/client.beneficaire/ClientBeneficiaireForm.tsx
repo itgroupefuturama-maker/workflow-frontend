@@ -22,7 +22,7 @@ import {
 } from '../../../app/portail_client/clientBeneficiaireInfosSlice';
 import { fetchGoogleCalendarAuthUrl } from '../../../app/front_office/parametre_utilisateur/userSlice';
 import type { RootState, AppDispatch } from '../../../app/store';
-import { API_URL } from '../../../service/env';
+import { urlFichier } from '../../../service/env';
 import { toast } from '../../../components/Toast/toast';
 import QualiteBeneficiaireChamp from '../../front_office/dossiers-communs/module.parametre/Package/QualiteBeneficiaireChamp';
 import {
@@ -523,7 +523,7 @@ export default function ClientBeneficiaireFormPage() {
                         <span className={`${badge} hidden shrink-0 sm:inline-flex ${v.cls}`}>{v.texte}</span>
                         <div className="flex shrink-0 items-center gap-1">
                           {info.document && (
-                            <a href={`${API_URL}/${info.document}`} target="_blank" rel="noopener noreferrer" title="Voir le document"
+                            <a href={urlFichier(info.document)} target="_blank" rel="noopener noreferrer" title="Voir le document"
                               className="flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-100">
                               <FiFileText size={13} /> PDF
                             </a>

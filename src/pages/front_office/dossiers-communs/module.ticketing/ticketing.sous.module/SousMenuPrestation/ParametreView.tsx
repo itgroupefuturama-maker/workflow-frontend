@@ -15,7 +15,7 @@ import ServiceSpecifiqueListe from '../../../module.parametre/ServiceSpecifique/
 import ItineraireListe from './ItineraireListe';
 import PackageListe from '../../../module.parametre/Package/PackageListe';
 import QualiteListe from '../../../module.parametre/Package/QualiteListe';
-import { API_URL } from '../../../../../../service/env';
+import { urlFichier } from '../../../../../../service/env';
 import { Globe } from 'lucide-react';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
@@ -238,7 +238,7 @@ export default function ParametreView({ module: moduleImpose }: { module?: strin
                           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                             <div className="flex min-w-0 items-center gap-3">
                               {paysDetails.photo ? (
-                                <img src={`${API_URL}/${paysDetails.photo}`} alt={paysDetails.pays}
+                                <img src={urlFichier(paysDetails.photo)} alt={paysDetails.pays}
                                   className="h-11 w-16 shrink-0 rounded-md object-cover ring-1 ring-slate-200" />
                               ) : (
                                 <span className="flex h-11 w-16 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-300"><Globe size={18} /></span>

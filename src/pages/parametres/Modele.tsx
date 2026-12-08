@@ -9,7 +9,7 @@ import {
 } from '../../app/back_office/modelesSlice';
 import type { RootState, AppDispatch } from '../../app/store';
 import type { Modele, ModuleRef } from '../../app/back_office/modelesSlice';
-import { API_URL } from '../../service/env';
+import { urlFichier } from '../../service/env';
 import { FiPlus, FiFileText, FiExternalLink, FiEdit2, FiPower, FiActivity, FiTrash2 } from 'react-icons/fi';
 import AuditModal from '../../components/AuditModal';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -121,7 +121,7 @@ const ModelesPage = () => {
     {
       cle: 'document', titre: 'Modèle document', className: 'whitespace-nowrap',
       rendu: (m) => (
-        <a href={`${API_URL}/${m.modeleDocument}`} target="_blank" rel="noopener noreferrer"
+        <a href={urlFichier(m.modeleDocument)} target="_blank" rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-marine ring-1 ring-blue-100 hover:bg-ciel-clair/50">
           <FiFileText size={13} /> Consulter le PDF <FiExternalLink size={11} className="opacity-60" />
         </a>

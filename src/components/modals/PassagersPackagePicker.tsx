@@ -8,7 +8,7 @@ import {
 } from '../../app/front_office/parametre_ticketing/beneficiairesPackageApi';
 import type { QualiteResume } from '../../app/front_office/packageTypes';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { API_URL } from '../../service/env';
+import { urlFichier } from '../../service/env';
 import PersonneExterneModal, { type PassagerChoisi } from './PersonneExterneModal';
 
 interface Props {
@@ -24,7 +24,7 @@ interface Props {
 }
 
 const fichierUrl = (chemin: string) =>
-  /^https?:\/\//i.test(chemin) ? chemin : `${String(API_URL ?? '').replace(/\/+$/, '')}/${chemin.replace(/^\/+/, '')}`;
+  urlFichier(chemin);
 const formatDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
 
 export default function PassagersPackagePicker({

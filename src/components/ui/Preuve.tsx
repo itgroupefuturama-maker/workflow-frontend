@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo } from 'react';
 import { FiFileText, FiUploadCloud, FiX } from 'react-icons/fi';
-import { API_URL } from '../../service/env';
+import { urlFichier } from '../../service/env';
 
 import { PREUVE_ACCEPT, estPdf, validerFichierPreuve } from './preuveFichier';
 
@@ -97,7 +97,7 @@ export function MiniaturePreuve({
   chemin, libelle, taille = 'md',
 }: { chemin?: string | null; libelle: string; taille?: 'sm' | 'md' }) {
   if (!chemin) return <span className="text-sm italic text-slate-400">—</span>;
-  const url = `${API_URL}/${chemin}`;
+  const url = urlFichier(chemin);
   const dims = taille === 'sm' ? 'h-8 w-10' : 'h-10 w-16';
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" title={libelle} className="inline-block">
