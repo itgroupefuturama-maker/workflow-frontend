@@ -2,13 +2,16 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FiPlus, FiCheckSquare, FiX, FiFileText, FiSave } from 'react-icons/fi';
-import { ArrowLeftRight, Ban, Building2, Coins, PackageOpen, Plane, PlaneLanding, PlaneTakeoff, User } from 'lucide-react';
+import { ArrowLeftRight, Ban, Building2, Coins, PackageOpen, Plane, PlaneLanding, PlaneTakeoff, Repeat, User } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../../app/store';
-import { fetchProspectionLignes, createProspectionLigne, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
+import { fetchProspectionLignes, createProspectionLigne, creerLigneRetour, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { fmtPctCommission } from '../../../../../app/front_office/packageTypes';
 import { TITRE_COMMISSION_INCLUSE } from './CommissionPackage';
 import type { PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
 import AppliquerPackageModal from './AppliquerPackageModal';
+import BilletRetourModal from './BilletRetourModal';
+import ChampsRetour from './ChampsRetour';
+import { saisieRetourVide, validerSaisieRetour, versPayloadRetour } from './retour';
 import { EnTeteGroupePackage, LigneArticleRow } from './GroupePackageRows';
 import ConfirmDialog from '../../../../../components/ConfirmDialog';
 import { fetchDestinations } from '../../../../../app/front_office/parametre_ticketing/destinationSlice';
@@ -96,6 +99,11 @@ export default function ProspectionDetail() {
 
   // ── Packages (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md) ──
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
+  // ── Billet retour (2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md) ──
+  const [isRetourModalOpen, setIsRetourModalOpen] = useState(false);
+  const handleCreerRetour = async (ligneAllerId: string, retour: Parameters<typeof creerLigneRetour>[0]['retour']) => {
+    await dispatch(creerLigneRetour({ ligneAllerId, retour })).unwrap();
+  };
   const [groupeARetirer, setGroupeARetirer] = useState<PackageGroupeResume | null>(null);
   const [retraitEnCours, setRetraitEnCours] = useState(false);
   const groupeParId = useMemo(() => new Map(packageGroupes.map((g) => [g.id, g])), [packageGroupes]);
@@ -103,13 +111,29 @@ export default function ProspectionDetail() {
   const groupeDeLigne = (l: ProspectionLigne): PackageGroupeResume | null =>
     l.packageGroupeId ? (groupeParId.get(l.packageGroupeId) ?? l.packageGroupe ?? null) : null;
   /** Ordre d'affichage : chaque groupe (en-tête, ses lignes billet, ses articles) à la place de sa 1re ligne */
+  /** Chaque retour est affiché juste sous son aller (le backend ne trie pas les lignes) */
+  const lignesOrdonnees = useMemo(() => {
+    const ids = new Set(lignes.map((l) => l.id));
+    const retoursParAller = new Map<string, ProspectionLigne[]>();
+    lignes.forEach((l) => {
+      if (l.ligneAllerId && ids.has(l.ligneAllerId)) {
+        retoursParAller.set(l.ligneAllerId, [...(retoursParAller.get(l.ligneAllerId) ?? []), l]);
+      }
+    });
+    const res: ProspectionLigne[] = [];
+    lignes.forEach((l) => {
+      if (l.ligneAllerId && ids.has(l.ligneAllerId)) return;
+      res.push(l, ...(retoursParAller.get(l.id) ?? []));
+    });
+    return res;
+  }, [lignes]);
   const lignesAffichees = useMemo(() => {
     type Item =
       | { kind: 'ligne'; ligne: ProspectionLigne }
       | { kind: 'groupe'; groupe: PackageGroupeResume; lignes: ProspectionLigne[] };
     const items: Item[] = [];
     const vus = new Set<string>();
-    for (const l of lignes) {
+    for (const l of lignesOrdonnees) {
       const gid = l.packageGroupeId;
       if (!gid) { items.push({ kind: 'ligne', ligne: l }); continue; }
       if (vus.has(gid)) continue;
@@ -119,7 +143,7 @@ export default function ProspectionDetail() {
       items.push({ kind: 'groupe', groupe, lignes: lignes.filter((x) => x.packageGroupeId === gid) });
     }
     return items;
-  }, [lignes, groupeParId]);
+  }, [lignes, lignesOrdonnees, groupeParId]);
 
   const handleRetirerPackage = async () => {
     if (!groupeARetirer) return;
@@ -313,6 +337,8 @@ export default function ProspectionDetail() {
         serviceSpecifiqueId: s.serviceSpecifiqueId,
         valeur: s.valeur?.trim() || 'false',
       })),
+      // Case « avec retour » : l'aller et son retour créés ensemble (même transaction côté serveur)
+      ...(formData.avecRetour && formData.retour ? { avecRetour: true, retour: formData.retour } : {}),
     };
   };
 
@@ -442,6 +468,7 @@ export default function ProspectionDetail() {
       toast.error('Veuillez renseigner le taux de change');
       return;
     }
+    if (newLine.avecRetour && !validerSaisieRetour(newLine.saisieRetour, newLine.dateHeureArrive || newLine.dateHeureDepart, (m) => toast.error(m))) return;
     {
       // Limite de crédit : même calcul que l'aperçu de la ligne (NewLigneProspection).
       const prix = calculerPrixLigne({
@@ -474,6 +501,7 @@ export default function ProspectionDetail() {
             ? (newLine.dateHeureArriveISO || new Date(newLine.dateHeureArrive).toISOString())
             : null,
           services: newLine.serviceValues,
+          ...(newLine.avecRetour ? { avecRetour: true, retour: versPayloadRetour(newLine.saisieRetour) } : {}),
         }),
       };
 
@@ -625,6 +653,8 @@ export default function ProspectionDetail() {
       aeroportArrivee: '',
       serviceValues: initialServiceValues,
       modePaiement: 'COMPTANT' as ModePaiement,
+      avecRetour: false,
+      saisieRetour: saisieRetourVide(),
       isSaving: false,
     });
   };
@@ -640,6 +670,16 @@ export default function ProspectionDetail() {
     // Une ligne déjà vendue (ligne billet en vigueur) ne peut pas entrer dans un nouveau devis
     const l = lignes.find((x) => x.id === ligneId);
     if (l && venteEnVigueur(l.billetLignes) && !selectedLigneIds.includes(ligneId)) return;
+    // Un aller et son retour se vendent ensemble : cocher l'un coche l'autre
+    const partenaireId = l?.ligneAllerId ?? l?.ligneRetour?.id ?? null;
+    if (l && partenaireId && lignes.some((x) => x.id === partenaireId)) {
+      const ids = [l.id, partenaireId];
+      const tousCoches = ids.every((id) => selectedLigneIds.includes(id));
+      setSelectedLigneIds((prev) => (tousCoches
+        ? prev.filter((id) => !ids.includes(id))
+        : [...prev, ...ids.filter((id) => !prev.includes(id))]));
+      return;
+    }
     // Un package se met en devis en entier : la ligne entraîne tout son groupe
     if (l?.packageGroupeId) {
       if (groupeDeLigne(l)?.statut === 'ANNULE') return;
@@ -682,10 +722,12 @@ export default function ProspectionDetail() {
       // 409 LIGNE_DEJA_EN_BILLET : le message liste les lignes et les billets concernés
       // 400 GROUPE_PACKAGE_INCOMPLET : on coche les lignes manquantes du package ; 400 GROUPE_PACKAGE_ANNULE
       const corps = err?.response?.data;
-      if (corps?.code === 'GROUPE_PACKAGE_INCOMPLET' && Array.isArray(corps?.data?.lignesManquantes)) {
+      // 400 RETOUR_INCOMPLET : même forme, un aller sans son retour (ou l'inverse)
+      if ((corps?.code === 'GROUPE_PACKAGE_INCOMPLET' || corps?.code === 'RETOUR_INCOMPLET') && Array.isArray(corps?.data?.lignesManquantes)) {
         const manquantes: string[] = corps.data.lignesManquantes.map((m: { id: string }) => m.id);
         setSelectedLigneIds((prev) => [...prev, ...manquantes.filter((id) => !prev.includes(id))]);
-        toast.error(`${messageErreurApi(err, 'Package incomplet')} Les lignes manquantes ont été cochées.`, 'Package incomplet');
+        const titre = corps.code === 'RETOUR_INCOMPLET' ? 'Aller-retour incomplet' : 'Package incomplet';
+        toast.error(`${messageErreurApi(err, titre)} Les lignes manquantes ont été cochées.`, titre);
         return;
       }
       toast.error(messageErreurApi(err, 'Erreur inconnue'), corps?.code === 'GROUPE_PACKAGE_ANNULE' ? 'Package retiré' : 'Erreur lors de la création du devis');
@@ -710,16 +752,23 @@ export default function ProspectionDetail() {
   const renderLigne = (ligne: ProspectionLigne) => {
     const groupe = groupeDeLigne(ligne);
     // Package avec un TOTAL : seul le TOTAL porte la vente et la commission
-    const inclus = !!groupe?.avecTotal;
+    // Retour d'un aller-retour : son prix est celui de l'aller (montants à 0 côté serveur)
+    const retour = ligne.typeTrajet === 'RETOUR' || !!ligne.ligneAllerId;
+    const inclus = !!groupe?.avecTotal || retour;
+    const marque = retour
+      ? <span className="italic font-normal text-slate-400" title={`Compris dans le prix de l'aller ${ligne.ligneAller?.numeroDosRef ?? ''}`}>Inclus</span>
+      : INCLUS;
+    const v = (texte: string) => (retour ? marque : texte);
     return (
-                              <tr key={ligne.id} className={`hover:bg-blue-50/30 transition-colors ${groupe ? 'bg-indigo-50/20' : ''} ${groupe?.statut === 'ANNULE' ? 'opacity-60' : ''}`}>
+                              <tr key={ligne.id} className={`hover:bg-blue-50/30 transition-colors ${groupe ? 'bg-indigo-50/20' : retour ? 'bg-sky-50/40' : ''} ${groupe?.statut === 'ANNULE' ? 'opacity-60' : ''}`}>
                                 {selectionMode && (() => {
                                   const vendue = venteEnVigueur(ligne.billetLignes);
                                   const retire = groupe?.statut === 'ANNULE';
                                   return (
                                     <td className="px-4 py-4 text-center"
                                       title={vendue ? `Déjà vendue (ligne billet ${vendue.referenceLine ?? ''}) : annulez la ligne billet ou passez par la reprogrammation`
-                                        : retire ? 'Package retiré' : groupe ? 'Un package se met en devis en entier' : undefined}>
+                                        : retire ? 'Package retiré' : groupe ? 'Un package se met en devis en entier'
+                                        : (retour || ligne.ligneRetour) ? 'Un aller et son retour se mettent en devis ensemble' : undefined}>
                                       <input type="checkbox" checked={selectedLigneIds.includes(ligne.id)}
                                         disabled={!!vendue || retire}
                                         onChange={() => toggleLigneSelection(ligne.id)}
@@ -732,6 +781,22 @@ export default function ProspectionDetail() {
                                 {/* Colonnes fixes */}
                                 <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-900">
                                   {ligne.numeroDosRef || '—'}
+                                  {ligne.ligneRetour && (
+                                    <div className="mt-1">
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
+                                        title={`Aller-retour : retour ${ligne.ligneRetour.numeroDosRef} (${ligne.ligneRetour.numeroVol})`}>
+                                        <Repeat size={10} aria-hidden="true" /> A/R · {ligne.ligneRetour.numeroDosRef}
+                                      </span>
+                                    </div>
+                                  )}
+                                  {retour && (
+                                    <div className="mt-1">
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
+                                        title="Prix compris dans celui de l'aller">
+                                        <Repeat size={10} aria-hidden="true" /> Retour de {ligne.ligneAller?.numeroDosRef ?? '—'}
+                                      </span>
+                                    </div>
+                                  )}
                                   {ligne.role && (
                                     <div className="mt-1">
                                       <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-2xs font-semibold text-indigo-800"
@@ -788,45 +853,45 @@ export default function ProspectionDetail() {
                                 {/* Tarifs Cie Devise */}
                                 {!collapsedGroups.tarifsCieDevise && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puBilletCompagnieDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puServiceCompagnieDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtNombre(ligne.tauxTaxe)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantTaxeDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantTaxeAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.puPenaliteCompagnieDevise)}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantBilletCompagnieDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantServiceCompagnieDevise)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtDevise(ligne.montantPenaliteCompagnieDevise)}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puBilletCompagnieDevise))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puServiceCompagnieDevise))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtNombre(ligne.tauxTaxe))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantTaxeDevise))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantTaxeAriary))}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puPenaliteCompagnieDevise))}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantBilletCompagnieDevise))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantServiceCompagnieDevise))}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantPenaliteCompagnieDevise))}</td>}
                                   </>
                                 )}
 
                                 {/* Tarifs Cie Ariary */}
                                 {!collapsedGroups.tarifsCieAriary && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puBilletCompagnieAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puServiceCompagnieAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.puPenaliteCompagnieAriary)}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantBilletCompagnieAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantServiceCompagnieAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{fmtAriary(ligne.montantPenaliteCompagnieAriary)}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puBilletCompagnieAriary))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puServiceCompagnieAriary))}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puPenaliteCompagnieAriary))}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantBilletCompagnieAriary))}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantServiceCompagnieAriary))}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantPenaliteCompagnieAriary))}</td>}
                                   </>
                                 )}
 
                                 {/* Tarifs Client Devise */}
                                 {!collapsedGroups.tarifsClientDevise && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtDevise(ligne.montantBilletClientDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtDevise(ligne.montantServiceClientDevise)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtDevise(ligne.montantPenaliteClientDevise)}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantBilletClientDevise)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantServiceClientDevise)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantPenaliteClientDevise)}</td>}
                                   </>
                                 )}
 
                                 {/* Tarifs Client Ariary */}
                                 {!collapsedGroups.tarifsClientAriary && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtAriary(ligne.montantBilletClientAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtAriary(ligne.montantServiceClientAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? INCLUS : fmtAriary(ligne.montantPenaliteClientAriary)}</td>}
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantBilletClientAriary)}</td>
+                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantServiceClientAriary)}</td>
+                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantPenaliteClientAriary)}</td>}
                                   </>
                                 )}
 
@@ -834,7 +899,7 @@ export default function ProspectionDetail() {
                                 {!collapsedGroups.commissions && (
                                   <>
                                     <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
-                                      {inclus ? INCLUS : fmtDevise(ligne.commissionEnDevise)}
+                                      {inclus ? marque : fmtDevise(ligne.commissionEnDevise)}
                                       {inclus && ligne.commissionDetaillee && (
                                         <span className="block cursor-help text-2xs font-normal text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
                                           Commission {fmtDevise(ligne.commissionDetaillee.devise, groupe?.devise)}
@@ -845,7 +910,7 @@ export default function ProspectionDetail() {
                                       )}
                                     </td>
                                     <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
-                                      {inclus ? INCLUS : fmtAriary(ligne.commissionEnAriary)}
+                                      {inclus ? marque : fmtAriary(ligne.commissionEnAriary)}
                                       {inclus && ligne.commissionDetaillee && (
                                         <span className="block cursor-help text-2xs font-normal text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
                                           Commission {fmtAriary(ligne.commissionDetaillee.ariary, true)}
@@ -1187,6 +1252,19 @@ export default function ProspectionDetail() {
                                     Appliquer un package
                                   </button>
                                   <button
+                                    onClick={() => setIsRetourModalOpen(true)}
+                                    disabled={!!newLine || loadingLignes || selectionMode || lignes.length === 0}
+                                    title="Créer le retour d'une ligne : trajet inversé, prix compris dans l'aller"
+                                    className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all active:scale-95 border ${
+                                      !!newLine || loadingLignes || selectionMode || lignes.length === 0
+                                        ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
+                                        : 'bg-white border-sky-200 text-sky-700 hover:bg-sky-50 hover:border-sky-300 shadow-sm'
+                                    }`}
+                                  >
+                                    <Repeat size={15} aria-hidden="true" />
+                                    Billet retour
+                                  </button>
+                                  <button
                                     onClick={() => setIsModalOpen(true)}
                                     disabled={!!newLine || loadingLignes || selectionMode}
                                     className={`flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-lg transition-all active:scale-95 shadow-lg ${
@@ -1202,6 +1280,13 @@ export default function ProspectionDetail() {
                                 {/* Actions rapides pour la nouvelle ligne — visibles sans scroll horizontal */}
                                 {newLine && (
                                   <div className="flex items-center gap-2">
+                                    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2 text-sm font-medium text-sky-800"
+                                      title="Créer aussi le retour (trajet inversé) ; le prix de la ligne couvre l'aller-retour">
+                                      <input type="checkbox" checked={!!newLine.avecRetour} disabled={newLine.isSaving}
+                                        onChange={(e) => updateNewLineField('avecRetour', e.target.checked)}
+                                        className="h-4 w-4 rounded border-sky-300 text-sky-600" />
+                                      <Repeat size={14} aria-hidden="true" /> Avec retour
+                                    </label>
                                     <button
                                       onClick={handleSaveNewLine}
                                       disabled={newLine.isSaving}
@@ -1560,6 +1645,29 @@ export default function ProspectionDetail() {
                             />
                           )}
 
+                          {/* Retour de la nouvelle ligne : juste sous l'aller en cours de saisie.
+                              Contenu « sticky » à gauche pour rester visible quand le tableau défile horizontalement. */}
+                          {newLine?.avecRetour && (
+                            <tr className="bg-sky-50/40">
+                              <td colSpan={99} className="border-t border-dashed border-sky-300 p-0">
+                                <div className="sticky left-0 w-full max-w-[calc(100vw-5rem)] px-6 py-4">
+                                  <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-900">
+                                    <Repeat size={13} aria-hidden="true" /> Retour de cette ligne
+                                  </h3>
+                                  <ChampsRetour value={newLine.saisieRetour} disabled={newLine.isSaving}
+                                    onChange={(v) => updateNewLineField('saisieRetour', v)}
+                                    finAller={newLine.dateHeureArrive || newLine.dateHeureDepart || null}
+                                    trajet={{
+                                      villeDepart: cascade.selectedItineraire?.villeArrivee.ville,
+                                      villeArrivee: cascade.villeDepartOptions.find((x) => x.id === cascade.villeDepartId)?.ville,
+                                      aeroportDepart: newLine.aeroportArrivee,
+                                      aeroportArrivee: newLine.aeroportDepart,
+                                    }} />
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+
                           
                         </tbody>
                       </table>
@@ -1576,6 +1684,12 @@ export default function ProspectionDetail() {
             </div>
           </div>
         </div>
+        <BilletRetourModal
+          ouvert={isRetourModalOpen}
+          onFermer={() => setIsRetourModalOpen(false)}
+          lignes={lignes}
+          onCreer={handleCreerRetour}
+        />
         <AddProspectionLigneModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}

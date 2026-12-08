@@ -104,6 +104,10 @@ export interface ServiceProspectionLigne {
 
 export interface Ligne extends ChampsPackageLigne {
     id: string;
+    /** Aller-retour : SIMPLE, ALLER_RETOUR (aller qui a un retour) ou RETOUR (prix compris dans l'aller) */
+    typeTrajet?: 'SIMPLE' | 'ALLER_RETOUR' | 'RETOUR';
+    /** Sur un retour : id de la ligne de prospection aller */
+    ligneAllerId?: string | null;
     numeroDosRef: string;                    // ex: "DOSTICK_11_1_2"
     numeroVol: string;
     prospectionEnteteId: string;

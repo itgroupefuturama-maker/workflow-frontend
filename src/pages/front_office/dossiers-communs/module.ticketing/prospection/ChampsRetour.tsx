@@ -1,0 +1,83 @@
+// Saisie du billet retour (2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md).
+// Le retour reprend l'aller avec le trajet inversé : l'agent ne saisit que les dates, le n° de vol, l'avion et les durées.
+// Son prix est celui de l'aller (prix aller-retour) : le retour est à 0 dans tous les totaux.
+import { ArrowRight } from 'lucide-react';
+import { controlerDatesVol, minArrivee } from './datesVol';
+import { versSaisieLocale, type SaisieRetour } from './retour';
+
+/** Trajet du retour, déjà inversé par rapport à l'aller */
+export interface TrajetRetour {
+  villeDepart?: string | null;
+  villeArrivee?: string | null;
+  aeroportDepart?: string | null;
+  aeroportArrivee?: string | null;
+}
+
+interface Props {
+  value: SaisieRetour;
+  onChange: (v: SaisieRetour) => void;
+  trajet: TrajetRetour;
+  /** Arrivée (sinon départ) de l'aller, ISO ou datetime-local : départ du retour au plus tôt */
+  finAller?: string | null;
+  disabled?: boolean;
+}
+
+const focusCls = 'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
+const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 disabled:bg-slate-50 ${focusCls}`;
+const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
+const requis = <span className="text-red-500">*</span>;
+
+export default function ChampsRetour({ value, onChange, trajet, finAller, disabled }: Props) {
+  const set = (champ: keyof SaisieRetour, v: string) => onChange({ ...value, [champ]: v });
+  const ctrl = controlerDatesVol(value.dateHeureDepart, value.dateHeureArrive);
+  // ISO du backend → heure locale ; une valeur datetime-local (« AAAA-MM-JJTHH:mm ») est déjà au bon format
+  const minDepart = finAller ? (finAller.length > 16 ? versSaisieLocale(finAller) : finAller) : undefined;
+  const departTropTot = !!minDepart && !!value.dateHeureDepart && value.dateHeureDepart < minDepart;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+        <span className="font-medium">{trajet.villeDepart || '—'}</span>
+        {trajet.aeroportDepart && <span className="text-xs text-slate-400">({trajet.aeroportDepart})</span>}
+        <ArrowRight size={14} className="text-slate-400" aria-hidden="true" />
+        <span className="font-medium">{trajet.villeArrivee || '—'}</span>
+        {trajet.aeroportArrivee && <span className="text-xs text-slate-400">({trajet.aeroportArrivee})</span>}
+        <span className="text-xs text-slate-400">· trajet inversé de l'aller ; classe, passagers et services repris de l'aller</span>
+      </div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+        <div>
+          <label className={labelCls}>N° vol retour {requis}</label>
+          <input type="text" value={value.numeroVol} disabled={disabled} onChange={(e) => set('numeroVol', e.target.value)} placeholder="EK707" className={inputCls} />
+        </div>
+        <div>
+          <label className={labelCls}>Avion {requis}</label>
+          <input type="text" value={value.avion} disabled={disabled} onChange={(e) => set('avion', e.target.value)} placeholder="Boeing 777" className={inputCls} />
+        </div>
+        <div>
+          <label className={labelCls}>Départ retour {requis}</label>
+          <input type="datetime-local" value={value.dateHeureDepart} min={minDepart} disabled={disabled}
+            onChange={(e) => set('dateHeureDepart', e.target.value)}
+            className={`${inputCls} ${departTropTot ? 'border-red-400 ring-2 ring-red-500/15' : ''}`} />
+          {departTropTot && <p className="mt-1 text-2xs text-red-600">Avant l'arrivée de l'aller</p>}
+        </div>
+        <div>
+          <label className={labelCls}>Arrivée retour {requis}</label>
+          <input type="datetime-local" value={value.dateHeureArrive} min={minArrivee(value.dateHeureDepart)} disabled={disabled}
+            onChange={(e) => set('dateHeureArrive', e.target.value)}
+            className={`${inputCls} ${ctrl.niveau === 'erreur' ? 'border-red-400 ring-2 ring-red-500/15' : ctrl.niveau === 'alerte' ? 'border-amber-400 ring-2 ring-amber-500/15' : ''}`} />
+          {ctrl.niveau !== 'ok' && (
+            <p className={`mt-1 text-2xs ${ctrl.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>{ctrl.message}</p>
+          )}
+        </div>
+        <div>
+          <label className={labelCls}>Durée vol</label>
+          <input type="text" value={value.dureeVol} disabled={disabled} onChange={(e) => set('dureeVol', e.target.value)} placeholder="5h40" className={inputCls} />
+        </div>
+        <div>
+          <label className={labelCls}>Durée escale</label>
+          <input type="text" value={value.dureeEscale} disabled={disabled} onChange={(e) => set('dureeEscale', e.target.value)} placeholder="0h00" className={inputCls} />
+        </div>
+      </div>
+    </div>
+  );
+}

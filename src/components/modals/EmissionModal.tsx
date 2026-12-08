@@ -3,9 +3,10 @@ import React, { useState, useEffect } from 'react';
 import { FiX } from 'react-icons/fi';
 import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { ChampPreuve } from '../ui/Preuve';
+import { ChampPreuve, MiniaturePreuve } from '../ui/Preuve';
+import { telechargerPreuve } from '../ui/preuveFichier';
 import { Download } from 'lucide-react';
-import type { BilletEntete } from '../../app/front_office/billetSlice';
+import type { BilletEntete, BilletLigne } from '../../app/front_office/billetSlice';
 import { useBilletPassagerPdf } from '../../pages/front_office/dossiers-communs/module.pdf/pdf.generation/hooks/usePdfGenerator';
 import FenetreBilletPdf from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/FenetreBilletPdf';
 import { buildBilletData, collectExigences } from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/billetPassagerPdf';
@@ -32,6 +33,8 @@ interface EmissionModalProps {
   loading?: boolean;
   /** Billet (en-tête) : nécessaire pour générer le billet agence (PDF) */
   billetEntete?: BilletEntete | null;
+  /** Retour d'un aller-retour : ligne billet de l'aller (taux et preuve d'achat repris) */
+  ligneAller?: BilletLigne | null;
 }
 
 // Formatage des montants (séparateur de milliers, "—" si vide)
@@ -55,14 +58,22 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
   ligne,
   loading = false,
   billetEntete,
+  ligneAller,
 }) => {
+  // Retour d'un aller-retour : prix compris dans l'aller ; taux et preuve d'achat de l'aller, pas de saisie
+  const estRetour = !!ligne?.billetLigneAllerId && !!ligneAller;
+  const tauxAller = estRetour ? Number(ligneAller.emissionTauxChange) || Number(ligneAller.resaTauxEchange) || null : null;
+  const [preparation, setPreparation] = useState(false);
+  // La preuve de l'aller n'a pas pu être téléchargée : l'agent la joint à la main
+  const [preuveAllerIntrouvable, setPreuveAllerIntrouvable] = useState(false);
+  const repriseAller = estRetour && !ligne?.preuveAchat && !preuveAllerIntrouvable;
   // Billet agence (PDF) : aperçu, ou génération jointe comme e-billet du passager
   const { preview: apercuPdf, generateFile, loading: pdfLoading } = useBilletPassagerPdf();
   const [pdfPassager, setPdfPassager] = useState<number | null>(null);
   // Ligne de package (FRONTEND_PROMPT_PACKAGE_BILLET_LOT4.md §2) : émise au taux figé du package,
   // le taux envoyé est ignoré par le backend ; on envoie quand même celui du package.
   const groupePackage = groupeDeLigne(ligne, billetEntete);
-  const tauxPackage = groupePackage ? Number(groupePackage.tauxEchange) || null : null;
+  const tauxPackage = groupePackage ? Number(groupePackage.tauxEchange) || null : (tauxAller ?? null);
   const [tauxChange, setTauxChange] = useState<number | ''>(tauxInitial(ligne, tauxPackage));
   const [passagers, setPassagers] = useState<PassagerEmission[]>([]);
   // Justificatif du paiement à la compagnie (un par ligne)
@@ -111,9 +122,9 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     setPassagers(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || preparation) return;
 
     if (passagers.length === 0) {
       toast.warning('Aucun passager à émettre');
@@ -137,9 +148,25 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
         toast.warning(`L'e-billet de ${sansEbillet.nomComplet} est obligatoire`);
         return;
       }
-      if (!preuveAchat && !ligne?.preuveAchat) {
+      if (!preuveAchat && !ligne?.preuveAchat && !(repriseAller && ligneAller?.preuveAchat)) {
         toast.warning("La preuve d'achat est obligatoire");
         return;
+      }
+    }
+
+    // Retour : la preuve d'achat est celle de l'aller, renvoyée telle quelle
+    let preuveAchatEnvoyee = preuveAchat;
+    if (repriseAller && !preuveAchat && ligneAller?.preuveAchat) {
+      setPreparation(true);
+      try {
+        preuveAchatEnvoyee = await telechargerPreuve(ligneAller.preuveAchat);
+      } catch (err) {
+        console.error("Preuve d'achat de l'aller introuvable :", ligneAller.preuveAchat, err);
+        setPreuveAllerIntrouvable(true);
+        toast.error("La preuve d'achat de l'aller est introuvable sur le serveur : joignez-la ci-dessous.", "Preuve d'achat");
+        return;
+      } finally {
+        setPreparation(false);
       }
     }
 
@@ -152,7 +179,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
       })),
       // Uniquement les nouveaux e-billets, dans l'ordre des passagers marqués nouveauPjBillet
       pjBillets: passagers.filter(p => p.pjBillet).map(p => p.pjBillet as File),
-      preuveAchat,
+      preuveAchat: preuveAchatEnvoyee,
     };
 
     onSubmit(data);
@@ -189,6 +216,10 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
 
   // Package avec prix total : les prix client des lignes sont « Inclus »
   const inclus = !!groupePackage?.avecTotal;
+  // Retour : tous les prix (compagnie et client) sont compris dans l'aller
+  const inclusRetour = (
+    <span className="text-xs font-medium text-sky-700" title={`Compris dans le prix de l'aller ${ligneAller?.referenceLine ?? ''}`}>Inclus</span>
+  );
   const tarifRows = [
     {
       label: 'Billet',
@@ -293,7 +324,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
                             i % 2 === 0 ? 'border-l border-slate-200' : ''
                           }`}
                         >
-                          {inclus && i >= 2 ? <span className="text-xs font-medium text-violet-700">Inclus</span> : v}
+                          {estRetour ? inclusRetour : inclus && i >= 2 ? <span className="text-xs font-medium text-violet-700">Inclus</span> : v}
                         </td>
                       ))}
                     </tr>
@@ -303,8 +334,17 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </div>
           </section>
 
-          {/* Taux de change (figé pour une ligne de package) */}
-          {groupePackage ? (
+          {/* Taux de change (figé pour une ligne de package ; celui de l'aller pour un retour) */}
+          {estRetour ? (
+            <section className="rounded-md border border-sky-200 bg-sky-50/50 px-4 py-3">
+              <p className="text-sm font-medium text-slate-800">
+                Retour de {ligneAller.referenceLine} : taux de l'aller <span className="tabular-nums">{fmt(tauxAller, 'Ar')}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Prix compris dans l'aller. Taux et preuve d'achat repris de l'aller : saisissez seulement les numéros de billet et les e-billets.
+              </p>
+            </section>
+          ) : groupePackage ? (
             <section className="rounded-md border border-violet-200 bg-violet-50/50 px-4 py-3">
               <p className="text-sm font-medium text-slate-800">
                 Taux figé du package : <span className="tabular-nums">{fmt(tauxPackage, 'Ar')}</span>
@@ -339,7 +379,16 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
           </section>
           )}
 
-          {/* Preuve d'achat (une pour la ligne) */}
+          {/* Preuve d'achat (une pour la ligne) — retour : celle de l'aller */}
+          {repriseAller ? (
+            <section>
+              <h3 className="mb-1 text-sm font-semibold text-slate-900">Preuve d'achat</h3>
+              <div className="flex items-center gap-3 text-xs text-slate-500">
+                {ligneAller.preuveAchat && <MiniaturePreuve chemin={ligneAller.preuveAchat} libelle="Preuve d'achat de l'aller" taille="sm" />}
+                <span>Celle de l'aller {ligneAller.referenceLine}, reprise automatiquement.</span>
+              </div>
+            </section>
+          ) : (
           <section>
             <h3 className="mb-1 text-sm font-semibold text-slate-900">
               Preuve d'achat {!estCorrection && <span className="text-red-500">*</span>}
@@ -356,6 +405,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
               onErreur={(m) => toast.error(m)}
             />
           </section>
+          )}
 
           {/* Passagers */}
           <section>
@@ -477,7 +527,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={passagers.length === 0 || loading}
+              disabled={passagers.length === 0 || loading || preparation}
               className="inline-flex h-9 items-center gap-2 rounded-md bg-blue-600 px-4 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading && (

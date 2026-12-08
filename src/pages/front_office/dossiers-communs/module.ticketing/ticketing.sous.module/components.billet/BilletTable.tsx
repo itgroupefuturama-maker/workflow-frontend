@@ -27,7 +27,7 @@ import {
 } from './utils/billetStatuts';
 
 import { fmtDevise, fmtNombre } from '../../../../../../utils/format';
-import { AlertTriangle, Building2, Coins, History, Lock, Plane, ShieldCheck, Ticket, User } from 'lucide-react';
+import { AlertTriangle, Building2, Coins, History, Lock, Plane, Repeat, ShieldCheck, Ticket, User } from 'lucide-react';
 import SelecteurVuesPrix from '../../prospection/SelecteurVuesPrix';
 import BarreGroupes from '../../prospection/BarreGroupes';
 import { useGroupesMasques } from '../../prospection/groupesMasques';
@@ -45,14 +45,15 @@ import { CommissionIncluse } from '../../prospection/CommissionPackage';
 // Lignes MODIFICATION / ANNULATION : seuls les frais s'affichent (barre sous la ligne), pas les prix
 // (FRONTEND_PROMPT_LIGNE_MODIFIEE_FRAIS.md). Fourni par ligne autour des cellules.
 const MasquerPrix = React.createContext(false);
-// Ligne d'un package avec un prix total : les prix client sont « Inclus » (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §4)
-const PrixInclus = React.createContext(false);
+// Ligne d'un package avec un prix total, ou retour d'un aller-retour : les prix client sont « Inclus »
+// (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §4, 2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md §5). Valeur = infobulle.
+const PrixInclus = React.createContext<string | null>(null);
 
 const PriceCell = ({ value, isCurrency = false, className = "", client = false }: { value: number, isCurrency?: boolean, className?: string, client?: boolean }) => {
   const masquer = React.useContext(MasquerPrix);
-  const inclus = React.useContext(PrixInclus) && client;
-  if (inclus && !masquer) {
-    return <td className="px-4 py-3 text-right text-2xs font-medium text-violet-700" title="Compris dans le prix total du package">Inclus</td>;
+  const titreInclus = React.useContext(PrixInclus);
+  if (titreInclus && client && !masquer) {
+    return <td className="px-4 py-3 text-right text-2xs font-medium text-violet-700" title={titreInclus}>Inclus</td>;
   }
   return (
     <td className={`px-4 py-3 text-right ${masquer ? 'text-slate-300' : className}`}>
@@ -948,13 +949,17 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 const fraisSeuls   = afficheFraisSeuls(ligne);
                 const ligneDePackage = estLigneBilletPackage(ligne);
                 const groupePackage  = groupeDeLigne(ligne, billet);
+                // Aller-retour : le retour est compris dans le prix de l'aller
+                const estRetour = !!ligne.billetLigneAllerId || p?.typeTrajet === 'RETOUR';
+                const refAller = estRetour ? lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine : undefined;
+                const refRetour = ligne.billetLigneRetourId ? lignes.find((x) => x.id === ligne.billetLigneRetourId)?.referenceLine : undefined;
 
                 return (
                   <React.Fragment key={ligne.id}>
                     {/* Plus d'effet grisé / transparent sur les lignes annulées ou de frais : l'état est dans le badge */}
                     <tr className={`transition-colors text-xs hover:bg-slate-50/70 ${fraisSeuls ? 'border-b-0' : ''}`}>
                     <MasquerPrix.Provider value={fraisSeuls}>
-                    <PrixInclus.Provider value={!!groupePackage?.avecTotal}>
+                    <PrixInclus.Provider value={groupePackage?.avecTotal ? 'Compris dans le prix total du package' : estRetour ? `Compris dans le prix de l'aller ${refAller ?? ''}` : null}>
                       {/* Colonnes fixes */}
                       {selectionDirecte && (() => {
                         const refus = motifRefusEmissionDirecte(billet, ligne);
@@ -985,6 +990,15 @@ const BilletTable: React.FC<BilletTableProps> = ({
                     </td>
                       <td className="px-4 py-3 text-xs text-slate-600">
                         <span className={terminee ? 'line-through' : ''}>{ligne.referenceLine}</span>
+                        {(estRetour || ligne.billetLigneRetourId) && (
+                          <span className="mt-1 flex">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
+                              title={estRetour ? 'Prix compris dans celui de l\'aller' : 'Aller-retour'}>
+                              <Repeat size={10} aria-hidden="true" />
+                              {estRetour ? `Retour de ${refAller ?? '—'}` : `A/R${refRetour ? ` · ${refRetour}` : ''}`}
+                            </span>
+                          </span>
+                        )}
                         {/* Ligne issue d'un package : rôle (remplace le passager attendu) + package */}
                         {ligneDePackage && (
                           <span className="mt-1 flex flex-wrap items-center gap-1">

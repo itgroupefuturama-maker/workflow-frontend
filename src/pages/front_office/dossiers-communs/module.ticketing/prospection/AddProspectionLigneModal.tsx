@@ -7,6 +7,8 @@ import Button from '../../../../../components/ui/Button';
 import { useEscapeKey } from '../../../../../hooks/useEscapeKey';
 import { useItineraireCascade } from '../../../../../hooks/useItineraireCascade';
 import ItineraireCascadeFields from '../../../../../components/ItineraireCascadeFields';
+import ChampsRetour from './ChampsRetour';
+import { saisieRetourVide, validerSaisieRetour, versPayloadRetour, type SaisieRetour } from './retour';
 
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { calculerPrixLigne } from './calculPrixLigne';
@@ -36,6 +38,9 @@ export default function AddProspectionLigneModal({
   const cascade = useItineraireCascade();
 
   const [showJson, setShowJson] = useState(false);
+  // Case « avec retour » : l'aller et son retour sont créés ensemble (prix de l'aller = prix aller-retour)
+  const [avecRetour, setAvecRetour] = useState(false);
+  const [saisieRetour, setSaisieRetour] = useState<SaisieRetour>(saisieRetourVide());
 
   const [form, setForm] = useState({
     nombre: 1,
@@ -112,6 +117,8 @@ export default function AddProspectionLigneModal({
       });
       setServiceValues(servicesDisponibles.map((s) => ({ serviceSpecifiqueId: s.id, valeur: '' })));
       setIsSaving(false);
+      setAvecRetour(false);
+      setSaisieRetour(saisieRetourVide());
       cascade.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,6 +202,7 @@ export default function AddProspectionLigneModal({
       toast.error('Veuillez renseigner le taux de change');
       return;
     }
+    if (avecRetour && !validerSaisieRetour(saisieRetour, form.dateHeureArrive || form.dateHeureDepart, (m) => toast.error(m))) return;
     if (depasseCredit) {
       toast.error('Avec cette ligne, le client dépasserait sa limite de crédit.', 'Limite de crédit dépassée');
     }
@@ -214,6 +222,7 @@ export default function AddProspectionLigneModal({
         montantTaxeDevise: form.montantTaxeDevise,
         montantTaxeAriary,
         services:    serviceValues,   // ← on passe directement, buildPayload s'occupe du mapping
+        ...(avecRetour ? { avecRetour: true, retour: versPayloadRetour(saisieRetour) } : {}),
       });
       onClose();
     } catch (err: any) {
@@ -440,6 +449,23 @@ export default function AddProspectionLigneModal({
                 </select>
               </div>
             </div>
+          </section>
+
+          {/* ── Retour ── */}
+          <section className="border-t border-slate-200 px-6 py-5">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={avecRetour} onChange={(e) => setAvecRetour(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-800">Avec retour</span>
+              <span className="text-xs text-slate-400">Le prix saisi ci-dessous couvre l'aller-retour</span>
+            </label>
+            {avecRetour && (
+              <div className="mt-3">
+                <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={isSaving}
+                  finAller={form.dateHeureArrive || form.dateHeureDepart || null}
+                  trajet={{ villeDepart: villeArrivee, villeArrivee: villeDepart, aeroportDepart: form.aeroportArrivee, aeroportArrivee: form.aeroportDepart }} />
+              </div>
+            )}
           </section>
 
           {/* ── Tarifs ── */}

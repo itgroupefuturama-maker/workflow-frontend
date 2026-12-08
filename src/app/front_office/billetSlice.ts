@@ -102,6 +102,8 @@ export interface ProspectionEntete {
 
 export interface ProspectionLigne extends ChampsPackageLigne {
   id: string;
+  /** Aller-retour : SIMPLE, ALLER_RETOUR ou RETOUR (prix compris dans l'aller) */
+  typeTrajet?: 'SIMPLE' | 'ALLER_RETOUR' | 'RETOUR';
   numeroDosRef: string;
   numeroVol: string | null;
   prospectionEnteteId: string;
@@ -241,6 +243,10 @@ export interface BilletLigne {
   odooSaleId?: string | null;
   odooPurchaseId?: string | null;
   referenceLine: string;
+  /** Aller-retour (2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md §5) : sur le retour, la ligne billet de l'aller */
+  billetLigneAllerId?: string | null;
+  /** Sur l'aller, la ligne billet du retour */
+  billetLigneRetourId?: string | null;
   /** N° Dos Ref de la ligne de prospection (à plat, renvoyé par le backend) */
   numeroDosRef?: string | null;
   prospectionLigneId: string;

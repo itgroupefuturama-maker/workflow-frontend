@@ -18,6 +18,7 @@ import {
 } from '../../../../../app/front_office/billetSlice';
 import AnnulationBilletModal from '../../../../../components/modals/AnnulationBilletModal';
 import ReservationModal from '../../../../../components/modals/ReservationModal';
+import ReservationRetourModal from '../../../../../components/modals/ReservationRetourModal';
 import EmissionModal from '../../../../../components/modals/EmissionModal';
 import { fetchClientFactureById } from '../../../../../app/back_office/clientFacturesSlice';
 import BeneficiaireInfosModal from '../../../../../components/modals/BeneficiaireInfosModal';
@@ -263,11 +264,24 @@ const Billet = () => {
   );
 
 
+  /** Réservation d'un retour : la ligne aller, source des passagers */
+  const ligneAllerSelectionnee = selectedLigne?.billetLigneAllerId
+    ? billet?.billetLigne?.find((l) => l.id === selectedLigne.billetLigneAllerId) ?? null
+    : null;
+
   const handleOpenReservation = (ligne: BilletLigne) => {
     const p = creditBillet.parLigne.get(ligne.id);
     if (p && creditBillet.bloquees.has(ligne.id)) {
       toast.error(texteBlocage(p, `Réservation de la ligne ${ligne.referenceLine}`), 'Limite de crédit');
       return;
+    }
+    // Retour d'un aller-retour : tout vient de l'aller, qui doit donc être réservé d'abord
+    if (ligne.billetLigneAllerId) {
+      const aller = billet?.billetLigne?.find((l) => l.id === ligne.billetLigneAllerId);
+      if (!aller?.billet?.length) {
+        toast.warning(`Réservez d'abord l'aller ${aller?.referenceLine ?? ''} : le retour reprend ses passagers.`, 'Aller non réservé');
+        return;
+      }
     }
     setSelectedLigne(ligne);
     setModalOpen(true);
@@ -319,6 +333,14 @@ const Billet = () => {
     if (p && creditBillet.bloquees.has(ligne.id)) {
       toast.error(texteBlocage(p, `Achat de la ligne ${ligne.referenceLine}`), 'Limite de crédit');
       return;
+    }
+    // Retour d'un aller-retour : taux et preuve d'achat viennent de l'aller, qui doit donc être émis d'abord
+    if (ligne.billetLigneAllerId && ligne.statut !== 'CLOTURER') {
+      const aller = billet?.billetLigne?.find((l) => l.id === ligne.billetLigneAllerId);
+      if (!aller?.preuveAchat) {
+        toast.warning(`Émettez d'abord l'aller ${aller?.referenceLine ?? ''} : le retour reprend son taux et sa preuve d'achat.`, 'Aller non émis');
+        return;
+      }
     }
     // 1re saisie des numéros : libre ; correction (ligne déjà CLOTURER) : contrôlée
     if (ligne.statut === 'CLOTURER') controlerCorrection(ligne, 'NUMEROS_BILLET', () => ouvrirEmission(ligne));
@@ -832,6 +854,17 @@ const Billet = () => {
             {/* Modals */}
             {/* Monté à chaque ouverture (key) : la modal s'initialise avec la ligne choisie (modif d'une ligne FAIT) */}
             {selectedLigne && modalOpen && (
+              selectedLigne.billetLigneAllerId && ligneAllerSelectionnee ? (
+              <ReservationRetourModal
+                key={selectedLigne.id}
+                isOpen={modalOpen}
+                onClose={() => setModalOpen(false)}
+                onSubmit={handleSubmitReservation}
+                ligne={selectedLigne}
+                ligneAller={ligneAllerSelectionnee}
+                loading={ligneSubmitting === 'RESA'}
+              />
+              ) :
               <ReservationModal
                 key={selectedLigne.id}
                 isOpen={modalOpen}
@@ -849,6 +882,9 @@ const Billet = () => {
                 onClose={() => setEmissionModalOpen(false)}
                 onSubmit={handleSubmitEmission}
                 ligne={selectedLigneForEmission}
+                ligneAller={selectedLigneForEmission.billetLigneAllerId
+                  ? billet?.billetLigne?.find((l) => l.id === selectedLigneForEmission.billetLigneAllerId) ?? null
+                  : null}
                 numeroBillet={billet?.numeroBillet || ''}
                 billetEntete={billet}
                 loading={ligneSubmitting === 'EMISSION'}

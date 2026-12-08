@@ -113,6 +113,42 @@ export interface ProspectionLigne extends ChampsPackageLigne {
    * Rempli par fetchProspectionLignes ; undefined si le backend ne renvoie pas encore les lignes billet.
    */
   billetLignes?: BilletLigne[];
+
+  // ─── Aller-retour (2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md) ───
+  /** SIMPLE (ligne normale), ALLER_RETOUR (aller qui a un retour), RETOUR */
+  typeTrajet?: TypeTrajet;
+  /** Sur un retour : id de son aller */
+  ligneAllerId?: string | null;
+  /** Sur un retour : résumé de l'aller (son prix est celui de l'aller-retour) */
+  ligneAller?: LigneAllerResume | null;
+  /** Sur un aller : résumé de son retour */
+  ligneRetour?: LigneRetourResume | null;
+}
+
+export type TypeTrajet = 'SIMPLE' | 'ALLER_RETOUR' | 'RETOUR';
+
+export interface LigneRetourResume {
+  id: string;
+  numeroDosRef: string;
+  numeroVol: string;
+  dateHeureDepart: string;
+}
+
+export interface LigneAllerResume extends LigneRetourResume {
+  montantBilletClientAriary: number;
+  montantServiceClientAriary: number;
+  montantPenaliteClientAriary: number;
+  montantTaxeAriary: number;
+}
+
+/** Saisie d'un retour : tout le reste (trajet inversé, classe, passagers, services…) vient de l'aller */
+export interface RetourPayload {
+  dateHeureDepart: string;
+  dateHeureArrive: string;
+  numeroVol: string;
+  avion: string;
+  dureeVol: string;
+  dureeEscale: string;
 }
 
 // Pour le state Redux (inchangé, mais typé plus strictement)
@@ -217,6 +253,9 @@ export interface CreateProspectionLignePayload {
   nombre: number;
   modePaiement: ModePaiement;
   services: { serviceSpecifiqueId: string; valeur: string }[];
+  /** Case « avec retour » : l'aller et son retour sont créés ensemble (même transaction) */
+  avecRetour?: boolean;
+  retour?: RetourPayload;
 }
 
 // Thunk pour charger les lignes d'un entête
@@ -342,6 +381,20 @@ export const retirerPackageGroupe = createAsyncThunk<EntetePackageCharge, string
   }
 );
 
+/** Bouton « Billet retour » : crée le retour d'une ligne existante ; renvoie l'entête complète */
+export const creerLigneRetour = createAsyncThunk<EntetePackageCharge, { ligneAllerId: string; retour: RetourPayload }, { rejectValue: ErreurPackage }>(
+  'prospectionsLignes/creerLigneRetour',
+  async ({ ligneAllerId, retour }, { rejectWithValue }) => {
+    try {
+      const res = await axios.post(`/prospections/lignes/${ligneAllerId}/retour`, retour);
+      if (!res.data?.success) throw new Error(res.data?.message || 'Échec de la création du retour');
+      return extraireEntete(res.data.data);
+    } catch (err) {
+      return rejectWithValue(erreurPackage(err, 'Erreur lors de la création du retour'));
+    }
+  }
+);
+
 const appliquerEntete = (state: ProspectionLignesState, p: EntetePackageCharge) => {
   state.items = p.lignes;
   state.packageGroupes = p.packageGroupes;
@@ -364,6 +417,7 @@ const prospectionsLignesSlice = createSlice({
         })
         .addCase(appliquerPackage.fulfilled, (state, action) => appliquerEntete(state, action.payload))
         .addCase(retirerPackageGroupe.fulfilled, (state, action) => appliquerEntete(state, action.payload))
+        .addCase(creerLigneRetour.fulfilled, (state, action) => appliquerEntete(state, action.payload))
         .addCase(fetchProspectionLignes.rejected, (state, action) => {
             state.loading = false;
             state.error = action.payload as string;
@@ -374,7 +428,10 @@ const prospectionsLignesSlice = createSlice({
         })
         .addCase(createProspectionLigne.fulfilled, (state, action: PayloadAction<ProspectionLigne>) => {
             state.loading = false;
-            state.items.push(action.payload); // ajout optimiste dans la liste
+            // Le backend renvoie l'entête complète (avec l'aller et son retour si « avec retour »)
+            const data: unknown = action.payload;
+            if (Array.isArray((data as { prospectionLigne?: unknown })?.prospectionLigne)) appliquerEntete(state, extraireEntete(data));
+            else state.items.push(action.payload);
         })
         .addCase(createProspectionLigne.rejected, (state, action) => {
             state.loading = false;

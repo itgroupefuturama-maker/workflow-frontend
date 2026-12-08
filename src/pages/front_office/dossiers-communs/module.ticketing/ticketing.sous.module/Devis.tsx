@@ -6,12 +6,13 @@ import type { AppDispatch, RootState } from '../../../../../app/store';
 import { useDispatch, useSelector } from 'react-redux';
 import { approuverDirectionDevis, fetchDevisByEntete, updateApprouverDevisStatut, updateValidateDevisStatut, type Ligne, type Entete } from '../../../../../app/front_office/devisSlice';
 import { annulerDevis } from '../../../../../app/front_office/devisSlice';
+import { Repeat } from 'lucide-react';
 import axios from '../../../../../service/Axios';
 import EnTeteDossier from '../../../../../components/ui/EnTeteDossier';
 import TabContainer from '../../../../../layouts/TabContainer';
 import AnnulationDevisModal from '../../../../../components/modals/AnnulationDevisModal';
 import ConfirmDialog from '../../../../../components/ConfirmDialog';
-import { API_URL } from '../../../../../service/env';
+import { urlFichier } from '../../../../../service/env';
 import { devisListeItems } from './components.billet/utils/ticketingHeaderItems';
 import { PdfDownloadButton } from '../../module.pdf/pdf.generation/components/PdfDownloadButton';
 import type { DevisListItem } from '../../module.pdf/pdf.generation/types/devis.types';
@@ -441,7 +442,7 @@ export default function Devis () {
 
       const filepath = result?.data?.filepath;
       if (filepath) {
-        const pdfUrl = `${API_URL}/${filepath}`;
+        const pdfUrl = urlFichier(filepath);
         window.open(pdfUrl, '_blank');
         dispatch(fetchDevisByEntete(enteteId));
         setPendingAction(null);
@@ -646,13 +647,13 @@ export default function Devis () {
                                 <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
                                   {prospectionEntete?.preuveClient ? (
                                     <a
-                                      href={`${API_URL}/${prospectionEntete.preuveClient}`}
+                                      href={urlFichier(prospectionEntete.preuveClient)}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="inline-flex items-center justify-center"
                                     >
                                       <img
-                                        src={`${API_URL}/${prospectionEntete.preuveClient}`}
+                                        src={urlFichier(prospectionEntete.preuveClient)}
                                         alt="Preuve client"
                                         className="h-9 w-14 object-cover rounded border border-slate-200 hover:opacity-80 transition-opacity"
                                       />
@@ -762,12 +763,24 @@ export default function Devis () {
                                             </tr>
                                           </thead>
                                           <tbody className="divide-y divide-slate-100">
-                                            {lignes.map((ligne: Ligne) => (
-                                              <tr key={ligne.id} className="hover:bg-slate-50/60">
+                                            {lignes.map((ligne: Ligne) => {
+                                              // Aller-retour : le retour est compris dans le prix de l'aller (montants à 0)
+                                              const estRetour = ligne.typeTrajet === 'RETOUR' || !!ligne.ligneAllerId;
+                                              const refAller = estRetour ? lignes.find((x: Ligne) => x.id === ligne.ligneAllerId)?.numeroDosRef : undefined;
+                                              const refRetour = ligne.typeTrajet === 'ALLER_RETOUR' ? lignes.find((x: Ligne) => x.ligneAllerId === ligne.id)?.numeroDosRef : undefined;
+                                              const inclusRetour = <span className="italic font-normal text-slate-400" title={`Compris dans le prix de l'aller ${refAller ?? ''}`}>Inclus</span>;
+                                              return (
+                                              <tr key={ligne.id} className={estRetour ? 'bg-sky-50/40 hover:bg-sky-50/70' : 'hover:bg-slate-50/60'}>
                                                 <td className="px-3 py-2">
                                                   <p className="font-medium text-indigo-600">{ligne.numeroVol || 'N/A'}</p>
                                                   <p className="text-slate-600 mt-0.5">{ligne.itineraire}</p>
                                                   <p className="text-slate-400 mt-1 text-2xs uppercase">Réf : {ligne.numeroDosRef || '—'}</p>
+                                                  {(estRetour || ligne.typeTrajet === 'ALLER_RETOUR') && (
+                                                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800">
+                                                      <Repeat size={10} aria-hidden="true" />
+                                                      {estRetour ? `Retour de ${refAller ?? '—'}` : `A/R${refRetour ? ` · ${refRetour}` : ''}`}
+                                                    </span>
+                                                  )}
                                                 </td>
                                                 <td className="px-3 py-2">
                                                   {ligne.role && (
@@ -786,25 +799,27 @@ export default function Devis () {
                                                   </p>
                                                 </td>
                                                 <td className="px-3 py-2 text-right text-slate-700">
-                                                  {fmtDevise(ligne.montantBilletCompagnieDevise + ligne.montantServiceCompagnieDevise)} {ligne.devise}
+                                                  {estRetour ? inclusRetour : <>{fmtDevise(ligne.montantBilletCompagnieDevise + ligne.montantServiceCompagnieDevise)} {ligne.devise}</>}
                                                 </td>
                                                 <td className="px-3 py-2 text-right text-indigo-700 font-medium">
-                                                  {groupeAvecTotal(ligne)
+                                                  {estRetour ? inclusRetour : groupeAvecTotal(ligne)
                                                     ? <span className="italic font-normal text-slate-400" title="Compris dans le prix total du package">Inclus</span>
                                                     : <>{fmtDevise(ligne.montantBilletClientDevise + ligne.montantServiceClientDevise)} {ligne.devise}</>}
                                                 </td>
                                                 <td className="px-3 py-2 text-right whitespace-nowrap">
-                                                  {groupeAvecTotal(ligne) && ligne.commissionDetaillee ? (
+                                                  {estRetour ? inclusRetour : groupeAvecTotal(ligne) && ligne.commissionDetaillee ? (
                                                     <p className="cursor-help text-2xs text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
                                                       <span className="italic text-slate-400">Inclus</span> · Commission {fmtAriary(ligne.commissionDetaillee.ariary)} Ar
                                                     </p>
                                                   ) : (
                                                     <p className="font-semibold text-emerald-700">{fmtAriary(ligne.commissionEnAriary)} Ar</p>
                                                   )}
+                                                  {!estRetour && (
                                                   <p className="text-2xs text-slate-400">
                                                     {fmtDevise(groupeAvecTotal(ligne) && ligne.commissionDetaillee ? ligne.commissionDetaillee.devise : ligne.commissionEnDevise)} {ligne.devise}
                                                     {ligne.packageGroupeId && fmtPctCommission(ligne.commissionPct) && <span className="ml-1 font-medium text-violet-700">· {fmtPctCommission(ligne.commissionPct)}</span>}
                                                   </p>
+                                                  )}
                                                 </td>
                                                 <td className="px-3 py-2">
                                                   <div className="flex flex-wrap gap-1">
@@ -818,7 +833,8 @@ export default function Devis () {
                                                   </div>
                                                 </td>
                                               </tr>
-                                            ))}
+                                              );
+                                            })}
                                           </tbody>
                                           {lignes.length > 1 && (() => {
                                             const somme = (f: (l: Ligne) => number) => lignes.reduce((t: number, l: Ligne) => t + (Number(f(l)) || 0), 0);
