@@ -140,16 +140,17 @@ export default function ItineraireListe() {
               <th className={thCls}>Itinéraire</th>
               <th className={thCls}>Départ</th>
               <th className={thCls}>Arrivée</th>
+              <th className={thCls}>Vol par défaut</th>
               <th className={thCls}>Statut</th>
               <th className={`${thCls} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading && items.length === 0 ? (
-              <tr><td colSpan={5} className="py-14 text-center text-tableau text-slate-400">Chargement des itinéraires…</td></tr>
+              <tr><td colSpan={6} className="py-14 text-center text-tableau text-slate-400">Chargement des itinéraires…</td></tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-14 text-center text-slate-400">
+                <td colSpan={6} className="py-14 text-center text-slate-400">
                   <FiInbox size={24} className="mx-auto mb-2 opacity-40" />
                   <p className="text-tableau">{filtresActifs ? 'Aucun itinéraire ne correspond à ces filtres.' : 'Aucun itinéraire : la saisie des lignes ne propose aucun trajet.'}</p>
                   {filtresActifs ? (
@@ -181,6 +182,17 @@ export default function ItineraireListe() {
                   <td className="px-4 py-3 whitespace-nowrap">
                     <p className="text-tableau text-slate-800">{item.villeArrivee?.ville ?? '—'}</p>
                     <p className="text-2xs text-slate-400">{item.paysArrivee?.pays}</p>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    <p className="whitespace-nowrap">
+                      <span className="font-mono">{item.aeroportsDepart?.map((a) => a.code).join('/') || '—'}</span>
+                      <span className="mx-1 text-slate-400">→</span>
+                      <span className="font-mono">{item.aeroportsArrivee?.map((a) => a.code).join('/') || '—'}</span>
+                      {item.dureeVol && <span className="ml-2 tabular-nums">{item.dureeVol}</span>}
+                    </p>
+                    <p className="text-2xs text-slate-400">
+                      {item.aeroportEscale ? `Escale ${item.aeroportEscale.code}${item.dureeEscale ? ` · ${item.dureeEscale}` : ''}` : 'Direct'}
+                    </p>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${

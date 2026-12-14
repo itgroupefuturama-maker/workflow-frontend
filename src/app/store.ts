@@ -38,7 +38,6 @@ import clientBeneficiaireInfosReducer from './portail_client/clientBeneficiaireI
 import dossierCommunReducer from './front_office/dossierCommunSlice';
 import devisPrestationReducer from './front_office/devisPrestationSlice';
 import todosReducer from './front_office/todosSlice';
-import prospectionsEntetesReducer from './front_office/prospectionsEntetesSlice';
 import prospectionsLignesReducer from './front_office/prospectionsLignesSlice';
 import serviceSpecifiqueReducer from './front_office/parametre_ticketing/serviceSpecifiqueSlice';
 import packageReducer from './front_office/parametre_ticketing/packageSlice';
@@ -143,7 +142,6 @@ const appReducer = combineReducers({
   dossierCommun: dossierCommunReducer,
   devisPrestation: devisPrestationReducer,
   todos: todosReducer,
-  prospectionsEntetes: prospectionsEntetesReducer,
   prospectionsLignes: prospectionsLignesReducer,
   serviceSpecifique: serviceSpecifiqueReducer,
   package: packageReducer,

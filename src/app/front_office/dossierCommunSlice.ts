@@ -19,6 +19,8 @@ export interface ClientFacture {
   profilRisque: string;
   creditdefault: string;
   statut: string;
+  /** « Client à définir » : dossier créé sans client facturé (voir clientTemporaire.ts) */
+  temporaire?: boolean;
 }
 
 export interface Prestation {
@@ -81,7 +83,8 @@ interface CreateDossierCommunPayload {
   description?: string;
   contactPrincipal?: string;
   whatsapp?: string;
-  clientFactureId: string;
+  /** Absent : dossier rattaché au client temporaire « Client à définir » */
+  clientFactureId?: string;
   colabs: Array<{
     userId: string;
     moduleId: string;

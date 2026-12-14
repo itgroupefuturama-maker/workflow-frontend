@@ -8,6 +8,7 @@ import { FiX } from 'react-icons/fi';
 import type { AffichageLigne, BilletLigneReprogrammation, TypeFraisReprogrammation } from '../../../../../../app/front_office/billetSlice';
 import { fmtAriary, fmtDevise } from '../../../../../../utils/format';
 import { useEscapeKey } from '../../../../../../hooks/useEscapeKey';
+import { LIBELLE_CLASSE_VOL } from '../../../../../../app/front_office/classeVol';
 
 const LIBELLE_FRAIS: Record<TypeFraisReprogrammation, string> = {
   HAUSSE_BILLET: 'Hausse du prix du billet',
@@ -16,7 +17,7 @@ const LIBELLE_FRAIS: Record<TypeFraisReprogrammation, string> = {
   PENALITE: 'Pénalité',
   SURCLASSEMENT: 'Surclassement',
 };
-const LIBELLE_CLASSE: Record<string, string> = { ECONOMIE: 'Économie', PREMIUM: 'Premium', BUSINESS: 'Business', FIRST: 'First' };
+const LIBELLE_CLASSE: Record<string, string> = LIBELLE_CLASSE_VOL;
 
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const dateHeure = (d?: string | null) =>

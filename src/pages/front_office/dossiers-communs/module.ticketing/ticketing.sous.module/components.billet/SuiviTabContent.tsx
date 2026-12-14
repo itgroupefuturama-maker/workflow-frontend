@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../../../../../../app/store';
 import Button from '../../../../../../components/ui/Button';
+import LigneDuRappel from '../../../../../../components/rappel/LigneDuRappel';
 import { formatStatut } from '../../../../../../utils/statut';
 
 import {
@@ -335,9 +336,12 @@ const SuiviTabContent: React.FC<SuiviTabContentProps> = ({
                             onChange={(e) => setEditingObjet(e.target.value)} 
                           />
                         ) : (
-                          <span className={`${todo.rappel.status === 'FAIT' ? 'line-through' : ''}`}>
-                            {todo.rappel.objet}
-                          </span>
+                          <>
+                            <span className={`${todo.rappel.status === 'FAIT' ? 'line-through' : ''}`}>
+                              {todo.rappel.objet}
+                            </span>
+                            <LigneDuRappel ligne={todo.prospectionLigne} />
+                          </>
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-700">

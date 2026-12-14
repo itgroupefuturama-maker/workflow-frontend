@@ -8,6 +8,7 @@ import {
 } from '../lib/pdf-base';
 import avionPng from '@/assets/images/avion.png';
 import { adresseUneLigne, agence, contactUneLigne } from '../../../../../../app/parametresAgence';
+import { libelleClasse } from '../../../../../../app/front_office/classeVol';
 
 export const AVION_IMG = avionPng;
 
@@ -623,7 +624,7 @@ function drawBilletSegment(
   doc.setFontSize(6.5);
   doc.setFont('helvetica', 'normal');
   setColor(doc, [100, 100, 110], 'text');
-  doc.text(sanitize(l.classe ?? '-'), c1x, cur.y + 16);
+  doc.text(sanitize(libelleClasse(l.classe) || '-'), c1x, cur.y + 16);
 
   // Séparateur vertical fin
   doc.setDrawColor(218, 220, 226);
@@ -735,7 +736,7 @@ function drawBilletSegment(
 
   const metas = [
     { label: 'AVION',       value: sanitize(l.avion ?? '-') },
-    { label: 'CLASSE',      value: sanitize(l.classe ?? '-') },
+    { label: 'CLASSE',      value: sanitize(libelleClasse(l.classe) || '-') },
     { label: 'PASSAGERS',   value: sanitize(`${l.nombre ?? 1} ${fmt.replace_(l.typePassager ?? '')}`) },
     { label: 'RESERVATION', value: sanitize(l.reservation ?? '-') },
   ];

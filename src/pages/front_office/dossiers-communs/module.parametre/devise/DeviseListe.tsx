@@ -20,11 +20,12 @@ const DeviseListe = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // État local du formulaire d'édition inline
-  const [editForm, setEditForm] = useState({ devise: '', status: '' });
+  const [editForm, setEditForm] = useState({ devise: '', status: '', taux: '' });
 
   // ── Création ──
   const handleCreate = (data: any) => {
-    dispatch(createDevise({ devise: data.devise.toUpperCase() })).then((result) => {
+    const taux = Number(data.tauxParDefaut);
+    dispatch(createDevise({ devise: data.devise.toUpperCase(), ...(taux > 0 ? { tauxParDefaut: taux } : {}) })).then((result) => {
       if (createDevise.fulfilled.match(result)) {
         setShowAddDevise(false);
         dispatch(fetchDevises());
@@ -39,17 +40,26 @@ const DeviseListe = () => {
   // ── Ouverture édition ──
   const handleOpenEdit = (devise: Devise) => {
     setEditingDevise(devise);
-    setEditForm({ devise: devise.devise, status: devise.status });
+    setEditForm({ devise: devise.devise, status: devise.status, taux: devise.tauxParDefaut != null ? String(devise.tauxParDefaut) : '' });
   };
 
   // ── Sauvegarde édition ──
   const handleSaveEdit = () => {
     if (!editingDevise) return;
+    const saisi = editForm.taux.trim().replace(',', '.');
+    const taux = saisi === '' ? null : Number(saisi);
+    if (taux !== null && !(taux > 0)) { toast.error('Le taux doit être un nombre supérieur à 0'); return; }
+    const avant = editingDevise.tauxParDefaut != null && editingDevise.tauxParDefaut !== '' ? Number(editingDevise.tauxParDefaut) : null;
     dispatch(updateDevise({
       id:     editingDevise.id,
       devise: editForm.devise.toUpperCase(),
       status: editForm.status,
-    })).then(() => setEditingDevise(null));
+      // Envoyé seulement s'il change (absent = inchangé côté serveur)
+      ...(taux !== avant ? { tauxParDefaut: taux } : {}),
+    })).then((result) => {
+      if (updateDevise.fulfilled.match(result)) setEditingDevise(null);
+      else toast.error((result.payload as string) || 'Erreur lors de la modification de la devise');
+    });
   };
 
   // ── Suppression ──
@@ -60,7 +70,10 @@ const DeviseListe = () => {
   return (
     <>
       <div className="flex justify-between mb-4">
-        <p className="text-xl font-bold text-gray-800">Gestion des devises</p>
+        <div>
+          <p className="text-xl font-bold text-gray-800">Devises et taux de change</p>
+          <p className="text-xs text-slate-500">Le taux par défaut est proposé dans les saisies (prospection, émission) ; l’agent peut toujours le modifier. Les lignes déjà saisies gardent leur taux.</p>
+        </div>
         <button
           onClick={() => setShowAddDevise(true)}
           className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
@@ -74,7 +87,7 @@ const DeviseListe = () => {
         <table className="min-w-full divide-y divide-slate-100">
           <thead className="bg-slate-50">
             <tr>
-              {['Code devise', 'Statut', 'Créé le', 'Actions'].map(col => (
+              {['Code devise', 'Taux par défaut', 'Statut', 'Créé le', 'Actions'].map(col => (
                 <th
                   key={col}
                   className="px-6 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider"
@@ -87,14 +100,14 @@ const DeviseListe = () => {
           <tbody className="divide-y divide-slate-50">
             {loading && (
               <tr>
-                <td colSpan={4} className="px-6 py-8 text-center text-sm text-slate-400">
+                <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-400">
                   Chargement...
                 </td>
               </tr>
             )}
             {!loading && devises.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-6 py-8 text-center text-sm text-slate-400">
+                <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-400">
                   Aucune devise enregistrée.
                 </td>
               </tr>
@@ -118,6 +131,38 @@ const DeviseListe = () => {
                       <span className="text-sm font-semibold text-slate-800 font-mono">
                         {devise.devise}
                       </span>
+                    )}
+                  </td>
+
+                  {/* Taux par défaut : Ar pour 1 unité (MGA = 1) */}
+                  <td className="px-6 py-4">
+                    {devise.devise.toUpperCase() === 'MGA' ? (
+                      <span className="text-sm text-slate-400">1 (monnaie locale)</span>
+                    ) : isEditing ? (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number" min="0" step="any" inputMode="decimal" aria-label="Taux par défaut en Ariary"
+                          value={editForm.taux}
+                          onChange={e => setEditForm({ ...editForm, taux: e.target.value })}
+                          placeholder="ex. 4950"
+                          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                        />
+                        <span className="text-xs text-slate-500">Ar</span>
+                      </div>
+                    ) : devise.tauxParDefaut != null && devise.tauxParDefaut !== '' ? (
+                      <div>
+                        <span className="text-sm font-semibold tabular-nums text-slate-800">
+                          1 {devise.devise} = {Number(devise.tauxParDefaut).toLocaleString('fr-FR')} Ar
+                        </span>
+                        {devise.tauxMisAJourLe && (
+                          <p className="text-2xs text-slate-400">
+                            le {new Date(devise.tauxMisAJourLe).toLocaleDateString('fr-FR')}
+                            {devise.tauxMisAJourPar && ` par ${[devise.tauxMisAJourPar.prenom, devise.tauxMisAJourPar.nom].filter(Boolean).join(' ')}`}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-sm italic text-slate-400">Non paramétré</span>
                     )}
                   </td>
 
@@ -223,6 +268,12 @@ const DeviseListe = () => {
             label: 'Code devise (ex: EUR, USD)',
             type: 'text',
             required: true,
+          },
+          {
+            name: 'tauxParDefaut',
+            label: 'Taux par défaut en Ariary pour 1 unité (facultatif)',
+            type: 'number',
+            required: false,
           },
         ]}
         loading={loading}

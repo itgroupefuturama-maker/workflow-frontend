@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate, useParams } from 'react-router-dom';
-import { FiPlus, FiCheckSquare, FiX, FiFileText, FiSave } from 'react-icons/fi';
-import { ArrowLeftRight, Ban, Building2, Coins, PackageOpen, Plane, PlaneLanding, PlaneTakeoff, Repeat, User } from 'lucide-react';
+import { FiPlus, FiCheckSquare, FiX, FiSave } from 'react-icons/fi';
+import { ArrowLeftRight, Ban, Building2, Coins, Copy, PackageOpen, Pencil, Plane, PlaneLanding, PlaneTakeoff, Repeat, User } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { fetchProspectionLignes, createProspectionLigne, creerLigneRetour, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { fmtPctCommission } from '../../../../../app/front_office/packageTypes';
@@ -17,18 +16,18 @@ import ConfirmDialog from '../../../../../components/ConfirmDialog';
 import { fetchDestinations } from '../../../../../app/front_office/parametre_ticketing/destinationSlice';
 import { fetchPays } from '../../../../../app/front_office/parametre_ticketing/paysSlice';
 import EnTeteDossier from '../../../../../components/ui/EnTeteDossier';
-import TabContainer from '../../../../../layouts/TabContainer';
 import NewLineRow from './NewLigneProspection';
 import AddProspectionLigneModal from './AddProspectionLigneModal';
-import ProspectionModals from '../../../../../components/modals/ProspectionModals';
-import { createProspectionEntete, fetchProspectionEnteteById, updateProspectionEntete, type ProspectionEntete } from '../../../../../app/front_office/prospectionsEntetesSlice';
-import EnteteProspectionCard from './EnteteProspectionCard';
+import DossierActifCard from '../../../../../components/CarteDossierActif/DossierActifCard';
+import ChampsConditions from './ChampsConditions';
+import CommissionLigneModal from './CommissionLigneModal';
+import DupliquerLigneModal from './DupliquerLigneModal';
+import { commissionApercu, conditionsDeLigne, conditionsVides, libelleTypeVol, validerConditions, versPayloadConditions, type ConditionsLigne } from './conditionsLigne';
 import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
 import { BadgeCreditLigne, PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
-import { calculerCommissionObtenue } from './commissionObtenue';
 import { validerDatesVol } from './datesVol';
 import { messageErreurApi, venteEnVigueur } from '../../../../../components/modals/commissionEntete';
-import { prospectionDetailItems } from '../ticketing.sous.module/components.billet/utils/ticketingHeaderItems';
+import { prospectionListeItems } from '../ticketing.sous.module/components.billet/utils/ticketingHeaderItems';
 import axios from '../../../../../service/Axios';
 import { createPortal } from 'react-dom';
 import SuiviTabSection from '../../module.suivi/SuiviTabSection';
@@ -37,17 +36,30 @@ import { toast } from '../../../../../components/Toast/toast';
 import Skeleton from '../../../../../components/ui/Skeleton';
 import { useItineraireCascade } from '../../../../../hooks/useItineraireCascade';
 import { formatStatut } from '../../../../../utils/statut';
-import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
+import { fmtAriary, fmtCredit, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { calculerPrixLigne } from './calculPrixLigne';
 import SelecteurVuesPrix from './SelecteurVuesPrix';
 import BarreGroupes from './BarreGroupes';
 import { useGroupesMasques } from './groupesMasques';
 import { CellulesBillet, EnTeteGroupeBillet, SousEnTetesBillet } from './ColonnesPrixBillet';
 import { aEmission, aResa, useBilletLignesParProspection, useVuesPrix } from './vuesPrix';
+import { aeroportsVides, defautsItineraire, versPayloadAeroports } from './AeroportsLigne';
+import { useAppliqueeSuitProposee, useCommissionProposee } from './commissionGrille';
+import { useDureesRetourSuiventAller } from './retour';
+import { libelleClasse } from '../../../../../app/front_office/classeVol';
+import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
 
-export default function ProspectionDetail() {
-  const { enteteId } = useParams<{ enteteId: string }>();
-  const navigate = useNavigate();
+/** Ligne émise : figée (plus de devis, réservation, commission… : 409 LIGNE_EMISE) */
+const estEmise = (l: ProspectionLigne) => !!l.avancement?.emise;
+
+/**
+ * Onglet Prospection du dossier (refonte : 2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md).
+ * Plus d'en-tête : toutes les lignes de la prestation ticketing, regroupées par compagnie.
+ */
+export default function ProspectionDossier({ onDevisCree }: {
+  /** Après la création d'un devis : passer à l'onglet Devis */
+  onDevisCree?: () => void;
+}) {
   const dispatch = useDispatch<AppDispatch>();
 
   const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
@@ -61,24 +73,14 @@ export default function ProspectionDetail() {
     [dossierActif]
   );
 
-  const entete = useSelector((state: RootState) =>
-      state.prospectionsEntetes.items.find(e => e.id === enteteId)
-  );
-
-  // Page ouverte directement (F5, lien partagé) : l'en-tête n'est pas forcément dans la liste chargée
-  useEffect(() => {
-    if (enteteId && !entete) dispatch(fetchProspectionEnteteById(enteteId) as any);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enteteId, !!entete]);
+  const dossierCommunId = dossierActif?.id ?? '';
+  const creditClient = dossierActif?.clientfacture?.creditdefault as string | undefined;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-
-  const tabs: { id: string; label: string }[] = [
-    // { id: 'prospection', label: 'Listes des entête prospection' },
-    // { id: 'billet', label: 'Listes des billets' }
-  ];
-
-  const [activeTab, setActiveTab] = useState('prospection');
+  /** Conditions pré-remplies de la ligne détaillée (bouton « + Ligne » d'une compagnie) */
+  const [conditionsModal, setConditionsModal] = useState<ConditionsLigne | null>(null);
+  const [ligneCommission, setLigneCommission] = useState<ProspectionLigne | null>(null);
+  const [ligneADupliquer, setLigneADupliquer] = useState<ProspectionLigne | null>(null);
 
   const [activeTabSousSection, setActiveTabSousSection] = useState('lignes');
 
@@ -158,20 +160,49 @@ export default function ProspectionDetail() {
       const e = err as ErreurPackage;
       toast.error(e?.message || 'Erreur inconnue', e?.code === 'GROUPE_DEJA_VENDU' ? 'Package déjà vendu' : 'Retrait impossible');
       setGroupeARetirer(null);
-      if (enteteId) dispatch(fetchProspectionLignes(enteteId));
+      if (prestationId) dispatch(fetchProspectionLignes(prestationId));
     } finally {
       setRetraitEnCours(false);
     }
   };
 
-  const servicesDisponibles = useSelector(selectServicesByType("TICKET"));
+  /** Regroupement par compagnie (affichage seulement : chaque ligne porte sa compagnie) */
+  const sectionsCompagnie = useMemo(() => {
+    const sections: { cle: string; fournisseur: ProspectionLigne['fournisseur'] | null; conditions: ConditionsLigne | null; nbLignes: number; items: typeof lignesAffichees }[] = [];
+    const parCle = new Map<string, (typeof sections)[number]>();
+    lignesAffichees.forEach((item) => {
+      const l = item.kind === 'ligne' ? item.ligne : item.lignes[0];
+      const cle = l?.fournisseurId || l?.fournisseur?.id || 'sans-compagnie';
+      let sec = parCle.get(cle);
+      if (!sec) {
+        sec = { cle, fournisseur: l?.fournisseur ?? null, conditions: l && !l.ligneAllerId ? conditionsDeLigne(l) : null, nbLignes: 0, items: [] };
+        parCle.set(cle, sec);
+        sections.push(sec);
+      }
+      if (!sec.conditions && l && !l.ligneAllerId && !l.packageGroupeId) sec.conditions = conditionsDeLigne(l);
+      sec.items.push(item);
+      sec.nbLignes += item.kind === 'ligne' ? 1 : item.lignes.length;
+    });
+    return sections;
+  }, [lignesAffichees]);
 
-  const { data: fournisseurs, loading: fournisseursLoading } = useSelector(
-    (state: RootState) => state.fournisseurs
-  );
+  const servicesDisponibles = useSelector(selectServicesByType("TICKET"));
 
   const [newLine, setNewLine] = useState<any>(null);
   const cascade = useItineraireCascade();
+  // Taux proposé : paramètre « Devises et taux » (2026-12-14_TAUX_CHANGE_PAR_DEFAUT)
+  const taux = useTauxParDefaut();
+
+  // Commission proposée par la grille dès que le prix est saisi ; l'appliquée la suit tant qu'elle n'est pas changée
+  const apercuNewLine = useCommissionProposee({
+    typeVol: newLine?.conditions?.typeVol, typePassager: newLine?.typePassager, classe: newLine?.classe,
+    credit: newLine?.conditions?.credit, puBilletCompagnieDevise: newLine?.puBilletCompagnieDevise, tauxEchange: newLine?.tauxEchange,
+  }, !!newLine);
+  useAppliqueeSuitProposee(apercuNewLine, newLine?.conditions,
+    (maj) => setNewLine((prev: any) => (prev ? { ...prev, conditions: maj(prev.conditions) } : prev)));
+  // Retour de la nouvelle ligne : durée de vol et d'escale reprises de l'aller (modifiables)
+  useDureesRetourSuiventAller(newLine, newLine?.avecRetour ? newLine.saisieRetour : null,
+    (maj) => setNewLine((prev: any) => (prev?.saisieRetour ? { ...prev, saisieRetour: maj(prev.saisieRetour) } : prev)));
 
   // Synchronise departId/destinationId de la nouvelle ligne depuis la cascade d'itinéraire
   // (source de vérité du trajet) — tant qu'aucune ligne n'est en cours de création, no-op.
@@ -185,6 +216,10 @@ export default function ProspectionDetail() {
       };
     });
   }, [cascade.villeDepartId, cascade.selectedItineraire]);
+  // Fiche de l'itinéraire chargée (ou trajet changé) : aéroports, terminal, durée et escale par défaut
+  useEffect(() => {
+    setNewLine((prev: any) => (prev ? { ...prev, ...defautsItineraire(cascade.itineraireDetail) } : prev));
+  }, [cascade.itineraireDetail]);
 
 
   // Groupes de colonnes MASQUÉS (0 colonne), mémorisés — voir BarreGroupes.tsx
@@ -215,8 +250,6 @@ export default function ProspectionDetail() {
     actif: afficher.RESA || afficher.EMISSION, // aucun appel tant qu'on n'affiche que la prospection
     lignesDejaChargees: lignesBilletIncluses,
   });
-  // Commission obtenue (étape la plus avancée de chaque ligne + frais) : affichée dans la carte de l'en-tête
-  const commissionObtenue = useMemo(() => calculerCommissionObtenue(lignes), [lignes]);
   const compteursVues = useMemo(() => {
     let resa = 0;
     let emission = 0;
@@ -235,9 +268,8 @@ export default function ProspectionDetail() {
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (enteteId) {
-      dispatch(fetchProspectionLignes(enteteId));
-      // dispatch(fetchServicesByType("TICKET"));
+    if (prestationId) {
+      dispatch(fetchProspectionLignes(prestationId));
     }
     if (destinations.length === 0) {
       dispatch(fetchDestinations());
@@ -245,59 +277,32 @@ export default function ProspectionDetail() {
     if (pays.length === 0) {
       dispatch(fetchPays());
     }
-  }, [enteteId, dispatch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prestationId, dispatch]);
 
-  // FONCTION DE NAVIGATION INTERCEPTÉE
-  const handleTabChange = (id: string) => {
-    if (id === 'billet') {
-      // On remonte au parent (PageView) en passant le state pour l'onglet
-      navigate(`/dossiers-communs/ticketing/pages`, { 
-        state: { targetTab: 'billet' }
-      });
-    } else {
-      setActiveTab(id);
-    }
-  };
+  // Vrai client choisi pour un dossier « Client à définir » : le serveur a recalculé des commissions, on recharge
+  const clientDossierId = dossierActif?.clientfacture?.id;
+  const clientPrecedent = useRef(clientDossierId);
+  useEffect(() => {
+    if (clientPrecedent.current === clientDossierId) return;
+    clientPrecedent.current = clientDossierId;
+    if (prestationId) dispatch(fetchProspectionLignes(prestationId));
+  }, [clientDossierId, prestationId, dispatch]);
 
-  const [showCreateModal, setShowCreateModal] = useState(false);
-    const [newEntete, setNewEntete] = useState({
-    fournisseurId: '',
-    credit: 'CREDIT_15',     // valeur par défaut
-    typeVol: 'LONG_COURRIER', // valeur par défaut
-  });
+  const recharger = () => { if (prestationId) dispatch(fetchProspectionLignes(prestationId)); };
 
-  const [isCreating, setIsCreating] = useState(false);
-  const [modalCommission, setModalCommission] = useState<number>(0);
-  const [isSaving, setIsSaving] = useState(false);
-  const [selectedEntete, setSelectedEntete] = useState<ProspectionEntete | null>(null);
-
-  const openEditModal = (entete: ProspectionEntete) => {
-    setSelectedEntete(entete);
-    setModalCommission(entete.commissionAppliquer);
-  };
-
-  const closeModal = () => {
-    setSelectedEntete(null);
-    setModalCommission(0);
-    setIsSaving(false);
-  };
-
-  const closeCreateModal = () => {
-    setShowCreateModal(false);
-    setIsCreating(false);
-  };
-
-  const buildPayload = (formData: any): Omit<CreateProspectionLignePayload, 'prospectionEnteteId'> => {
-    const taux   = Number(formData.tauxEchange) || 4900;
+  const buildPayload = (formData: any): Omit<CreateProspectionLignePayload, 'prestationId'> => {
+    const tauxLigne = Number(formData.tauxEchange) || taux.propose(formData.devise);
     const nombre = Number(formData.nombre) || 1;
-    const commissionPct = Number(entete?.commissionAppliquer) || 0;
+    const conditions: ConditionsLigne = formData.conditions;
+    const commissionPct = commissionApercu(conditions);
 
     // Taux de taxe en % : un montant saisi pour 1 billet est converti en taux (calculPrixLigne.ts).
     // Tous les montants sont calculés par le backend (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md).
     const {
       puBilletCieDevise, puServiceCieDevise, puPenaliteCieDevise, tauxTaxe,
     } = calculerPrixLigne({
-      nombre, tauxEchange: taux, commissionPct,
+      nombre, tauxEchange: tauxLigne, commissionPct,
       puBilletCieDevise:   Number(formData.puBilletCompagnieDevise)   || 0,
       puServiceCieDevise:  Number(formData.puServiceCompagnieDevise)  || 0,
       puPenaliteCieDevise: Number(formData.puPenaliteCompagnieDevise) || 0,
@@ -307,6 +312,7 @@ export default function ProspectionDetail() {
     });
 
     return {
+      ...versPayloadConditions(conditions),
       departId:      formData.departId,
       destinationId: formData.destinationId,
       numeroVol:     formData.numeroVol,
@@ -320,7 +326,7 @@ export default function ProspectionDetail() {
       dureeVol:    formData.dureeVol    || '',
       dureeEscale: formData.dureeEscale || '',
       devise:      formData.devise,
-      tauxEchange: taux,
+      tauxEchange: tauxLigne,
       nombre,
 
       puBilletCompagnieDevise:   puBilletCieDevise,
@@ -328,8 +334,8 @@ export default function ProspectionDetail() {
       puPenaliteCompagnieDevise: puPenaliteCieDevise,
 
       tauxTaxe,
-      aeroportDepart:     formData.aeroportDepart || null,
-      aeroportArrivee:    formData.aeroportArrivee || null,
+      // Aéroports du paramètre (id → le serveur met le code dans le texte) ou saisie libre ; terminaux, escale
+      ...versPayloadAeroports(formData),
 
       modePaiement: (formData.modePaiement || 'COMPTANT') as ModePaiement,
 
@@ -403,7 +409,8 @@ export default function ProspectionDetail() {
     updateNewLineField('dureeEscale',    s.dureeEscale    || '');
     updateNewLineField('modePaiement',   s.modePaiement   || 'COMPTANT');
     updateNewLineField('devise',                    s.devise      || 'EUR');
-    updateNewLineField('tauxEchange',               s.tauxEchange || 4900);
+    // Vol déjà saisi repris : le taux du jour (paramètre) plutôt que celui de l'ancienne ligne
+    updateNewLineField('tauxEchange',               taux.parametre(s.devise || 'EUR') ?? (s.tauxEchange || taux.propose(s.devise || 'EUR')));
     updateNewLineField('puBilletCompagnieDevise',   s.puBilletCompagnieDevise   || 0);
     updateNewLineField('puServiceCompagnieDevise',  s.puServiceCompagnieDevise  || 0);
     updateNewLineField('puPenaliteCompagnieDevise', s.puPenaliteCompagnieDevise || 0);
@@ -426,18 +433,18 @@ export default function ProspectionDetail() {
 
   // Remplacer handleSaveFromModal
   const handleSaveFromModal = async (formData: any) => {
-    if (!enteteId) return;
+    if (!prestationId) return;
     const payload = {
-      prospectionEnteteId: enteteId,
+      prestationId,
       ...buildPayload(formData),
     };
     await dispatch(createProspectionLigne(payload)).unwrap();
-    dispatch(fetchProspectionLignes(enteteId));
   };
 
   // Remplacer handleSaveNewLine
   const handleSaveNewLine = async () => {
-    if (!newLine || !enteteId) return;
+    if (!newLine || !prestationId) return;
+    if (!validerConditions(newLine.conditions, (m) => toast.error(m))) return;
 
     if (!newLine.departId || !newLine.destinationId) {
       toast.error('Veuillez sélectionner un itinéraire complet (départ → arrivée)');
@@ -474,7 +481,7 @@ export default function ProspectionDetail() {
       const prix = calculerPrixLigne({
         nombre: newLine.nombre || 1,
         tauxEchange: newLine.tauxEchange || 0,
-        commissionPct: entete?.commissionAppliquer || 0,
+        commissionPct: commissionApercu(newLine.conditions),
         puBilletCieDevise: newLine.puBilletCompagnieDevise,
         puServiceCieDevise: newLine.puServiceCompagnieDevise,
         puPenaliteCieDevise: newLine.puPenaliteCompagnieDevise,
@@ -493,7 +500,7 @@ export default function ProspectionDetail() {
 
     try {
       const payload = {
-        prospectionEnteteId: enteteId,
+        prestationId,
         ...buildPayload({
           ...newLine,
           dateHeureDepart: newLine.dateHeureDepartISO || new Date(newLine.dateHeureDepart).toISOString(),
@@ -506,83 +513,12 @@ export default function ProspectionDetail() {
       };
 
       await dispatch(createProspectionLigne(payload)).unwrap();
-      dispatch(fetchProspectionLignes(enteteId));
       setNewLine(null);
       cascade.reset();
     } catch (err: any) {
       // Ex. 404 « Aucun itinéraire n'existe pour cette ville de départ et cette ville d'arrivée… »
       toast.error(messageErreurApi(err, 'Erreur inconnue'), 'Erreur création');
       setNewLine((prev: any) => ({ ...prev, isSaving: false }));
-    }
-  };
-
-  const handleSaveModal = async (motif?: string) => {
-    if (!selectedEntete) return;
-
-    if (modalCommission === selectedEntete.commissionAppliquer) {
-      closeModal();
-      return;
-    }
-
-    setIsSaving(true);
-
-    try {
-      await dispatch(
-        updateProspectionEntete({
-          id: selectedEntete.id,
-          prestationId: selectedEntete.prestationId,
-          fournisseurId: selectedEntete.fournisseurId,
-          credit: selectedEntete.credit,
-          typeVol: selectedEntete.typeVol,
-          commissionPropose: selectedEntete.commissionPropose,
-          commissionAppliquer: modalCommission,
-          motifModificationCommission: motif,
-        })
-      ).unwrap();
-
-      toast.success('Commission appliquée mise à jour');
-      closeModal();
-      // Le backend recalcule les lignes libres et met à jour « commissionModifiee » : on recharge
-      if (enteteId) {
-        dispatch(fetchProspectionEnteteById(enteteId) as any);
-        dispatch(fetchProspectionLignes(enteteId));
-      }
-    } catch (err: any) {
-      console.error(err);
-      toast.error(messageErreurApi(err, 'Erreur inconnue'), "Erreur lors de la sauvegarde");
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleCreateEntete = async () => {
-    
-    if (!entete?.prestationId) return;
-    if (!newEntete.fournisseurId) {
-      toast.error("Veuillez sélectionner une compagnie");
-      return;
-    }
-
-    setIsCreating(true);
-
-    try {
-      await dispatch(
-        createProspectionEntete({
-          prestationId: entete.prestationId,
-          fournisseurId: newEntete.fournisseurId,
-          credit: newEntete.credit,
-          typeVol: newEntete.typeVol,
-        })
-      ).unwrap();
-
-      toast.success("En-tête créé avec succès !");
-      closeCreateModal();
-      // La liste est déjà mise à jour via le slice (push optimiste)
-    } catch (err: any) {
-      console.error(err);
-      toast.error(messageErreurApi(err, 'Erreur inconnue'), "Erreur lors de la création");
-    } finally {
-      setIsCreating(false);
     }
   };
 
@@ -598,7 +534,8 @@ export default function ProspectionDetail() {
     });
   };
 
-  const handleAddNewLine = () => {
+  /** `conditions` : celles de la compagnie dont on clique « + Ligne » (sinon vides) */
+  const handleAddNewLine = (conditions?: ConditionsLigne) => {
     if (newLine) return;
 
     cascade.reset();
@@ -638,7 +575,7 @@ export default function ProspectionDetail() {
       puServiceCompagnieDevise: 0,
       puPenaliteCompagnieDevise: 0,
       devise: 'EUR',
-      tauxEchange: 4900,
+      tauxEchange: taux.propose('EUR'),
       montantBilletCompagnieDevise: 0,
       montantServiceCompagnieDevise: 0,
       montantPenaliteCompagnieDevise: 0,
@@ -649,12 +586,12 @@ export default function ProspectionDetail() {
       tauxTaxe: 0,
       montantTaxeDevise: 0,
       montantTaxeAriary: 0,
-      aeroportDepart: '',
-      aeroportArrivee: '',
+      ...aeroportsVides(),
       serviceValues: initialServiceValues,
       modePaiement: 'COMPTANT' as ModePaiement,
       avecRetour: false,
       saisieRetour: saisieRetourVide(),
+      conditions: conditions ?? conditionsVides(creditClient),
       isSaving: false,
     });
   };
@@ -667,9 +604,9 @@ export default function ProspectionDetail() {
   };
 
   const toggleLigneSelection = (ligneId: string) => {
-    // Une ligne déjà vendue (ligne billet en vigueur) ne peut pas entrer dans un nouveau devis
+    // Une ligne émise ne peut plus entrer dans un devis (409 LIGNE_EMISE) ; déjà en devis ou réservée : possible
     const l = lignes.find((x) => x.id === ligneId);
-    if (l && venteEnVigueur(l.billetLignes) && !selectedLigneIds.includes(ligneId)) return;
+    if (l && estEmise(l) && !selectedLigneIds.includes(ligneId)) return;
     // Un aller et son retour se vendent ensemble : cocher l'un coche l'autre
     const partenaireId = l?.ligneAllerId ?? l?.ligneRetour?.id ?? null;
     if (l && partenaireId && lignes.some((x) => x.id === partenaireId)) {
@@ -701,8 +638,9 @@ export default function ProspectionDetail() {
     if (selectedLigneIds.length === 0) return;
 
     try {
+      // Devis du dossier : les lignes peuvent venir de plusieurs compagnies et être déjà dans d'autres devis
       const payload = {
-        prospectionEnteteId: enteteId,
+        dossierCommunId,
         prospectionLigneIds: selectedLigneIds,
       };
 
@@ -711,9 +649,9 @@ export default function ProspectionDetail() {
       if (response.data?.success) {
         setSelectedLigneIds([]);
         setSelectionMode(false);
-        navigate(`/dossiers-communs/ticketing/pages/devis/${enteteId}`, {
-          state: { targetTab: 'prospection' }
-        })
+        toast.success(`Devis ${response.data?.data?.reference ?? ''} créé`.replace('  ', ' '));
+        recharger();
+        onDevisCree?.();
       } else {
         toast.error('Réponse invalide du serveur');
       }
@@ -730,7 +668,8 @@ export default function ProspectionDetail() {
         toast.error(`${messageErreurApi(err, titre)} Les lignes manquantes ont été cochées.`, titre);
         return;
       }
-      toast.error(messageErreurApi(err, 'Erreur inconnue'), corps?.code === 'GROUPE_PACKAGE_ANNULE' ? 'Package retiré' : 'Erreur lors de la création du devis');
+      toast.error(messageErreurApi(err, 'Erreur inconnue'),
+        corps?.code === 'GROUPE_PACKAGE_ANNULE' ? 'Package retiré' : corps?.code === 'LIGNE_EMISE' ? 'Ligne déjà émise' : 'Erreur lors de la création du devis');
     }
   };
 
@@ -762,25 +701,36 @@ export default function ProspectionDetail() {
     return (
                               <tr key={ligne.id} className={`hover:bg-blue-50/30 transition-colors ${groupe ? 'bg-indigo-50/20' : retour ? 'bg-sky-50/40' : ''} ${groupe?.statut === 'ANNULE' ? 'opacity-60' : ''}`}>
                                 {selectionMode && (() => {
-                                  const vendue = venteEnVigueur(ligne.billetLignes);
+                                  const vendue = estEmise(ligne);
                                   const retire = groupe?.statut === 'ANNULE';
                                   return (
                                     <td className="px-4 py-4 text-center"
-                                      title={vendue ? `Déjà vendue (ligne billet ${vendue.referenceLine ?? ''}) : annulez la ligne billet ou passez par la reprogrammation`
+                                      title={vendue ? 'Ligne émise : seules la modification et l’annulation du billet restent possibles'
                                         : retire ? 'Package retiré' : groupe ? 'Un package se met en devis en entier'
                                         : (retour || ligne.ligneRetour) ? 'Un aller et son retour se mettent en devis ensemble' : undefined}>
                                       <input type="checkbox" checked={selectedLigneIds.includes(ligne.id)}
                                         disabled={!!vendue || retire}
                                         onChange={() => toggleLigneSelection(ligne.id)}
                                         className="h-4 w-4 text-blue-600 border-slate-300 rounded disabled:cursor-not-allowed disabled:opacity-40" />
-                                      {vendue && <span className="mt-1 block text-2xs font-medium text-slate-400">Vendue</span>}
+                                      {vendue && <span className="mt-1 block text-2xs font-medium text-slate-400">Émise</span>}
                                     </td>
                                   );
                                 })()}
 
                                 {/* Colonnes fixes */}
                                 <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-900">
-                                  {ligne.numeroDosRef || '—'}
+                                  <div className="flex items-center gap-1.5">
+                                    {ligne.numeroDosRef || '—'}
+                                    {/* Dupliquer : visible sans faire défiler le tableau (aussi dans la colonne Actions) */}
+                                    {ligne.status !== 'SUPPRIMER' && groupe?.statut !== 'ANNULE' && !selectionMode && (
+                                      <button type="button" onClick={() => setLigneADupliquer(ligne)} disabled={!!newLine}
+                                        title={groupe ? 'Dupliquer tout le package' : (retour || ligne.ligneRetour) ? "Dupliquer l'aller-retour" : 'Dupliquer la ligne (ici ou dans un autre dossier)'}
+                                        aria-label={`Dupliquer ${ligne.numeroDosRef}`}
+                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-2xs font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40">
+                                        <Copy size={11} aria-hidden="true" /> Dupliquer
+                                      </button>
+                                    )}
+                                  </div>
                                   {ligne.ligneRetour && (
                                     <div className="mt-1">
                                       <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
@@ -805,6 +755,28 @@ export default function ProspectionDetail() {
                                       </span>
                                     </div>
                                   )}
+                                  {/* Avancement : devis, réservation, émission */}
+                                  {(ligne.avancement?.devis?.length || ligne.avancement?.reservee || ligne.avancement?.emise) ? (
+                                    <div className="mt-1 flex flex-wrap gap-1">
+                                      {(ligne.avancement?.devis?.length ?? 0) > 0 && (
+                                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200"
+                                          title={ligne.avancement!.devis.map((d) => d.reference).join(', ')}>
+                                          {ligne.avancement!.devis.length} devis
+                                        </span>
+                                      )}
+                                      {ligne.avancement?.emise ? (
+                                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-2xs font-medium text-emerald-800 ring-1 ring-inset ring-emerald-200">Émise</span>
+                                      ) : ligne.avancement?.reservee ? (
+                                        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-2xs font-medium text-sky-800 ring-1 ring-inset ring-sky-200"
+                                          title={ligne.avancement.reservations.map((r) => r.numeroBillet).join(', ')}>Réservée</span>
+                                      ) : null}
+                                    </div>
+                                  ) : null}
+                                  {ligne.ligneOrigineId && (
+                                    <div className="mt-1 text-2xs text-slate-400" title="Copie d'une autre ligne">
+                                      Copie de {lignes.find((x) => x.id === ligne.ligneOrigineId)?.numeroDosRef ?? 'une ligne'}
+                                    </div>
+                                  )}
                                   {/* Une ligne déjà vendue est déjà dans l'encours Odoo : pas de double comptage */}
                                   {!venteEnVigueur(ligne.billetLignes) && (
                                     <div><BadgeCreditLigne credit={credit.credit} montant={montantClientLigne(ligne)} /></div>
@@ -814,6 +786,37 @@ export default function ProspectionDetail() {
                                   {formatStatut(ligne.status)}
                                 </td>
                                 <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">{ligne.nombre || '—'}</td>
+                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{libelleTypeVol(ligne.typeVol)}</td>
+                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{fmtCredit(ligne.credit)}</td>
+                                <td className="px-4 py-4 whitespace-nowrap text-sm">
+                                  {groupe ? (
+                                    <span className="text-xs text-slate-400" title="Commission par article du package">Par article</span>
+                                  ) : retour ? (
+                                    <span className="text-xs text-slate-400" title="Le retour suit la commission de son aller">Celle de l'aller</span>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      <div className="flex flex-col">
+                                        <span className="font-semibold text-indigo-700">{ligne.commissionAppliquer ?? '—'}<span className="text-xs font-normal text-indigo-400"> %</span></span>
+                                        {ligne.commissionPropose !== null && ligne.commissionPropose !== undefined && (
+                                          <span className="text-2xs text-slate-400">proposée {fmtNombre(ligne.commissionPropose)} %</span>
+                                        )}
+                                        {ligne.commissionPropose == null && ligne.commissionProposeMotif && (
+                                          <span className="max-w-[180px] truncate text-2xs font-medium text-amber-700" title={ligne.commissionProposeMotif}>
+                                            Pas de proposée : {ligne.commissionProposeMotif}
+                                          </span>
+                                        )}
+                                        {ligne.commissionModifiee && <span className="text-2xs font-medium text-amber-700">modifiée</span>}
+                                      </div>
+                                      {!estEmise(ligne) && (
+                                        <button type="button" onClick={() => setLigneCommission(ligne)} disabled={!!newLine || selectionMode}
+                                          title="Modifier la commission (historique)" aria-label={`Modifier la commission de ${ligne.numeroDosRef}`}
+                                          className="rounded-md p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40">
+                                          <Pencil size={13} aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
 
                                 {/* Infos Vol */}
                                 {!collapsedGroups.infosVol && (
@@ -826,7 +829,7 @@ export default function ProspectionDetail() {
                                       {ligne.dateHeureArrive ? formatDateISO(ligne.dateHeureArrive) : '—'}
                                     </td>
                                     <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
-                                      <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">{ligne.classe || '—'}</span>
+                                      <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">{libelleClasse(ligne.classe) || '—'}</span>
                                     </td>
                                     <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
                                       {ligne.role
@@ -839,9 +842,16 @@ export default function ProspectionDetail() {
                                     <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.itineraire || '—'}</td>
                                     
                                   <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeVol || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeEscale || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.aeroportDepart || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.aeroportArrivee || '—'}</td>
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                    {ligne.aeroportEscale ? <span className="mr-1.5 font-mono text-xs font-semibold text-slate-700">{ligne.aeroportEscale}</span> : null}
+                                    {ligne.dureeEscale || (ligne.aeroportEscale ? '' : '—')}
+                                  </td>
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600" title={ligne.aeroportDepartRef?.nom}>
+                                    {ligne.aeroportDepart || '—'}{ligne.terminalDepart && <span className="ml-1 text-xs text-slate-400">T{ligne.terminalDepart}</span>}
+                                  </td>
+                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600" title={ligne.aeroportArriveeRef?.nom}>
+                                    {ligne.aeroportArrivee || '—'}{ligne.terminalArrivee && <span className="ml-1 text-xs text-slate-400">T{ligne.terminalArrivee}</span>}
+                                  </td>
                                 </>
                                 )}
 
@@ -957,7 +967,15 @@ export default function ProspectionDetail() {
                                 </td>
 
                                 {/* Actions */}
-                                <td className="px-4 py-4 whitespace-nowrap text-center text-sm text-slate-400">—</td>
+                                <td className="px-4 py-4 whitespace-nowrap text-center text-sm">
+                                  {ligne.status !== 'SUPPRIMER' && groupe?.statut !== 'ANNULE' && (
+                                    <button type="button" onClick={() => setLigneADupliquer(ligne)} disabled={!!newLine || selectionMode}
+                                      title={groupe ? 'Dupliquer tout le package' : (retour || ligne.ligneRetour) ? "Dupliquer l'aller-retour" : 'Dupliquer la ligne (ici ou dans un autre dossier)'}
+                                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40">
+                                      <Copy size={13} aria-hidden="true" /> Dupliquer
+                                    </button>
+                                  )}
+                                </td>
                               </tr>
     );
   };
@@ -1023,7 +1041,7 @@ export default function ProspectionDetail() {
                     </span>
                   </div>
                   <span className="text-2xs font-bold bg-slate-200 text-slate-600 px-2 py-1 rounded uppercase tracking-tighter">
-                    Classe {s.classe}
+                    Classe {libelleClasse(s.classe)}
                   </span>
                 </div>
 
@@ -1086,7 +1104,7 @@ export default function ProspectionDetail() {
                 {/* Infos Bas de carte */}
                 <div className="flex items-center justify-between mt-3 opacity-60 group-hover:opacity-100 transition-opacity">
                   <div className="text-2xs font-mono text-slate-400">
-                      #{s.numeroDosRef} • {s.prospectionEntete?.numeroEntete}
+                      #{s.numeroDosRef}{s.fournisseur?.libelle ? ` • ${s.fournisseur.libelle}` : ''}
                   </div>
                   <div className="text-2xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
                       Passager : <span className="text-blue-700 uppercase">{s.typePassager}</span>
@@ -1110,18 +1128,17 @@ export default function ProspectionDetail() {
       )
     : null;
 
-  if (!enteteId) {
-    return <div className="p-8 text-center text-red-600">ID en-tête manquant</div>;
+  if (!prestationId) {
+    return <div className="p-8 text-center text-sm text-slate-500">Ce dossier n'a pas de prestation ticketing.</div>;
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0">
-      <TabContainer tabs={tabs} activeTab={activeTab} setActiveTab={handleTabChange}>
+    <>
         <div className="flex h-full min-h-0 overflow-hidden">
           {/* ── Colonne principale ── */}
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
             <EnTeteDossier
-              etapes={prospectionDetailItems(enteteId)}
+              etapes={prospectionListeItems()}
               onglets={[
                 { id: 'lignes', label: 'Lignes de prospection', compteur: lignes.length },
                 { id: 'suivi', label: 'Suivi' },
@@ -1129,10 +1146,7 @@ export default function ProspectionDetail() {
               ongletActif={activeTabSousSection}
               onOngletChange={setActiveTabSousSection}
               actions={<PastilleCredit etat={credit} />}
-              infos={
-                <EnteteProspectionCard entete={entete} onEdit={entete ? () => openEditModal(entete) : undefined}
-                  commission={lignes.length ? commissionObtenue : null} />
-              }
+              infos={<DossierActifCard />}
             />
 
             <div className="flex-1 min-h-0 overflow-y-auto pt-3">
@@ -1202,16 +1216,6 @@ export default function ProspectionDetail() {
                               <>
                                 {/* Actions d'Ajout - Groupées par style */}
                                 <div className="flex items-center gap-2 ml-auto">
-                                  {/* Consultation des devis de l'en-tête */}
-                                  <button
-                                    type="button"
-                                    onClick={() => navigate(`/dossiers-communs/ticketing/pages/devis/${enteteId}`, { state: { targetTab: 'prospection' } })}
-                                    className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 transition-all hover:bg-slate-50 hover:text-slate-900 active:scale-95"
-                                  >
-                                    <FiFileText size={15} />
-                                    Voir les devis
-                                  </button>
-                                  <div className="w-px h-6 bg-slate-200 mx-1 hidden md:block" />
                                   {/* Actions de Sélection */}
                                   <button
                                     onClick={toggleSelectionMode}
@@ -1223,11 +1227,12 @@ export default function ProspectionDetail() {
                                     }`}
                                   >
                                     <FiCheckSquare size={15} />
-                                    Sélectionner
+                                    Sélectionner pour un devis
                                   </button>
                                   <div className="w-px h-6 bg-slate-200 mx-1 hidden md:block" />
                                   <button
-                                    onClick={handleAddNewLine}
+                                    onClick={() => handleAddNewLine()}
+                                    title="Nouvelle ligne (choisir la compagnie)"
                                     disabled={!!newLine || loadingLignes || selectionMode || isModalOpen}
                                     className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all active:scale-95 border ${
                                       !!newLine || loadingLignes || selectionMode || isModalOpen
@@ -1240,10 +1245,10 @@ export default function ProspectionDetail() {
                                   </button>
                                   <button
                                     onClick={() => setIsPackageModalOpen(true)}
-                                    disabled={!!newLine || loadingLignes || selectionMode || !enteteId}
+                                    disabled={!!newLine || loadingLignes || selectionMode || !prestationId}
                                     title="Créer d'un coup les billets et les articles d'un package (ex. EVASAN)"
                                     className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-all active:scale-95 border ${
-                                      !!newLine || loadingLignes || selectionMode || !enteteId
+                                      !!newLine || loadingLignes || selectionMode || !prestationId
                                         ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
                                         : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 shadow-sm'
                                     }`}
@@ -1265,7 +1270,7 @@ export default function ProspectionDetail() {
                                     Billet retour
                                   </button>
                                   <button
-                                    onClick={() => setIsModalOpen(true)}
+                                    onClick={() => { setConditionsModal(null); setIsModalOpen(true); }}
                                     disabled={!!newLine || loadingLignes || selectionMode}
                                     className={`flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-lg transition-all active:scale-95 shadow-lg ${
                                       !!newLine || loadingLignes || selectionMode
@@ -1333,7 +1338,7 @@ export default function ProspectionDetail() {
                           Mode sélection activé
                         </span>
                         <span className="text-green-700">
-                          • Sélectionnez les lignes à inclure dans le devis
+                          • Cochez des lignes de n'importe quelle compagnie : elles formeront un seul devis (une ligne peut être dans plusieurs devis)
                         </span>
                       </div>
                     </div>
@@ -1387,6 +1392,9 @@ export default function ProspectionDetail() {
                             <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[120px]">N° Dos Ref</th>
                             <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[100px]">Statut</th>
                             <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[80px]">Nb pax</th>
+                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[120px]">Type vol</th>
+                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[110px]">Crédit</th>
+                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[130px]">Commission</th>
 
                             {/* Groupe : Infos Vol */}
                             {!collapsedGroups.infosVol && (
@@ -1517,7 +1525,7 @@ export default function ProspectionDetail() {
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[140px]">Destination</th>
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[180px]">Itinéraire</th>
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[100px]">Durée vol</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[110px]">Durée escale</th>
+                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[110px]">Escale</th>
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[130px]">Aéroport Départ</th>
                                 <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[130px]">Aéroport Arrivée</th>
                               </>
@@ -1598,7 +1606,27 @@ export default function ProspectionDetail() {
                               </td>
                             </tr>
                           ) : Array.isArray(lignes) && lignes.length > 0 ? (
-                            lignesAffichees.map((item) => (item.kind === 'ligne' ? renderLigne(item.ligne) : (
+                            sectionsCompagnie.map((section) => (
+                            <Fragment key={section.cle}>
+                              <tr className="bg-slate-100/80">
+                                <td colSpan={99} className="border-y border-slate-300 p-0">
+                                  <div className="sticky left-0 flex w-full max-w-[calc(100vw-5rem)] flex-wrap items-center gap-3 px-4 py-2">
+                                    <Building2 size={15} className="text-slate-500" aria-hidden="true" />
+                                    <span className="text-sm font-semibold text-slate-900">{section.fournisseur?.libelle ?? 'Compagnie non renseignée'}</span>
+                                    {section.fournisseur?.code && <span className="font-mono text-xs text-slate-500">{section.fournisseur.code}</span>}
+                                    <span className="rounded-full bg-white px-2 py-0.5 text-2xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
+                                      {section.nbLignes} ligne{section.nbLignes > 1 ? 's' : ''}
+                                    </span>
+                                    <button type="button" onClick={() => handleAddNewLine(section.conditions ?? undefined)}
+                                      disabled={!!newLine || loadingLignes || selectionMode}
+                                      title="Nouvelle ligne pour cette compagnie (type de vol, crédit et commission repris)"
+                                      className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
+                                      <FiPlus size={13} /> Ligne
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                              {section.items.map((item) => (item.kind === 'ligne' ? renderLigne(item.ligne) : (
                               <Fragment key={item.groupe.id}>
                                 <EnTeteGroupePackage
                                   groupe={item.groupe}
@@ -1618,7 +1646,9 @@ export default function ProspectionDetail() {
                                       annule={item.groupe.statut === 'ANNULE'} selectionMode={selectionMode} />
                                   ))}
                               </Fragment>
-                            )))
+                            )))}
+                            </Fragment>
+                            ))
                           ) : (
                             <tr>
                               <td colSpan={99} className="px-6 py-10 text-center text-slate-500">
@@ -1631,9 +1661,26 @@ export default function ProspectionDetail() {
                           {suggestionPortal}
 
                           {newLine && (
+                            <tr className="bg-indigo-50/40">
+                              <td colSpan={99} className="border-t-4 border-blue-400 p-0">
+                                <div className="sticky left-0 w-full max-w-[calc(100vw-5rem)] px-6 py-3">
+                                  <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                                    <h3 className="flex items-center gap-1.5 pb-2 text-xs font-semibold uppercase tracking-wider text-indigo-900">
+                                      <Building2 size={13} aria-hidden="true" /> Nouvelle ligne
+                                    </h3>
+                                    <div className="min-w-0 flex-1 xl:max-w-3xl">
+                                      <ChampsConditions value={newLine.conditions} disabled={newLine.isSaving} partie="conditions"
+                                        onChange={(v) => updateNewLineField('conditions', v)} />
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          {newLine && (
                             <NewLineRow
                               newLine={newLine}
-                              commissionPct={entete?.commissionAppliquer || 0}
+                              commissionPct={commissionApercu(newLine.conditions)}
                               credit={credit}
                               cascade={cascade}
                               servicesDisponibles={servicesDisponibles}
@@ -1643,6 +1690,24 @@ export default function ProspectionDetail() {
                               handleCancelNewLine={handleCancelNewLine}
                               onSearchTrigger={handleSearchTrigger}  // ← nouveau
                             />
+                          )}
+
+                          {/* Commission de la nouvelle ligne : sous la saisie, car la proposée n'est connue qu'une fois le prix saisi */}
+                          {newLine && (
+                            <tr className="bg-indigo-50/40">
+                              <td colSpan={99} className="border-t border-indigo-100 p-0">
+                                <div className="sticky left-0 w-full max-w-[calc(100vw-5rem)] px-6 py-3">
+                                  <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                                    <h3 className="pb-2 text-xs font-semibold uppercase tracking-wider text-indigo-900">Commission</h3>
+                                    <div className="w-full max-w-md">
+                                      <ChampsConditions value={newLine.conditions} disabled={newLine.isSaving} proposee={apercuNewLine} partie="commission"
+                                        onChange={(v) => updateNewLineField('conditions', v)} />
+                                    </div>
+                                    <p className="pb-2.5 text-2xs text-slate-500">Proposée par la grille dès que le prix est saisi ; l’appliquée la reprend et reste modifiable.</p>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
                           )}
 
                           {/* Retour de la nouvelle ligne : juste sous l'aller en cours de saisie.
@@ -1660,8 +1725,8 @@ export default function ProspectionDetail() {
                                     trajet={{
                                       villeDepart: cascade.selectedItineraire?.villeArrivee.ville,
                                       villeArrivee: cascade.villeDepartOptions.find((x) => x.id === cascade.villeDepartId)?.ville,
-                                      aeroportDepart: newLine.aeroportArrivee,
-                                      aeroportArrivee: newLine.aeroportDepart,
+                                      villeDepartId: newLine.destinationId,
+                                      villeArriveeId: newLine.departId,
                                     }} />
                                 </div>
                               </td>
@@ -1695,18 +1760,17 @@ export default function ProspectionDetail() {
           onClose={() => setIsModalOpen(false)}
           servicesDisponibles={servicesDisponibles}
           onSave={handleSaveFromModal}
-          commissionAppliquer={entete?.commissionAppliquer || 0}
+          conditionsInitiales={conditionsModal ?? conditionsVides(creditClient)}
           credit={credit}
         />
-        {enteteId && (
-          <AppliquerPackageModal
-            isOpen={isPackageModalOpen}
-            onClose={() => setIsPackageModalOpen(false)}
-            prospectionEnteteId={enteteId}
-            servicesDisponibles={servicesDisponibles}
-            commissionPct={Number(entete?.commissionAppliquer) || 0}
-          />
-        )}
+        <AppliquerPackageModal
+          isOpen={isPackageModalOpen}
+          onClose={() => setIsPackageModalOpen(false)}
+          prestationId={prestationId}
+          servicesDisponibles={servicesDisponibles}
+        />
+        <CommissionLigneModal ligne={ligneCommission} onFermer={() => setLigneCommission(null)} onModifiee={recharger} />
+        <DupliquerLigneModal ligne={ligneADupliquer} lignes={lignes} onFermer={() => setLigneADupliquer(null)} />
         <ConfirmDialog
           isOpen={!!groupeARetirer}
           title="Retirer le package"
@@ -1718,25 +1782,7 @@ export default function ProspectionDetail() {
           onConfirm={handleRetirerPackage}
           onClose={() => !retraitEnCours && setGroupeARetirer(null)}
         />
-        <ProspectionModals
-          terme="compagnie"
-          selectedEntete={selectedEntete}
-          modalCommission={modalCommission}
-          setModalCommission={setModalCommission}
-          isSaving={isSaving}
-          onCloseEdit={closeModal}
-          onSaveEdit={handleSaveModal}
-          showCreateModal={showCreateModal}
-          newEntete={newEntete}
-          setNewEntete={setNewEntete}
-          isCreating={isCreating}
-          fournisseurs={fournisseurs}
-          fournisseursLoading={fournisseursLoading}
-          onCloseCreate={closeCreateModal}
-          onConfirmCreate={handleCreateEntete}
-        />
-      </TabContainer>
-    </div>
+    </>
   );
 }
 

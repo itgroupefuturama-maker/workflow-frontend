@@ -4,6 +4,7 @@
 // e-billets, preuve d'achat, preuves de résa — fichiers remplacés compris.
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { History, X } from 'lucide-react';
 import axios from '../../../../../../service/Axios';
 import { useEscapeKey } from '../../../../../../hooks/useEscapeKey';
@@ -57,7 +58,7 @@ export default function HistoriquePiecesJointes({ ligneId, referenceLine, nomsPa
     return () => { actif = false; };
   }, [ligneId]);
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
       <div
         role="dialog"
@@ -126,5 +127,5 @@ export default function HistoriquePiecesJointes({ ligneId, referenceLine, nomsPa
         </div>
       </div>
     </div>
-  );
+  , document.body);
 }

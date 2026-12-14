@@ -3,9 +3,10 @@ import type { DevisListItem, DevisLigne, DevisExigence } from '../types/devis.ty
 import type { PdfDesign, PdfAudience } from '../types/pdf-design.types';
 import { drawWatermark, fmt } from '../lib/pdf-base';
 import { adresseUneLigne, agence, contactUneLigne } from '../../../../../../app/parametresAgence';
+import { libelleClasse } from '../../../../../../app/front_office/classeVol';
 
 // ---------------------------------------------------------------------
-// DEVIS PDF - mise en page unique, deux audiences :
+// DEVIS PDF - deux variantes (simple / détaillée) x deux audiences, lignes groupées par compagnie :
 //   - client    : itineraire, prix clair, conditions, signature
 //   - direction : + synthese financiere, commissions (% / devise / Ar),
 //                 detail achat compagnie vs vente client par vol
@@ -166,7 +167,7 @@ function section(ctx: Ctx, title: string, hint?: string) {
 }
 
 // --- En-tete principal -----------------------------------------------
-function drawMainHeader(ctx: Ctx, title: string, dateEmission: string) {
+function drawMainHeader(ctx: Ctx, title: string, dateEmission: string, references?: string) {
   const { doc } = ctx;
   const H = 32;
   fillC(doc, primary(ctx));
@@ -198,6 +199,7 @@ function drawMainHeader(ctx: Ctx, title: string, dateEmission: string) {
   doc.text(`N° ${ctx.ref}`, PW - M, 20.5, { align: 'right' });
   font(doc, 7.5, 'normal', C.sub);
   doc.text(`Émis le ${dateEmission}`, PW - M, 25.5, { align: 'right' });
+  if (references) doc.text(fit(doc, references, 90), PW - M, 29.5, { align: 'right' });
 
   ctx.y = H + 1.2;
   if (ctx.direction) {
@@ -211,39 +213,6 @@ function drawMainHeader(ctx: Ctx, title: string, dateEmission: string) {
     ctx.y += 7;
   }
   ctx.y += 7;
-}
-
-// --- Cartes d'informations -------------------------------------------
-interface KV { k: string; v: string; strong?: boolean; color?: RGB }
-interface CardGroup { title: string; rows: KV[]; tone?: 'default' | 'green' }
-
-function cards(ctx: Ctx, groups: CardGroup[]) {
-  const { doc } = ctx;
-  const gap = 4;
-  const w = (CW - gap * (groups.length - 1)) / groups.length;
-  const rowH = 5.4;
-  const h = 10 + Math.max(...groups.map(g => g.rows.length)) * rowH;
-  ensure(ctx, h + 4);
-  const y = ctx.y;
-  groups.forEach((g, i) => {
-    const x = M + i * (w + gap);
-    const green = g.tone === 'green';
-    fillC(doc, green ? C.greenBg : C.soft);
-    drawC(doc, green ? [167, 243, 208] : C.line);
-    doc.setLineWidth(0.25);
-    doc.roundedRect(x, y, w, h, 2, 2, 'FD');
-    font(doc, 7, 'bold', green ? C.green : C.muted);
-    doc.text(g.title.toUpperCase(), x + 4, y + 6);
-    g.rows.forEach((r, j) => {
-      const ry = y + 11.8 + j * rowH;
-      font(doc, 7.5, 'normal', C.muted);
-      doc.text(r.k, x + 4, ry);
-      const lw = doc.getTextWidth(r.k);
-      font(doc, 8, r.strong ? 'bold' : 'normal', r.color ?? C.ink);
-      doc.text(fit(doc, r.v, w - 10 - lw), x + w - 4, ry, { align: 'right' });
-    });
-  });
-  ctx.y += h + 7;
 }
 
 // --- Tableau generique -----------------------------------------------
@@ -394,7 +363,7 @@ function flightCard(ctx: Ctx, l: DevisLigne, i: number, n: number) {
   doc.text(vol, M + 24, y + 5.6);
   const wVol = doc.getTextWidth(vol);
   font(doc, 7.5, 'normal', C.muted);
-  const det = [`Classe ${label(l.classe)}`, l.avion ? `Appareil ${t(l.avion)}` : '']
+  const det = [`Classe ${libelleClasse(l.classe) || '-'}`, l.avion ? `Appareil ${t(l.avion)}` : '']
     .filter(Boolean).join('   |   ');
   doc.text(fit(doc, `   |   ${det}`, 95), M + 24 + wVol, y + 5.6);
   font(doc, 8, 'bold', C.ink);
@@ -590,35 +559,129 @@ function footers(ctx: Ctx, ligne2: string) {
   }
 }
 
-// --- Sections direction ----------------------------------------------
-function sectionsDirection(
-  ctx: Ctx,
-  lignes: DevisLigne[],
-  tot: { achat: number; vente: number; com: number; comAppl: number; comProp: number },
-) {
-  const { doc } = ctx;
-  const marge = tot.vente - tot.achat;
+// --- Regroupement par compagnie (devis multi-compagnies) --------------
+interface GroupeCompagnie {
+  cle: string;
+  nom: string;
+  lignes: DevisLigne[];
+  vente: number;
+  achat: number;
+  com: number;
+}
 
+type FournisseurPdf = { id?: string; code?: string; libelle?: string } | null | undefined;
+
+function grouperParCompagnie(lignes: DevisLigne[], defaut: FournisseurPdf): GroupeCompagnie[] {
+  const groupes = new Map<string, GroupeCompagnie>();
+  lignes.forEach(l => {
+    const f = l.fournisseur ?? defaut;
+    const cle = f?.id || f?.code || f?.libelle || '-';
+    let g = groupes.get(cle);
+    if (!g) {
+      g = { cle, nom: t(f?.libelle ?? f?.code, 'Compagnie'), lignes: [], vente: 0, achat: 0, com: 0 };
+      groupes.set(cle, g);
+    }
+    g.lignes.push(l);
+    g.vente += venteAr(l);
+    g.achat += achatAr(l);
+    g.com += num(l.commissionEnAriary);
+  });
+  return [...groupes.values()];
+}
+
+/** % appliqué d'une ligne (sur la ligne depuis la refonte, sinon celui de l'entête) */
+const tauxCom = (l: DevisLigne, defaut: number) =>
+  l.commissionAppliquer != null && l.commissionAppliquer !== '' ? num(l.commissionAppliquer) : defaut;
+
+const plageTaux = (lignes: DevisLigne[], defaut: number): string => {
+  const taux = lignes.map(l => tauxCom(l, defaut));
+  if (!taux.length) return pct(defaut);
+  const min = Math.min(...taux);
+  const max = Math.max(...taux);
+  return min === max ? pct(min) : `${pct(min)} à ${pct(max)}`;
+};
+
+/** Services d'une ligne en texte lisible : « Bagage 23 kg, Repas » */
+const servicesTexte = (l: DevisLigne): string =>
+  (l.serviceProspectionLigne ?? [])
+    .map(s => {
+      const nom = t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code, '');
+      const v = t(s.valeur, '');
+      if (!nom) return '';
+      if (v === '' || v === 'true') return nom;
+      if (v === 'false') return '';
+      return `${nom} : ${v}`;
+    })
+    .filter(Boolean)
+    .join(', ');
+
+// --- Sous-total d'une compagnie --------------------------------------
+function sousTotal(ctx: Ctx, g: GroupeCompagnie) {
+  const { doc } = ctx;
+  ensure(ctx, 11);
+  fillC(doc, C.soft);
+  drawC(doc, C.line);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(M, ctx.y, CW, 8, 1.5, 1.5, 'FD');
+  font(doc, 8, 'bold', C.ink);
+  doc.text(fit(doc, `Sous-total ${g.nom}`, CW * 0.55), M + 4, ctx.y + 5.3);
+  if (ctx.direction) {
+    font(doc, 7, 'normal', C.muted);
+    doc.text(`Achat ${ar(g.achat)}   |   Commission ${ar(g.com)}`, M + CW * 0.42, ctx.y + 5.3);
+  }
+  font(doc, 9, 'bold', C.ink);
+  doc.text(ar(g.vente), PW - M - 4, ctx.y + 5.4, { align: 'right' });
+  ctx.y += 12;
+}
+
+/** Récapitulatif par compagnie, avant le total général (seulement s'il y en a plusieurs) */
+function recapCompagnies(ctx: Ctx, groupes: GroupeCompagnie[]) {
+  if (groupes.length < 2) return;
+  section(ctx, 'Récapitulatif par compagnie');
+  table(
+    ctx,
+    ctx.direction
+      ? [
+          { label: 'Compagnie', w: 62 },
+          { label: 'Vols', w: 16, align: 'center' },
+          { label: 'Achat', w: 34, align: 'right' },
+          { label: 'Commission', w: 34, align: 'right' },
+          { label: 'Vente client', w: 36, align: 'right' },
+        ]
+      : [
+          { label: 'Compagnie', w: 106 },
+          { label: 'Vols', w: 20, align: 'center' },
+          { label: 'Montant', w: 56, align: 'right' },
+        ],
+    groupes.map(g =>
+      ctx.direction
+        ? [g.nom, String(g.lignes.length), ar(g.achat), ar(g.com), ar(g.vente)]
+        : [g.nom, String(g.lignes.length), ar(g.vente)],
+    ),
+    { boldCols: ctx.direction ? [0, 4] : [0, 2] },
+  );
+}
+
+// --- Sections direction ----------------------------------------------
+function syntheseDirection(ctx: Ctx, tot: { achat: number; vente: number; com: number; taux: string }) {
+  const marge = tot.vente - tot.achat;
   section(ctx, 'Synthèse financière', 'Usage interne');
   kpis(ctx, [
     { label: 'Achat compagnie', value: ar(tot.achat), sub: 'Prix compagnie (billet + services)' },
     { label: 'Vente client', value: ar(tot.vente), sub: 'Montant facturé au client' },
-    { label: 'Commission totale', value: ar(tot.com), sub: `Taux appliqué ${pct(tot.comAppl)}`, tone: 'green' },
+    { label: 'Commission totale', value: ar(tot.com), sub: `Taux appliqué ${tot.taux}`, tone: 'green' },
     {
       label: 'Marge brute',
       value: ar(marge),
       sub: tot.vente > 0 ? `${fmt.number((marge / tot.vente) * 100, 2)} % du montant client` : 'Vente - achat',
     },
   ]);
-  if (tot.comProp && tot.comAppl && tot.comProp !== tot.comAppl) {
-    note(
-      ctx,
-      `Attention : la commission appliquée (${pct(tot.comAppl)}) est différente de la commission proposée (${pct(tot.comProp)}).`,
-      'amber',
-    );
-  }
+}
 
-  section(ctx, 'Commission par vol', `Taux appliqué ${pct(tot.comAppl)}`);
+/** Détail direction d'une compagnie : commission par vol, puis achat / vente par vol */
+function detailDirection(ctx: Ctx, g: GroupeCompagnie, comDefaut: number) {
+  const { doc } = ctx;
+  const lignes = g.lignes;
   table(
     ctx,
     [
@@ -636,10 +699,10 @@ function sectionsDirection(
         String(i + 1),
         [t(l.numeroVol), trajet(l)],
         [dev(base, l.devise), ar(l.montantBilletCompagnieAriary)],
-        pct(tot.comAppl),
+        pct(tauxCom(l, comDefaut)),
         dev(l.commissionEnDevise, l.devise),
         ar(l.commissionEnAriary),
-        tot.com > 0 ? pct((num(l.commissionEnAriary) / tot.com) * 100) : '-',
+        g.com > 0 ? pct((num(l.commissionEnAriary) / g.com) * 100) : '-',
       ];
     }),
     {
@@ -647,12 +710,11 @@ function sectionsDirection(
       foot: [
         '', 'Total commission',
         ar(lignes.reduce((s, l) => s + num(l.montantBilletCompagnieAriary), 0)),
-        pct(tot.comAppl), '', ar(tot.com), tot.com > 0 ? '100 %' : '-',
+        plageTaux(lignes, comDefaut), '', ar(g.com), g.com > 0 ? '100 %' : '-',
       ],
     },
   );
 
-  section(ctx, 'Achat compagnie / vente client par vol');
   lignes.forEach((l, i) => {
     ensure(ctx, 45);
     font(doc, 8.5, 'bold', C.ink);
@@ -715,7 +777,7 @@ function sectionsDirection(
     ctx.y -= 2;
     const liste: Chip[] = [
       {
-        text: `Commission ${pct(tot.comAppl)} : ${dev(l.commissionEnDevise, l.devise)} = ${ar(l.commissionEnAriary)}`,
+        text: `Commission ${pct(tauxCom(l, comDefaut))} : ${dev(l.commissionEnDevise, l.devise)} = ${ar(l.commissionEnAriary)}`,
         tone: 'green',
       },
     ];
@@ -725,14 +787,84 @@ function sectionsDirection(
         tone: 'neutral',
       });
     }
-    if (l.modePaiement) liste.push({ text: `Paiement : ${label(l.modePaiement)}`, tone: 'neutral' });
     chips(ctx, liste);
   });
+}
+
+// --- Version simple : une ligne lisible par vol ----------------------
+function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number) {
+  const { doc } = ctx;
+  const services = servicesTexte(l);
+  font(doc, 7.6, 'normal', C.muted);
+  const lignesServices = services
+    ? (doc.splitTextToSize(`Services : ${services}`, CW - 60) as string[]).slice(0, 3)
+    : [];
+  const h = Math.max(ctx.direction ? 15 : 12, 13 + lignesServices.length * 3.5);
+  ensure(ctx, h + 2);
+  const y = ctx.y;
+
+  // Trajet + prix
+  font(doc, 11, 'bold', C.ink);
+  const dep = airport(l, 'dep');
+  const arr = airport(l, 'arr');
+  const villes = [dep.name, arr.name].every(Boolean) ? `   ${dep.name} - ${arr.name}` : '';
+  doc.text(`${dep.code}  >  ${arr.code}`, M + 2, y + 5);
+  const wTrajet = doc.getTextWidth(`${dep.code}  >  ${arr.code}`);
+  if (villes) {
+    font(doc, 7.5, 'normal', C.muted);
+    doc.text(fit(doc, villes, CW - wTrajet - 60), M + 2 + wTrajet, y + 5);
+  }
+  font(doc, 11, 'bold', C.ink);
+  doc.text(ar(venteAr(l)), PW - M - 2, y + 5, { align: 'right' });
+
+  // Vol, date, heure, passagers, classe
+  font(doc, 7.8, 'normal', C.text);
+  const infos = [
+    t(l.numeroVol, ''),
+    longDate(l.dateHeureDepart),
+    hour(l.dateHeureDepart),
+    pax(l),
+    l.classe ? `Classe ${libelleClasse(l.classe)}` : '',
+    l.dureeEscale ? `Escale ${t(l.dureeEscale)}` : '',
+  ].filter(Boolean).join('  |  ');
+  doc.text(fit(doc, infos, CW - 60), M + 2, y + 10);
+
+  if (ctx.direction) {
+    font(doc, 7.2, 'normal', C.muted);
+    doc.text(`Achat ${ar(achatAr(l))}`, PW - M - 2, y + 9.6, { align: 'right' });
+    font(doc, 7.2, 'bold', C.green);
+    doc.text(`Commission ${ar(l.commissionEnAriary)} (${pct(tauxCom(l, comDefaut))})`, PW - M - 2, y + 13.2, { align: 'right' });
+  }
+
+  if (lignesServices.length) {
+    font(doc, 7.6, 'normal', C.muted);
+    doc.text(lignesServices, M + 2, y + 14.2);
+  }
+
+  ctx.y = y + h;
+  drawC(doc, C.line);
+  doc.setLineWidth(0.2);
+  doc.line(M, ctx.y, PW - M, ctx.y);
+  ctx.y += 3;
+}
+
+function enteteCompagnie(ctx: Ctx, g: GroupeCompagnie) {
+  const { doc } = ctx;
+  ensure(ctx, 30);
+  fillC(doc, primary(ctx));
+  doc.roundedRect(M, ctx.y, CW, 8, 1.5, 1.5, 'F');
+  font(doc, 9, 'bold', C.white);
+  doc.text(fit(doc, g.nom, CW * 0.7), M + 4, ctx.y + 5.4);
+  font(doc, 7.5, 'normal', C.sub);
+  doc.text(`${g.lignes.length} vol${g.lignes.length > 1 ? 's' : ''}`, PW - M - 4, ctx.y + 5.4, { align: 'right' });
+  ctx.y += 11;
 }
 
 // ---------------------------------------------------------------------
 // EXPORT PRINCIPAL
 // ---------------------------------------------------------------------
+export type VarianteDevisPdf = 'simple' | 'detaillee';
+
 export function generateDevisPdf(
   devis: DevisListItem,
   design: PdfDesign,
@@ -740,10 +872,11 @@ export function generateDevisPdf(
   logo?: string,
   stamp?: string,
   filename?: string,
-  options?: { returnDoc?: boolean },
+  options?: { returnDoc?: boolean; variante?: VarianteDevisPdf },
 ) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const direction = audience === 'direction';
+  const simple = options?.variante === 'simple';
   const ent = devis.prospectionEntete ?? devis.data?.entete;
   const lignes: DevisLigne[] = devis.prospectionLigne?.length
     ? devis.prospectionLigne
@@ -752,185 +885,158 @@ export function generateDevisPdf(
   const texts = design.staticTexts ?? {};
 
   // --- Calculs ---------------------------------------------------------
-  const totalVente = lignes.reduce((s, l) => s + venteAr(l), 0);
+  const comDefaut = num(ent?.commissionAppliquer);
+  const groupes = grouperParCompagnie(lignes, ent?.fournisseur);
+  const totalVente = groupes.reduce((s, g) => s + g.vente, 0);
   const totalClient = num(devis.totalGeneral) || totalVente;
-  const totalAchat = lignes.reduce((s, l) => s + achatAr(l), 0);
-  const totalCom = lignes.reduce((s, l) => s + num(l.commissionEnAriary), 0);
-  const comAppl = num(ent?.commissionAppliquer);
-  const comProp = num(ent?.commissionPropose);
-  const nbPax = Math.max(0, ...lignes.map(l => num(l.nombre)));
+  const totalAchat = groupes.reduce((s, g) => s + g.achat, 0);
+  const totalCom = groupes.reduce((s, g) => s + g.com, 0);
   const devises = Array.from(
     new Map(lignes.filter(l => l.devise).map(l => [`${l.devise}|${l.tauxEchange}`, l])).values(),
   );
 
-  // Durée de validité : Paramètres de l'application (validiteDevisJours)
-  const jours = agence().validiteDevisJours;
-  const validiteTxt = `${jours} jours à compter de la date d'émission`;
-  const emis = validDate(devis.createdAt);
-  const valableJusqu =
-    emis && jours > 0 ? fmt.date(new Date(emis.getTime() + jours * 86400000).toISOString()) : '-';
+  // Plus de mention de validité du devis (10/12)
+  const noteTaux = devises.length
+    ? `Taux de change appliqué : ${devises
+        .map(l => `1 ${t(l.devise)} = ${fmt.number(num(l.tauxEchange), 2)} Ar`)
+        .join('  |  ')}. Les montants en Ariary peuvent évoluer avec le taux de change jusqu'à l'émission du billet.`
+    : '';
+  const legal = t(texts.footerLegal, "Devis établi sous réserve de disponibilité. Tarifs susceptibles de modification jusqu'à émission du billet.");
+  const titre = direction ? 'DEVIS INTERNE' : (devis.titrePdf ?? 'DEVIS');
 
   // --- Page 1 : en-tete + cartes ---------------------------------------
   drawWatermark(doc, design);
-  drawMainHeader(ctx, direction ? 'DEVIS INTERNE' : 'DEVIS', shortDate(devis.createdAt));
+  // Plus de cartes Références / Voyage / Validité (10/12) : n° de dossier et références dans l'en-tête
+  const refsEnTete = [
+    ent?.prestation?.numeroDos ? `Dossier ${t(ent.prestation.numeroDos)}` : '',
+    ...(devis.referencesSupplementaires ?? []).map(r => `${t(r.k)} ${t(r.v)}`),
+  ].filter(Boolean).join('  |  ');
+  drawMainHeader(ctx, titre, shortDate(devis.createdAt), refsEnTete);
 
-  const refs: CardGroup = {
-    title: 'Références',
-    rows: [
-      { k: 'N° devis', v: t(devis.reference), strong: true },
-      { k: "Date d'émission", v: shortDate(devis.createdAt) },
-      { k: 'N° dossier', v: t(ent?.prestation?.numeroDos ?? ent?.numeroEntete) },
-      ...(direction ? [{ k: 'Statut', v: label(devis.statut) }] : []),
-    ],
-  };
-  const voyage: CardGroup = {
-    title: 'Voyage',
-    rows: [
-      { k: 'Compagnie', v: t(ent?.fournisseur?.libelle), strong: true },
-      { k: 'Type de vol', v: label(ent?.typeVol) },
-      { k: 'Vols', v: String(lignes.length) },
-      { k: 'Passagers', v: nbPax ? String(nbPax) : '-' },
-    ],
-  };
-  const troisieme: CardGroup = direction
-    ? {
-        title: 'Commission',
-        tone: 'green',
-        rows: [
-          { k: 'Proposée', v: pct(comProp) },
-          { k: 'Appliquée', v: pct(comAppl), strong: true, color: C.green },
-          { k: 'Total', v: ar(totalCom), strong: true, color: C.green },
-          { k: 'Paiement', v: label(lignes[0]?.modePaiement) },
-        ],
-      }
-    : {
-        title: t(texts.validityLabel, 'Validité du devis'),
-        rows: [
-          { k: 'Durée', v: jours > 0 ? `${jours} jours` : validiteTxt },
-          { k: "Valable jusqu'au", v: valableJusqu, strong: true },
-          { k: 'Montant total', v: ar(totalClient), strong: true },
-        ],
-      };
-  cards(ctx, [refs, voyage, troisieme]);
+  ctx.y += 6;
 
-  // --- Itineraire ------------------------------------------------------
-  if (lignes.length) {
-    section(ctx, 'Votre itinéraire', `${lignes.length} vol${lignes.length > 1 ? 's' : ''}`);
-    lignes.forEach((l, i) => flightCard(ctx, l, i, lignes.length));
-    ctx.y += 2;
-
-    // --- Detail du prix (client et direction) --------------------------
-    section(ctx, 'Détail du prix', 'Montants en Ariary (Ar)');
-    table(
+  if (simple) {
+    // --- Version simple : trajet, services, prix, par compagnie --------
+    if (direction) syntheseDirection(ctx, { achat: totalAchat, vente: totalVente, com: totalCom, taux: plageTaux(lignes, comDefaut) });
+    groupes.forEach(g => {
+      enteteCompagnie(ctx, g);
+      g.lignes.forEach(l => volSimple(ctx, l, comDefaut));
+      sousTotal(ctx, g);
+    });
+    recapCompagnies(ctx, groupes);
+    // Devis client : plus de « MONTANT TOTAL À PAYER » (12/12), le total par compagnie suffit ; la version interne le garde
+    if (direction) totalBand(
       ctx,
-      [
-        { label: '#', w: 8, align: 'center' },
-        { label: 'Vol / trajet', w: 52 },
-        { label: 'Passagers', w: 28 },
-        { label: 'Billet', w: 30, align: 'right' },
-        { label: 'Services', w: 30, align: 'right' },
-        { label: 'Total', w: 34, align: 'right' },
-      ],
-      lignes.map((l, i) => [
-        String(i + 1),
-        [t(l.numeroVol), `${trajet(l)}  |  ${shortDate(l.dateHeureDepart)}`],
-        pax(l),
-        ar(l.montantBilletClientAriary),
-        ar(num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary)),
-        ar(venteAr(l)),
-      ]),
-      {
-        boldCols: [1, 5],
-        foot: [
-          '', 'Total', '',
-          ar(lignes.reduce((s, l) => s + num(l.montantBilletClientAriary), 0)),
-          ar(lignes.reduce((s, l) => s + num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary), 0)),
-          ar(totalVente),
-        ],
-      },
-    );
-    totalBand(
-      ctx,
-      direction ? 'TOTAL FACTURÉ AU CLIENT' : 'MONTANT TOTAL À PAYER',
-      'Billets et frais de service inclus, en Ariary',
+      'TOTAL FACTURÉ AU CLIENT',
+      groupes.length > 1 ? `${groupes.length} compagnies, billets et services inclus` : 'Billets et services inclus, en Ariary',
       ar(totalClient),
     );
-    if (devises.length) {
-      note(
+    if (noteTaux) note(ctx, noteTaux);
+    note(ctx, legal);
+  } else {
+    // --- Version détaillée : par compagnie, itinéraire + détail du prix --
+    groupes.forEach(g => {
+      ensure(ctx, 55); // titre de la compagnie jamais seul en bas de page, sans sa première carte de vol
+      section(ctx, g.nom, `${g.lignes.length} vol${g.lignes.length > 1 ? 's' : ''}`);
+      g.lignes.forEach((l, i) => flightCard(ctx, l, i, g.lignes.length));
+      ctx.y += 2;
+      table(
         ctx,
-        `Taux de change appliqué : ${devises
-          .map(l => `1 ${t(l.devise)} = ${fmt.number(num(l.tauxEchange), 2)} Ar`)
-          .join('  |  ')}. Les montants en Ariary peuvent évoluer avec le taux de change jusqu'à l'émission du billet.`,
+        [
+          { label: '#', w: 8, align: 'center' },
+          { label: 'Vol / trajet', w: 52 },
+          { label: 'Passagers', w: 28 },
+          { label: 'Billet', w: 30, align: 'right' },
+          { label: 'Services', w: 30, align: 'right' },
+          { label: 'Total', w: 34, align: 'right' },
+        ],
+        g.lignes.map((l, i) => [
+          String(i + 1),
+          [t(l.numeroVol), `${trajet(l)}  |  ${shortDate(l.dateHeureDepart)}`],
+          pax(l),
+          ar(l.montantBilletClientAriary),
+          ar(num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary)),
+          ar(venteAr(l)),
+        ]),
+        {
+          boldCols: [1, 5],
+          foot: [
+            '', `Sous-total ${g.nom}`, '',
+            ar(g.lignes.reduce((s, l) => s + num(l.montantBilletClientAriary), 0)),
+            ar(g.lignes.reduce((s, l) => s + num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary), 0)),
+            ar(g.vente),
+          ],
+        },
       );
-    }
-    ctx.y += 2;
 
-    if (direction) {
-      sectionsDirection(ctx, lignes, {
-        achat: totalAchat, vente: totalVente, com: totalCom, comAppl, comProp,
-      });
-    }
-  }
+      // Services de la compagnie
+      const services: Cell[][] = g.lignes.flatMap((l, i) =>
+        (l.serviceProspectionLigne ?? []).map(s => {
+          const v = t(s.valeur, '-');
+          return [
+            `Vol ${i + 1} - ${t(l.numeroVol)}`,
+            t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code),
+            label(s.serviceSpecifique?.type ?? s.serviceSpecifique?.typeService),
+            v === 'true' ? 'Oui' : v === 'false' ? 'Non' : v,
+          ];
+        }),
+      );
+      if (services.length) {
+        table(
+          ctx,
+          [
+            { label: 'Vol', w: 36 },
+            { label: 'Service', w: 70 },
+            { label: 'Type', w: 38 },
+            { label: 'Valeur', w: 38 },
+          ],
+          services,
+          { headBg: C.text },
+        );
+      }
+      if (direction) detailDirection(ctx, g, comDefaut);
+    });
 
-  // --- Services inclus -------------------------------------------------
-  const services: Cell[][] = lignes.flatMap((l, i) =>
-    (l.serviceProspectionLigne ?? []).map(s => {
-      const v = t(s.valeur, '-');
-      return [
-        `Vol ${i + 1} - ${t(l.numeroVol)}`,
-        t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code),
-        label(s.serviceSpecifique?.type ?? s.serviceSpecifique?.typeService),
-        v === 'true' ? 'Oui' : v === 'false' ? 'Non' : v,
-      ];
-    }),
-  );
-  if (services.length) {
-    section(ctx, 'Services inclus');
-    table(
+    recapCompagnies(ctx, groupes);
+    if (direction) totalBand(
       ctx,
-      [
-        { label: 'Vol', w: 36 },
-        { label: 'Service', w: 70 },
-        { label: 'Type', w: 38 },
-        { label: 'Valeur', w: 38 },
-      ],
-      services,
-      { headBg: C.text },
+      'TOTAL FACTURÉ AU CLIENT',
+      groupes.length > 1 ? `${groupes.length} compagnies, billets et frais de service inclus` : 'Billets et frais de service inclus, en Ariary',
+      ar(totalClient),
     );
+    if (noteTaux) note(ctx, noteTaux);
+    ctx.y += 2;
+    if (direction) syntheseDirection(ctx, { achat: totalAchat, vente: totalVente, com: totalCom, taux: plageTaux(lignes, comDefaut) });
+
+    // --- Exigences de voyage -------------------------------------------
+    const exigences = collectExigences(devis, lignes);
+    if (exigences.length) {
+      section(ctx, 'Exigences de voyage', 'À préparer avant le départ');
+      drawExigences(ctx, exigences);
+    }
+
+    // --- Conditions ----------------------------------------------------
+    const conditions: string[] = [];
+    lignes.forEach(l => {
+      const ref = `${t(l.numeroVol)} ${trajet(l)}`;
+      if (l.conditionModif) conditions.push(`${ref} - Modification : ${t(l.conditionModif)}`);
+      if (l.conditionAnnul) conditions.push(`${ref} - Annulation : ${t(l.conditionAnnul)}`);
+    });
+    conditions.push(legal);
+    section(ctx, 'Conditions');
+    conditions.forEach(c => note(ctx, `-  ${c}`));
+    ctx.y += 3;
+
+    signatures(ctx, stamp);
   }
-
-  // --- Exigences de voyage ---------------------------------------------
-  const exigences = collectExigences(devis, lignes);
-  if (exigences.length) {
-    section(ctx, 'Exigences de voyage', 'À préparer avant le départ');
-    drawExigences(ctx, exigences);
-  }
-
-  // --- Conditions ------------------------------------------------------
-  const conditions: string[] = [];
-  lignes.forEach((l, i) => {
-    if (l.conditionModif) conditions.push(`Vol ${i + 1} - Modification : ${t(l.conditionModif)}`);
-    if (l.conditionAnnul) conditions.push(`Vol ${i + 1} - Annulation : ${t(l.conditionAnnul)}`);
-  });
-  conditions.push(
-    `${t(texts.validityLabel, 'Validité du devis')} : ${validiteTxt}${valableJusqu !== '-' ? ` (jusqu'au ${valableJusqu})` : ''}.`,
-  );
-  conditions.push(
-    t(texts.footerLegal, "Devis établi sous réserve de disponibilité. Tarifs susceptibles de modification jusqu'à émission du billet."),
-  );
-  section(ctx, 'Conditions');
-  conditions.forEach(c => note(ctx, `-  ${c}`));
-  ctx.y += 3;
-
-  signatures(ctx, stamp);
 
   footers(
     ctx,
     direction
       ? `Document confidentiel - usage interne direction - généré le ${fmt.date(new Date().toISOString())}`
-      : `Devis N° ${ctx.ref} - ${t(texts.footerLegal, 'Sous réserve de disponibilité')}`,
+      : `${devis.libelleReference ? 'Réf.' : 'Devis N°'} ${ctx.ref} - ${t(texts.footerLegal, 'Sous réserve de disponibilité')}`,
   );
 
   if (options?.returnDoc) return doc;
-  doc.save(filename ?? `${devis.reference}${direction ? '_direction' : ''}.pdf`);
+  doc.save(filename ?? `${devis.reference}${direction ? '_direction' : ''}${simple ? '_simple' : ''}.pdf`);
 }

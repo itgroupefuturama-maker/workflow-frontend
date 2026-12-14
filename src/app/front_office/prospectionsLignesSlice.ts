@@ -4,6 +4,7 @@ import axios from '../../service/Axios';
 import { toast } from '../../components/Toast/toast';
 import type { BilletLigne } from './billetSlice';
 import { commeErreurApi, messageErreurApi, type ChampsPackageLigne, type LigneArticle, type PackageGroupeResume } from './packageTypes';
+import type { AeroportResume } from './parametre_ticketing/aeroportApi';
 export interface ServiceSpecifique {
   id: string;
   code: string;                    // ex: "SP-1", "SP-2"
@@ -27,11 +28,65 @@ export interface ServiceProspectionLigne {
   serviceSpecifique?: ServiceSpecifique;  // ← souvent présent dans la réponse
 }
 
+export type TypeVol = 'NATIONAL' | 'REGIONAL' | 'LONG_COURRIER';
+
+export interface FournisseurResume { id: string; code: string; libelle: string }
+
+/** Pièce (passeport) rangée sur la ligne de prospection (refonte §1.5) */
+export interface PiecePasseport {
+  id: string;
+  type: string;
+  chemin: string;
+  nomOriginal: string;
+  tailleOctets: number;
+  createdAt: string;
+  creePar?: { id: string; nom?: string | null; prenom?: string | null } | null;
+  // Fiche passager saisie au devis (2026-12-11_PASSAGERS_DEVIS_ET_PRIX_ACHAT_REPONSE §1) : toute facultative
+  nom?: string | null;
+  prenom?: string | null;
+  numeroPasseport?: string | null;
+  dateNaissance?: string | null;
+  dateExpiration?: string | null;
+  nationalite?: string | null;
+  typePassager?: string | null;
+  /** 'M' | 'F' | 'X' (2026-12-14) */
+  sexe?: string | null;
+  dateDelivrance?: string | null;
+  /** Identité du passager actif qui désigne la pièce (calculé par le serveur) */
+  clientbeneficiaireInfoId?: string | null;
+  utilisee?: boolean;
+}
+
+/** Où en est la ligne dans le processus (refonte §1.2) */
+export interface AvancementLigne {
+  devis: { id: string; reference: string; statut: string; billetEnteteId: string | null }[];
+  reservations: { billetEnteteId: string; numeroBillet: string; billetLigneId: string; etape: string }[];
+  reservee: boolean;
+  emise: boolean;
+}
+
 export interface ProspectionLigne extends ChampsPackageLigne {
   id: string;
-  numeroDosRef: string;                    // ex: "DOSTICK_11_1_2"
+  numeroDosRef: string;                    // ex: "DOSTIC_45_1"
   numeroVol: string;
-  prospectionEnteteId: string;
+  // ─── Refonte (2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md) : plus d'en-tête, tout est sur la ligne ───
+  prestationId?: string;
+  fournisseurId?: string;
+  fournisseur?: FournisseurResume | null;
+  typeVol?: TypeVol | string;
+  credit?: string;
+  /** % proposé (peut être null) */
+  commissionPropose?: number | null;
+  /** % appliqué : utilisé pour tous les prix de la ligne */
+  commissionAppliquer?: number | null;
+  /** La commission a été changée au moins une fois après la création */
+  commissionModifiee?: boolean;
+  /** Ligne dupliquée : id de la ligne d'origine */
+  ligneOrigineId?: string | null;
+  passeports?: PiecePasseport[];
+  /** N° de réservation (PNR) de la compagnie saisi dès le devis, repris à la confirmation */
+  numeroReservation?: string | null;
+  avancement?: AvancementLigne;
   status: string;     
   origineLine: string | null;                     // ex: "CREER"
   avion: string | null;
@@ -94,6 +149,18 @@ export interface ProspectionLigne extends ChampsPackageLigne {
   montantTaxeAriary: number;
   aeroportDepart: string | null;
   aeroportArrivee: string | null;
+  /** Paramètre Aéroports (2026-12-10_ITINERAIRE_AEROPORTS_ESCALE_REPONSE §3) : le texte = code quand l'id est présent */
+  aeroportDepartId?: string | null;
+  aeroportArriveeId?: string | null;
+  terminalDepart?: string | null;
+  terminalArrivee?: string | null;
+  aeroportEscaleId?: string | null;
+  aeroportEscale?: string | null;
+  /** Grille de commission (2026-12-10_GRILLE_COMMISSION_PROPOSEE_REPONSE) : pourquoi la proposée est vide */
+  commissionProposeMotif?: string | null;
+  aeroportDepartRef?: AeroportResume | null;
+  aeroportArriveeRef?: AeroportResume | null;
+  aeroportEscaleRef?: AeroportResume | null;
 
   createdAt: string;
   updatedAt: string;
@@ -149,12 +216,21 @@ export interface RetourPayload {
   avion: string;
   dureeVol: string;
   dureeEscale: string;
+  /** Aéroports du retour (même ville que l'aller inversé) ; absents = ceux de l'aller inversés */
+  aeroportDepartId?: string | null;
+  aeroportDepart?: string | null;
+  terminalDepart?: string | null;
+  aeroportArriveeId?: string | null;
+  aeroportArrivee?: string | null;
+  terminalArrivee?: string | null;
 }
 
 // Pour le state Redux (inchangé, mais typé plus strictement)
 export interface ProspectionLignesState {
   items: ProspectionLigne[];
-  /** Packages appliqués à l'entête chargée (lot 3 §4), retirés compris (statut ANNULE) */
+  /** Prestation ticketing chargée */
+  prestationId: string | null;
+  /** Packages appliqués à la prestation chargée, retirés compris (statut ANNULE) */
   packageGroupes: PackageGroupeResume[];
   /** Articles SERVICE / TOTAL des packages de l'entête chargée */
   lignesArticle: LigneArticle[];
@@ -164,6 +240,7 @@ export interface ProspectionLignesState {
 
 export const initialState: ProspectionLignesState = {
   items: [],
+  prestationId: null,
   packageGroupes: [],
   lignesArticle: [],
   loading: false,
@@ -176,33 +253,36 @@ export interface EntetePackageCharge {
   lignesArticle: LigneArticle[];
 }
 
-/** Réponse GET /prospections/entetes/:id (ou appliquer/retirer un package) → lignes + packages */
-const extraireEntete = (enteteData: any): EntetePackageCharge => {
-  // Protection : on s'assure d'avoir un tableau (même vide)
-  const lignes: ProspectionLigne[] = Array.isArray(enteteData?.prospectionLigne)
-    ? enteteData.prospectionLigne
-    : [];
-  const packageGroupes: PackageGroupeResume[] = Array.isArray(enteteData?.packageGroupes) ? enteteData.packageGroupes : [];
-  const lignesArticle: LigneArticle[] = Array.isArray(enteteData?.lignesArticle) ? enteteData.lignesArticle : [];
-
-  // Lignes billet incluses par le backend (billetEntete[].billetLigne[]) : rattachées à leur ligne de prospection
-  const entetesBillet: any[] = Array.isArray(enteteData?.billetEntete) ? enteteData.billetEntete : [];
-  const avecLignesBillet = entetesBillet.length > 0 && entetesBillet.every((b) => Array.isArray(b?.billetLigne));
-  if (avecLignesBillet || entetesBillet.length === 0) {
-    const toutes: BilletLigne[] = entetesBillet.flatMap((b) => b.billetLigne);
-    return {
-      lignes: lignes.map((l) => ({ ...l, billetLignes: toutes.filter((bl) => bl.prospectionLigneId === l.id) })),
-      packageGroupes,
-      lignesArticle,
-    };
-  }
-  return { lignes, packageGroupes, lignesArticle };
+/**
+ * Réponse GET /prospections/lignes?prestationId= (et création, duplication, package, retour) :
+ * { prestation, lignes, packageGroupes, lignesArticle }. Les lignes billet (`billetLigne`) sont recopiées dans
+ * `billetLignes`, utilisé par l'affichage des prix Résa / Émission.
+ */
+export const extraireLignes = (data: any): EntetePackageCharge => {
+  const brutes: any[] = Array.isArray(data?.lignes) ? data.lignes : Array.isArray(data?.prospectionLigne) ? data.prospectionLigne : [];
+  const lignes: ProspectionLigne[] = brutes.map((l) => ({
+    ...l,
+    billetLignes: Array.isArray(l.billetLignes) ? l.billetLignes : Array.isArray(l.billetLigne) ? l.billetLigne : undefined,
+  }));
+  return {
+    lignes,
+    packageGroupes: Array.isArray(data?.packageGroupes) ? data.packageGroupes : [],
+    lignesArticle: Array.isArray(data?.lignesArticle) ? data.lignesArticle : [],
+  };
 };
+
+/** Une réponse « lignes de la prestation » (et pas une ligne seule) */
+const estListeLignes = (data: any) => Array.isArray(data?.lignes) || Array.isArray(data?.prospectionLigne);
 
 export interface CreateProspectionLignePayload {
   // Seules les saisies sont utilisées : les montants calculés (…?) sont recalculés par le backend
   // (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md) et ignorés s'ils sont envoyés.
-  prospectionEnteteId: string;
+  prestationId: string;
+  fournisseurId: string;
+  typeVol: string;
+  credit: string;
+  commissionPropose?: number | null;
+  commissionAppliquer?: number | null;
   departId: string;
   destinationId: string;
   numeroVol: string;
@@ -258,18 +338,18 @@ export interface CreateProspectionLignePayload {
   retour?: RetourPayload;
 }
 
-// Thunk pour charger les lignes d'un entête
+// Thunk pour charger les lignes de la prestation ticketing du dossier
 export const fetchProspectionLignes = createAsyncThunk(
-  'prospectionsLignes/fetchByEntete',
-  async (enteteId: string, { rejectWithValue }) => {
+  'prospectionsLignes/fetchByPrestation',
+  async (prestationId: string, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`/prospections/entetes/${enteteId}`);
+      const response = await axios.get('/prospections/lignes', { params: { prestationId } });
 
       if (!response.data?.success) {
         throw new Error('Réponse serveur invalide');
       }
 
-      return extraireEntete(response.data.data);
+      return { ...extraireLignes(response.data.data), prestationId };
     } catch (err: any) {
       console.error('Erreur fetch lignes:', err);
       toast.error('Erreur lors du chargement des lignes de prospection');
@@ -288,7 +368,8 @@ export const createProspectionLigne = createAsyncThunk(
   async (data: CreateProspectionLignePayload, { rejectWithValue }) => {
     try {
       const response = await axios.post('/prospections/lignes', data);
-      return response.data.data as ProspectionLigne; // on attend l'objet créé en retour
+      // 201 : toutes les lignes de la prestation (même forme que la liste)
+      return response.data.data as unknown;
     } catch (err: any) {
       // Erreurs de validation du backend : tableau de messages → une seule chaîne.
       const message = err.response?.data?.message;
@@ -317,7 +398,12 @@ export interface ArticleAppliquePayload {
 }
 
 export interface AppliquerPackagePayload {
-  prospectionEnteteId: string;
+  prestationId: string;
+  fournisseurId: string;
+  typeVol: string;
+  credit: string;
+  /** % par défaut des articles sans commission saisie */
+  commissionAppliquer?: number | null;
   packageId: string;
   departId: string;
   destinationId: string;
@@ -356,11 +442,11 @@ const erreurPackage = (err: unknown, fallback: string): ErreurPackage => {
 
 export const appliquerPackage = createAsyncThunk<EntetePackageCharge, AppliquerPackagePayload, { rejectValue: ErreurPackage }>(
   'prospectionsLignes/appliquerPackage',
-  async ({ prospectionEnteteId, ...body }, { rejectWithValue }) => {
+  async ({ prestationId, ...body }, { rejectWithValue }) => {
     try {
-      const res = await axios.post(`/prospections/entetes/${prospectionEnteteId}/appliquer-package`, body);
+      const res = await axios.post(`/prospections/prestations/${prestationId}/appliquer-package`, body);
       if (!res.data?.success) throw new Error(res.data?.message || 'Échec de l’application du package');
-      return extraireEntete(res.data.data);
+      return extraireLignes(res.data.data);
     } catch (err) {
       return rejectWithValue(erreurPackage(err, 'Erreur lors de l’application du package'));
     }
@@ -374,7 +460,7 @@ export const retirerPackageGroupe = createAsyncThunk<EntetePackageCharge, string
     try {
       const res = await axios.patch(`/package-groupes/${packageGroupeId}/retirer`);
       if (!res.data?.success) throw new Error(res.data?.message || 'Échec du retrait du package');
-      return extraireEntete(res.data.data);
+      return extraireLignes(res.data.data);
     } catch (err) {
       return rejectWithValue(erreurPackage(err, 'Erreur lors du retrait du package'));
     }
@@ -388,14 +474,38 @@ export const creerLigneRetour = createAsyncThunk<EntetePackageCharge, { ligneAll
     try {
       const res = await axios.post(`/prospections/lignes/${ligneAllerId}/retour`, retour);
       if (!res.data?.success) throw new Error(res.data?.message || 'Échec de la création du retour');
-      return extraireEntete(res.data.data);
+      return extraireLignes(res.data.data);
     } catch (err) {
       return rejectWithValue(erreurPackage(err, 'Erreur lors de la création du retour'));
     }
   }
 );
 
-const appliquerEntete = (state: ProspectionLignesState, p: EntetePackageCharge) => {
+// ─── Duplication (refonte §1.4) ───
+
+/** Champs facultatifs : absents = repris de la ligne d'origine. Package : seul `dossierCommunIdCible` compte. */
+export type DuplicationPayload = Partial<Omit<CreateProspectionLignePayload, 'prestationId' | 'avecRetour' | 'retour'>> & {
+  retour?: Partial<RetourPayload>;
+  /** Copie dans un autre dossier (sa prestation ticketing) */
+  dossierCommunIdCible?: string;
+};
+
+/** Renvoie les lignes de la prestation de DESTINATION ; le store n'est mis à jour que si c'est celle affichée */
+export const dupliquerLigne = createAsyncThunk<EntetePackageCharge & { versAutreDossier: boolean }, { id: string; body: DuplicationPayload }, { rejectValue: ErreurPackage }>(
+  'prospectionsLignes/dupliquerLigne',
+  async ({ id, body }, { rejectWithValue }) => {
+    try {
+      const res = await axios.post(`/prospections/lignes/${id}/dupliquer`, body);
+      if (!res.data?.success) throw new Error(res.data?.message || 'Échec de la duplication');
+      return { ...extraireLignes(res.data.data), versAutreDossier: !!body.dossierCommunIdCible };
+    } catch (err) {
+      return rejectWithValue(erreurPackage(err, 'Erreur lors de la duplication'));
+    }
+  }
+);
+
+const appliquerEntete = (state: ProspectionLignesState, p: EntetePackageCharge & { prestationId?: string }) => {
+  if (p.prestationId) state.prestationId = p.prestationId;
   state.items = p.lignes;
   state.packageGroupes = p.packageGroupes;
   state.lignesArticle = p.lignesArticle;
@@ -407,17 +517,26 @@ const prospectionsLignesSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
-        .addCase(fetchProspectionLignes.pending, (state) => {
+        .addCase(fetchProspectionLignes.pending, (state, action) => {
             state.loading = true;
             state.error = null;
+            // Autre dossier : on n'affiche pas les lignes du précédent pendant le chargement
+            if (state.prestationId !== action.meta.arg) {
+              state.items = [];
+              state.packageGroupes = [];
+              state.lignesArticle = [];
+            }
         })
-        .addCase(fetchProspectionLignes.fulfilled, (state, action: PayloadAction<EntetePackageCharge>) => {
+        .addCase(fetchProspectionLignes.fulfilled, (state, action: PayloadAction<EntetePackageCharge & { prestationId: string }>) => {
             state.loading = false;
             appliquerEntete(state, action.payload);
         })
         .addCase(appliquerPackage.fulfilled, (state, action) => appliquerEntete(state, action.payload))
         .addCase(retirerPackageGroupe.fulfilled, (state, action) => appliquerEntete(state, action.payload))
         .addCase(creerLigneRetour.fulfilled, (state, action) => appliquerEntete(state, action.payload))
+        .addCase(dupliquerLigne.fulfilled, (state, action) => {
+          if (!action.payload.versAutreDossier) appliquerEntete(state, action.payload);
+        })
         .addCase(fetchProspectionLignes.rejected, (state, action) => {
             state.loading = false;
             state.error = action.payload as string;
@@ -426,12 +545,12 @@ const prospectionsLignesSlice = createSlice({
             state.loading = true;
             state.error = null;
         })
-        .addCase(createProspectionLigne.fulfilled, (state, action: PayloadAction<ProspectionLigne>) => {
+        .addCase(createProspectionLigne.fulfilled, (state, action) => {
             state.loading = false;
-            // Le backend renvoie l'entête complète (avec l'aller et son retour si « avec retour »)
-            const data: unknown = action.payload;
-            if (Array.isArray((data as { prospectionLigne?: unknown })?.prospectionLigne)) appliquerEntete(state, extraireEntete(data));
-            else state.items.push(action.payload);
+            // Le backend renvoie toutes les lignes de la prestation (avec l'aller et son retour si « avec retour »)
+            const data = action.payload as any;
+            if (estListeLignes(data)) appliquerEntete(state, extraireLignes(data));
+            else if (data?.id) state.items.push(data as ProspectionLigne);
         })
         .addCase(createProspectionLigne.rejected, (state, action) => {
             state.loading = false;

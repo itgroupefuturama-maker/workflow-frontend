@@ -82,6 +82,17 @@ server {
         access_log off;
     }
 
+    # Worker de pdf.js (export du devis en image) : fichier .mjs chargé comme module. Avec « nosniff », le navigateur
+    # le refuse s'il n'est pas servi en JavaScript ; mime.types ne connaît pas .mjs selon la version de nginx.
+    location ~* \.mjs$ {
+        types { }
+        default_type application/javascript;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        access_log off;
+    }
+
     location ~* \.(?:jpg|jpeg|gif|png|svg|ico|woff2?)$ {
         expires 30d;
         access_log off;

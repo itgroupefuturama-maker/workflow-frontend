@@ -36,10 +36,16 @@ export interface ServiceSpecifique {
 // Interfaces
 // ────────────────────────────────────────────────
 export interface ReservationPayload {
+  /** Échéance de la réservation : ISO, '' = effacer, absente = inchangée */
+  dateEcheanceReservation?: string;
   passagers: Array<{
     clientbeneficiaireInfoId: string;
     clientBeneficiaireId: string;
     servicePreferenceIds: string[];
+    /** Flux 10/12 §3 : facultatif, jamais bloquant ; true = date + agent enregistrés, false = effacés */
+    passeportVerifie?: boolean;
+    /** Passeport de la ligne qui correspond au passager (null = retiré) */
+    passeportPieceId?: string | null;
   }>;
   nombre: number;
   reservation: string;
@@ -60,6 +66,24 @@ export interface ReservationPayload {
   preuveAcceptationClient?: File | null;
   /** Motif obligatoire quand on corrige une réservation déjà faite */
   motifCorrection?: string;
+  /** Refonte §4.1 : 0 à 10 passeports (PNG, JPG, WEBP ou PDF, 5 Mo), ajoutés à ceux de la ligne de prospection */
+  passeports?: File[];
+}
+
+export interface CompteursReservation {
+  aConfirmer: number;
+  pretes: number;
+  confirmationEnAttente: number;
+  // Ordre du 2026-12-11 : confirmée → envoyée au client → acceptée par le client → Odoo → émission
+  /** Envoyées au client, en attente de son accord */
+  envoyeesClient?: number;
+  /** Acceptées par le client, à envoyer à Odoo */
+  accepteesClient?: number;
+  /** Vente validée par Odoo, à transformer en émission */
+  valideesOdoo?: number;
+  aEmettre: number;
+  emises: number;
+  annulees: number;
 }
 
 export interface Fournisseur {
@@ -106,7 +130,14 @@ export interface ProspectionLigne extends ChampsPackageLigne {
   typeTrajet?: 'SIMPLE' | 'ALLER_RETOUR' | 'RETOUR';
   numeroDosRef: string;
   numeroVol: string | null;
-  prospectionEnteteId: string;
+  prospectionEnteteId?: string;
+  // Refonte : compagnie et commission sur la ligne
+  fournisseurId?: string;
+  fournisseur?: Fournisseur | null;
+  typeVol?: string;
+  credit?: string;
+  commissionPropose?: number | null;
+  commissionAppliquer?: number | null;
   status: string;
   avion: string;
   itineraire: string;
@@ -218,8 +249,56 @@ export interface DemandeCorrection {
   traiteeAt?: string | null;
 }
 
+/** Facture Odoo (2026-12-10_FACTURE_PAR_EMISSION_REPONSE) : une par clic « Émettre » ; avoir = même forme */
+export type StatutFacture = 'EMISE' | 'PARTIELLEMENT_REGLEE' | 'REGLEE';
+export interface FactureResume {
+  id: string;
+  numero: string;
+  type: 'FACTURE' | 'AVOIR';
+  statut: StatutFacture | string;
+  emiseAt?: string | null;
+  regleeAt?: string | null;
+}
+export interface Facture extends FactureResume {
+  odooInvoiceReference?: string | null;
+  montantTotal?: number | null;
+  montantRegle?: number | null;
+  devise?: string | null;
+  /** Chemin backend : à ouvrir par urlFichier (proxy /api) */
+  urlPdf?: string | null;
+  referenceBcClient?: string | null;
+  emissionId?: string | null;
+  billetEnteteId?: string | null;
+  numeroBillet?: string | null;
+  /** Lignes couvertes (pour un avoir : les lignes de l'avoir) */
+  billetLigneIds: string[];
+}
+
+/** Étape d'une ligne dans le nouveau processus (refonte §3.3) */
+export type EtapeLigne =
+  | 'A_CONFIRMER' | 'PRETE' | 'CONFIRMATION_EN_ATTENTE' | 'CONFIRMATION_REFUSEE'
+  | 'VALIDEE_ODOO' | 'ENVOYEE_CLIENT' | 'ACCEPTEE_CLIENT'
+  | 'A_EMETTRE' | 'EMISSION_EN_ATTENTE' | 'EMISE' | 'ANNULEE' | 'REMPLACEE';
+
 export interface BilletLigne {
   id: string;
+  /** Refonte §3.3 : étape calculée par le backend (badges, cases à cocher de la confirmation) */
+  etape?: EtapeLigne | string | null;
+  confirmeeAt?: string | null;
+  confirmeePar?: { id: string; nom: string | null; prenom: string | null } | null;
+  /** La même ligne de prospection est déjà émise par une autre réservation : case désactivée */
+  emiseAilleurs?: boolean;
+  /** Facture Odoo de la ligne (null tant qu'elle n'est pas émise) ; avoir si Odoo en fait un */
+  facture?: FactureResume | null;
+  avoir?: FactureResume | null;
+  envoyeeClientAt?: string | null;
+  envoyeeClientPar?: { id: string; nom: string | null; prenom: string | null } | null;
+  transformeeEmissionAt?: string | null;
+  transformeeEmissionPar?: { id: string; nom: string | null; prenom: string | null } | null;
+  /** Accord du client (2026-12-11_ORDRE_CLIENT_AVANT_ODOO_REPONSE) : effacé si la ligne est modifiée */
+  accepteeClientAt?: string | null;
+  accepteeClientPar?: { id: string; nom: string | null; prenom: string | null } | null;
+  passeports?: { id: string; type: string; chemin: string; nomOriginal: string; tailleOctets: number; createdAt: string }[];
   /** Demande d'hôtel en cours la plus récente, sinon la dernière (FRONTEND_PROMPT_DEMANDE_HOTEL.md §8) */
   demandeHotel?: DemandeHotelResume | null;
   statut: string;
@@ -230,12 +309,6 @@ export interface BilletLigne {
    *  emission_directe: true, Odoo la traite autrement. emissionDirecteAt = validation de l'achat par Odoo. */
   emissionDirecte?: boolean;
   emissionDirecteAt?: string | null;
-  /** Envoyée à Odoo pour la facture consolidée (FRONTEND_PROMPT_CONSOLIDATION_FACTURE.md §1).
-   *  Repasse à false quand la ligne est corrigée (résa, numéros, réémission). */
-  consolidationEnvoyee?: boolean;
-  consolidationEnvoyeeAt?: string | null;
-  consolidationEnvoyeeParId?: string | null;
-  consolidationEnvoyeePar?: { id: string; nom: string | null; prenom: string | null } | null;
   emissionDirecteParId?: string | null;
   // Dernier rejet d'Odoo
   motifRejet?: string | null;
@@ -253,6 +326,8 @@ export interface BilletLigne {
   billetEnteteId: string;
   nombre: number;
   reservation: string | null;
+  /** Date limite d'émission fixée par la compagnie (2026-12-12_EBILLET_LIEN_ET_RAPPELS_LIGNE) */
+  dateEcheanceReservation?: string | null;
   puResaBilletCompagnieDevise?: number;
   puResaServiceCompagnieDevise?: number;
   puResaPenaliteCompagnieDevise?: number;
@@ -290,6 +365,10 @@ export interface BilletLigne {
   resaCommissionServiceEnDevise?: number;
   resaCommissionServiceEnAriary?: number;
   emissionTauxChange?: number;
+  /** Prix d'achat unitaires saisis à l'émission (vente figée, 2026-12-11_PASSAGERS_DEVIS_ET_PRIX_ACHAT_REPONSE §2) */
+  puEmissionBilletCompagnieDevise?: number | null;
+  puEmissionServiceCompagnieDevise?: number | null;
+  puEmissionPenaliteCompagnieDevise?: number | null;
   puEmissionBilletCompagnieAriary?: number;
   puEmissionServiceCompagnieAriary?: number;
   puEmissionPenaliteCompagnieAriary?: number;
@@ -332,6 +411,11 @@ export interface BilletLigne {
     servicePreference: string[];
     statut: string;
     numeroBillet: string | null;
+    passeportVerifie?: boolean;
+    passeportVerifieAt?: string | null;
+    passeportVerifiePar?: { id: string; nom: string | null; prenom: string | null } | null;
+    passeportPieceId?: string | null;
+    passeportPiece?: { id: string; nomOriginal: string; chemin: string; actif: boolean } | null;
     createdAt: string;
     updatedAt: string;
     clientbeneficiaireInfo: {
@@ -489,18 +573,28 @@ export interface BilletEntete extends ChampsPackageEntete {
   id: string;
   numeroBillet: string;
   devisId: string;
-  prospectionEnteteId: string;
+  /** Ancien modèle : absent depuis la refonte */
+  prospectionEnteteId?: string;
   statut: string;
   // Le total de la compagnie peut être 0
   totalCompagnie: number;
-  commissionPropose: number;
-  commissionAppliquer: number;
+  /** Ancien modèle : la commission est maintenant sur chaque ligne */
+  commissionPropose?: number;
+  commissionAppliquer?: number;
   totalCommission: number;
   raisonAnnul: string | null;
   createdAt: string;
   updatedAt: string;
-  prospectionEntete: ProspectionEntete;
+  /** Ancien modèle : absent depuis la refonte */
+  prospectionEntete?: ProspectionEntete;
   billetLigne: BilletLigne[];
+  // ─── Refonte (§3.2) ───
+  numeroDos?: string;
+  compteurs?: CompteursReservation;
+  /** Factures et avoirs de ce billet (plus ancien d'abord) */
+  factures?: Facture[];
+  /** Lignes billet groupées par compagnie */
+  compagnies?: { fournisseur: Fournisseur; billetLigneIds: string[] }[];
   passager: any[]; // à typer plus tard si besoin
   // Relation devis incluse par l'API (même pattern que prospectionEntete ci-dessus)
   devis?: Devis;
@@ -566,7 +660,8 @@ export const fetchBilletById = createAsyncThunk(
   'billet/fetchById',
   async (id: string, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`/billet/entete/${id}/devis`);
+      // Refonte : id = réservation (billet entête) ; même objet que GET /billet/reservations
+      const response = await axios.get(`/billet/entete/${id}`);
 
       // Extraction ultra-sécurisée
       // On cherche l'ID soit dans response.data.data.id, soit dans response.data.id
@@ -608,6 +703,8 @@ export const addReservationToLigne = createAsyncThunk(
       // puResaMontant… : calculés par le backend, plus envoyés
       if (payload.conditionModif != null) formData.append('conditionModif', payload.conditionModif);
       if (payload.conditionAnnul != null) formData.append('conditionAnnul', payload.conditionAnnul);
+      // Échéance de la réservation (2026-12-12) : ISO, '' = effacer, absente = inchangée
+      if (payload.dateEcheanceReservation !== undefined) formData.append('dateEcheanceReservation', payload.dateEcheanceReservation);
 
       // Fichier image optionnel
       if (payload.motifCorrection) {
@@ -619,6 +716,7 @@ export const addReservationToLigne = createAsyncThunk(
       if (payload.preuveResa) {
         formData.append('preuveResa', payload.preuveResa);
       }
+      (payload.passeports ?? []).forEach((f) => formData.append('passeports', f));
 
       const response = await axios.put(
         `/billet/ligne/${ligneId}/addreservation`,
@@ -689,6 +787,154 @@ export const soumettreVenteOdoo = createAsyncThunk<
   }
 });
 
+/** Erreur de la confirmation : message + code + ids des lignes en cause (409) */
+export interface ErreurConfirmation { message: string; code?: string; lignes?: string[] }
+
+// « Confirmer » (refonte §4.2) : vente à Odoo des lignes cochées, un envoi par compagnie ; limite de crédit contrôlée
+export const confirmerLignes = createAsyncThunk<
+  { envois: OdooEnvoi[]; billet: BilletEntete },
+  { billetId: string; billetLigneIds: string[] },
+  { rejectValue: ErreurConfirmation }
+>('billet/confirmerLignes', async ({ billetId, billetLigneIds }, { rejectWithValue }) => {
+  try {
+    const response = await axios.post(`/billet/${billetId}/confirmer`, { billetLigneIds });
+    if (response.data?.success === false) throw new Error(response.data?.message || 'La confirmation a échoué');
+    return (response.data?.data ?? response.data) as { envois: OdooEnvoi[]; billet: BilletEntete };
+  } catch (err: any) {
+    const corps = err?.response?.data;
+    const lignes = corps?.data?.lignes;
+    return rejectWithValue({
+      message: odooErrorMessage(err, 'La confirmation a échoué'),
+      code: corps?.code,
+      lignes: Array.isArray(lignes) ? lignes.map((l: string | { id: string }) => (typeof l === 'string' ? l : l.id)) : undefined,
+    });
+  }
+});
+
+/** Erreur 409 des étapes « Envoyer au client » / « Transformer en émission » (data.lignes = ids en cause) */
+const erreurEtape = (err: any, defaut: string): ErreurConfirmation => {
+  const corps = err?.response?.data;
+  const lignes = corps?.data?.lignes;
+  return {
+    message: corps?.message || err?.message || defaut,
+    code: corps?.code,
+    lignes: Array.isArray(lignes) ? lignes.map((l: string | { id: string }) => (typeof l === 'string' ? l : l.id)) : undefined,
+  };
+};
+
+/** « Envoyer au client » (ordre du 2026-12-11) : lignes PRETE → ENVOYEE_CLIENT (renvoi possible). Sans liste : toutes. */
+export const envoyerReservationClient = createAsyncThunk<
+  BilletEntete,
+  { billetId: string; billetLigneIds?: string[] },
+  { rejectValue: ErreurConfirmation }
+>('billet/envoyerClient', async ({ billetId, billetLigneIds }, { rejectWithValue }) => {
+  try {
+    const response = await axios.put(`/billet/${billetId}/envoyer-client`, billetLigneIds?.length ? { billetLigneIds } : {});
+    if (response.data?.success === false) throw new Error(response.data?.message || "L'envoi au client n'a pas été enregistré");
+    return (response.data?.data ?? response.data) as BilletEntete;
+  } catch (err: any) {
+    return rejectWithValue(erreurEtape(err, "L'envoi au client n'a pas été enregistré"));
+  }
+});
+
+/** « Accord du client » (2026-12-11) : lignes ENVOYEE_CLIENT → ACCEPTEE_CLIENT, preuve facultative (capture, e-mail) */
+export const accorderClient = createAsyncThunk<
+  BilletEntete,
+  { billetId: string; billetLigneIds: string[]; preuve?: File | null },
+  { rejectValue: ErreurConfirmation }
+>('billet/accordClient', async ({ billetId, billetLigneIds, preuve }, { rejectWithValue }) => {
+  try {
+    const fd = new FormData();
+    fd.append('billetLigneIds', JSON.stringify(billetLigneIds));
+    if (preuve) fd.append('preuveAcceptationClient', preuve);
+    const response = await axios.put(`/billet/${billetId}/accord-client`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+    if (response.data?.success === false) throw new Error(response.data?.message || "L'accord du client n'a pas été enregistré");
+    return (response.data?.data ?? response.data) as BilletEntete;
+  } catch (err: any) {
+    return rejectWithValue(erreurEtape(err, "L'accord du client n'a pas été enregistré"));
+  }
+});
+
+/** « Transformer en émission » (ordre du 2026-12-11) : lignes VALIDEE_ODOO → A_EMETTRE (ou EMISE si rien à acheter) */
+export const transformerEnEmission = createAsyncThunk<
+  BilletEntete,
+  { billetId: string; billetLigneIds?: string[] },
+  { rejectValue: ErreurConfirmation }
+>('billet/transformerEmission', async ({ billetId, billetLigneIds }, { rejectWithValue }) => {
+  try {
+    const response = await axios.put(`/billet/${billetId}/transformer-emission`, billetLigneIds?.length ? { billetLigneIds } : {});
+    if (response.data?.success === false) throw new Error(response.data?.message || 'La transformation en émission a échoué');
+    return (response.data?.data ?? response.data) as BilletEntete;
+  } catch (err: any) {
+    return rejectWithValue(erreurEtape(err, 'La transformation en émission a échoué'));
+  }
+});
+
+/** Lien public de téléchargement d'un e-billet (envoi WhatsApp, 2026-12-12_EBILLET_LIEN_ET_RAPPELS_LIGNE) */
+export interface LienEbillet {
+  billetId: string;
+  numeroBillet?: string | null;
+  /** URL publique complète, composée par le front (le serveur ne connaît pas l'adresse publique du site) */
+  url?: string | null;
+  jeton?: string | null;
+  /** « /public/e-billet/<jeton> », sans le préfixe /api */
+  chemin?: string | null;
+  passager?: string | null;
+  expireLe?: string | null;
+}
+
+/** Liens des e-billets d'une ligne (un par passager avec e-billet) ; le serveur renvoie ceux encore valables */
+export const creerLiensEbillet = async (billetLigneId: string): Promise<LienEbillet[]> => {
+  const res = await axios.post(`/billet/ligne/${billetLigneId}/liens-ebillet`);
+  if (res.data?.success === false) throw new Error(res.data?.message || "Les liens de l'e-billet n'ont pas été créés");
+  const d = res.data?.data ?? res.data;
+  const liens: LienEbillet[] = Array.isArray(d) ? d : [];
+  // url = origine du site + /api + chemin (2026-12-12_EBILLET_LIEN_ET_RAPPELS_LIGNE_REPONSE §1)
+  return liens.map((l) => ({
+    ...l,
+    url: l.url || (l.chemin ? `${window.location.origin}/api${l.chemin}`
+      : l.jeton ? `${window.location.origin}/api/public/e-billet/${l.jeton}` : null),
+  }));
+};
+
+/**
+ * Échéance seule (2026-12-12_EBILLET_LIEN_ET_RAPPELS_LIGNE_REPONSE §2) : ne fait pas reculer l'étape, contrairement
+ * à addreservation. ISO, ou '' pour effacer. Sur un aller-retour, passer l'aller (reportée sur le retour).
+ */
+export const modifierEcheanceLigne = async (billetLigneId: string, dateEcheanceReservation: string): Promise<BilletLigne> => {
+  const res = await axios.patch(`/billet/ligne/${billetLigneId}/echeance`, { dateEcheanceReservation });
+  if (res.data?.success === false) throw new Error(res.data?.message || "L'échéance n'a pas été enregistrée");
+  return (res.data?.data ?? res.data) as BilletLigne;
+};
+
+/** Réservations du dossier, la plus récente d'abord (refonte §3.2) */
+export const chargerReservationsDossier = async (dossierCommunId: string): Promise<BilletEntete[]> => {
+  const res = await axios.get('/billet/reservations', { params: { dossierCommunId } });
+  const d = res.data?.data ?? res.data;
+  return Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : [];
+};
+
+export interface LigneEmise extends BilletLigne {
+  billetEntete: { id: string; numeroBillet: string };
+  actions?: { saisirNumeros?: boolean; modifier: boolean; annuler: boolean; parPackage: boolean };
+}
+
+/** Lignes émises du dossier, toutes réservations confondues (refonte §4.4) */
+export const chargerLignesEmises = async (dossierCommunId: string): Promise<{
+  lignes: LigneEmise[];
+  compagnies: { fournisseur: Fournisseur; billetLigneIds: string[] }[];
+  /** Factures et avoirs du dossier, du plus ancien au plus récent */
+  factures: Facture[];
+}> => {
+  const res = await axios.get('/billet/lignes-emises', { params: { dossierCommunId } });
+  const d = res.data?.data ?? res.data;
+  return {
+    lignes: Array.isArray(d?.lignes) ? d.lignes : [],
+    compagnies: Array.isArray(d?.compagnies) ? d.compagnies : [],
+    factures: Array.isArray(d?.factures) ? d.factures : [],
+  };
+};
+
 // « Émettre » : envoie l'achat à Odoo (PUT /billet/:id/emettre), le statut reste BC_CLIENT_A_APPROUVER
 export const soumettreAchatOdoo = createAsyncThunk<
   OdooSoumissionResponse,
@@ -741,7 +987,13 @@ export const emitBilletLigne = createAsyncThunk<
       // Tableau JSON des billets
       formData.append('billets', JSON.stringify(payload.billets));
 
-      // Tous les fichiers PDF (un par passager)
+      // Prix d'achat saisis (vente figée, la commission absorbe l'écart) ; perte confirmée explicitement
+      (['puEmissionBilletCompagnieDevise', 'puEmissionServiceCompagnieDevise', 'puEmissionPenaliteCompagnieDevise'] as const)
+        .forEach((k) => {
+          if (payload[k] !== undefined && payload[k] !== null) formData.append(k, String(payload[k]));
+        });
+      if (payload.achatAPerteConfirme) formData.append('achatAPerteConfirme', 'true');
+
       // Motif obligatoire pour corriger des numéros déjà saisis
       if (payload.motifCorrection) {
         formData.append('motifCorrection', payload.motifCorrection);

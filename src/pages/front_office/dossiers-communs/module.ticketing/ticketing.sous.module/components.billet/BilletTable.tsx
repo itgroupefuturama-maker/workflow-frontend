@@ -11,6 +11,8 @@ import AnnulationLigne from './AnnulationLigne';
 import FraisLigne from './FraisLigne';
 import { afficheFraisSeuls } from './utils/affichageLigne';
 import { etatCorrection } from './utils/correctionLigne';
+import EcheanceReservation from './EcheanceReservation';
+import EnvoiEbilletModal from '../SousMenuPrestation/EnvoiEbilletModal';
 import {
   CLASSES_TON,
   estEnAttente,
@@ -18,16 +20,19 @@ import {
   estLectureSeule,
   estLigneFrais,
   estTerminee,
+  libelleFacture,
   libelleLigne,
   libelleNature,
   peutAnnuler,
+  peutMettreAJourResa,
   peutReprogrammer,
   peutReserver,
   peutSaisirNumeros,
+  motifRefusConfirmation,
 } from './utils/billetStatuts';
 
 import { fmtDevise, fmtNombre } from '../../../../../../utils/format';
-import { AlertTriangle, Building2, Coins, History, Lock, Plane, Repeat, ShieldCheck, Ticket, User } from 'lucide-react';
+import { AlertTriangle, Building2, Coins, History, Lock, Plane, Repeat, Send, ShieldCheck, Ticket, User } from 'lucide-react';
 import SelecteurVuesPrix from '../../prospection/SelecteurVuesPrix';
 import BarreGroupes from '../../prospection/BarreGroupes';
 import { useGroupesMasques } from '../../prospection/groupesMasques';
@@ -40,10 +45,15 @@ import { lienDemandeHotel, STATUT_DEMANDE_HOTEL, type StatutDemandeHotel } from 
 import { estLigneBilletPackage, groupeDeLigne } from './utils/packageLigne';
 import { fmtPctCommission } from '../../../../../../app/front_office/packageTypes';
 import { CommissionIncluse } from '../../prospection/CommissionPackage';
+import { libelleClasse } from '../../../../../../app/front_office/classeVol';
 
 // --- Sous-composant pour les cellules de prix (évite la répétition et les erreurs de rendu) ---
 // Lignes MODIFICATION / ANNULATION : seuls les frais s'affichent (barre sous la ligne), pas les prix
 // (FRONTEND_PROMPT_LIGNE_MODIFIEE_FRAIS.md). Fourni par ligne autour des cellules.
+/** Ligne achetée avec au moins un e-billet (hors retour d'un aller-retour, qui partage ceux de l'aller) */
+const aDesEbillets = (l: BilletLigne) =>
+  !l.billetLigneAllerId && l.statut !== 'ANNULER' && (l.billet ?? []).some((b) => b.statut !== 'ANNULER' && !!b.pjBillet);
+
 const MasquerPrix = React.createContext(false);
 // Ligne d'un package avec un prix total, ou retour d'un aller-retour : les prix client sont « Inclus »
 // (FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §4, 2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md §5). Valeur = infobulle.
@@ -126,6 +136,20 @@ interface BilletTableProps {
   selectionHotel?: { ligneId: string | null; onChoisir: (ligneId: string) => void };
   /** Mode « Émission directe » : cases à cocher sur les lignes (numéros saisis, pas encore émises) */
   selectionDirecte?: { coches: Set<string>; onBasculer: (ligneId: string) => void };
+  /** Mode « Confirmer » (refonte §4.2) : cases à cocher sur les lignes acceptées par le client */
+  selectionConfirmation?: { coches: Set<string>; onBasculer: (ligneId: string) => void };
+  /** Onglet du dossier (Réservation / Émission) : boutons d'entête affichés */
+  mode?: 'reservation' | 'emission';
+  /** « Envoyer au client », à côté de « Envoyer à Odoo » */
+  onEnvoyerClient?: (lignes: BilletLigne[]) => void;
+  /** « Accord du client », à côté de « Envoyer à Odoo » */
+  onAccordClient?: (lignes: BilletLigne[]) => void;
+  /** « Transformer en émission », après « Envoyer à Odoo » */
+  onTransformerEmission?: (lignes: BilletLigne[]) => void;
+  /** Boutons en fin de ligne d'actions (PDF client / direction) */
+  actionsFin?: React.ReactNode;
+  /** Ligne visible mais sans action ici (ex. passée dans l'onglet Émission) : message affiché à la place des boutons */
+  actionsAilleurs?: (ligne: BilletLigne) => string | null;
   onTraiterDemande?: (ligne: BilletLigne) => void;
 }
 // ────────────────────────────────────────────────
@@ -185,10 +209,19 @@ const BilletTable: React.FC<BilletTableProps> = ({
   creditBillet,
   selectionHotel,
   selectionDirecte,
+  selectionConfirmation,
+  mode,
+  actionsAilleurs,
+  onEnvoyerClient,
+  onAccordClient,
+  onTransformerEmission,
+  actionsFin,
 }) => {
   const [sortOriginAsc, setSortOriginAsc] = useState(true);
   // Ligne dont on affiche l'historique des fichiers
   const [historiqueLigne, setHistoriqueLigne] = useState<BilletLigne | null>(null);
+  /** Envoi des e-billets d'une ligne achetée au client (WhatsApp : lien ou PDF) */
+  const [envoiEbillet, setEnvoiEbillet] = useState<BilletLigne | null>(null);
 
   // ── Prix affichés : Prospection / Résa / Émission (choix libre, mémorisé pour l'écran billet) ──
   const { vues, setVues, afficher } = useVuesPrix('billet.vuesPrix', ['PROSPECTION', 'RESA']);
@@ -292,6 +325,12 @@ const BilletTable: React.FC<BilletTableProps> = ({
               blocageEmission={creditBillet?.blocageEmission ?? null}
               onAnnulerReservation={onAnnulerReservation}
               onAnnulerEmission={onAnnulerEmission}
+              mode={mode}
+              onEnvoyerClient={onEnvoyerClient}
+              onAccordClient={onAccordClient}
+              onTransformerEmission={onTransformerEmission}
+              actionsFin={actionsFin}
+              choixOdooOuvert={!!selectionConfirmation}
             />
             
           </div>
@@ -340,6 +379,9 @@ const BilletTable: React.FC<BilletTableProps> = ({
               {/* Ligne 1 — groupes */}
               <tr className="border-b-2 border-slate-300">
                 {/* Colonnes fixes (rowSpan=2) */}
+                {selectionConfirmation && (
+                  <th rowSpan={2} className="px-3 py-3 text-center font-semibold text-blue-800 uppercase bg-blue-50 w-20" title="Cochez les lignes confirmées à envoyer à Odoo">Envoyer</th>
+                )}
                 {selectionDirecte && (
                   <th rowSpan={2} className="px-3 py-3 text-center font-semibold text-amber-800 uppercase bg-amber-50 w-16" title="Cochez les lignes à émettre directement">Directe</th>
                 )}
@@ -936,8 +978,11 @@ const BilletTable: React.FC<BilletTableProps> = ({
             <tbody className="divide-y divide-slate-300">
               {sortedLignes.map((ligne, index) => {
                 const p = ligne.prospectionLigne;
-                const fournisseurLibelle = billet?.prospectionEntete?.fournisseur?.libelle || '—';
+                // Refonte : la compagnie est sur la ligne de prospection (plusieurs compagnies par réservation)
+                const fournisseurLibelle = p?.fournisseur?.libelle || billet?.prospectionEntete?.fournisseur?.libelle || '—';
                 const prospectionEntete = billet?.prospectionEntete;
+                // Preuve d'accord du client : rangée sur le devis depuis la refonte
+                const preuveClientDevis = billet?.devis?.preuveClient ?? prospectionEntete?.preuveClient;
 
                 // Calculs simples par ligne (plus de group)
                 // Règles du backend (utils/billetStatuts) : ligne annulée, remplacée ou de frais = lecture seule
@@ -961,6 +1006,18 @@ const BilletTable: React.FC<BilletTableProps> = ({
                     <MasquerPrix.Provider value={fraisSeuls}>
                     <PrixInclus.Provider value={groupePackage?.avecTotal ? 'Compris dans le prix total du package' : estRetour ? `Compris dans le prix de l'aller ${refAller ?? ''}` : null}>
                       {/* Colonnes fixes */}
+                      {selectionConfirmation && (() => {
+                        const refus = motifRefusConfirmation(billet, ligne);
+                        const coche = selectionConfirmation.coches.has(ligne.id);
+                        return (
+                          <td className={`px-3 py-3 text-center ${coche ? 'bg-blue-50' : ''}`} title={refus ?? (coche ? 'Sera envoyée à Odoo' : 'Cocher pour envoyer cette ligne à Odoo')}>
+                            <input type="checkbox" aria-label={`Envoyer la ligne ${ligne.referenceLine} à Odoo`}
+                              checked={coche} disabled={!!refus}
+                              onChange={() => selectionConfirmation.onBasculer(ligne.id)}
+                              className="h-4 w-4 cursor-pointer accent-blue-600 disabled:cursor-not-allowed disabled:opacity-30" />
+                          </td>
+                        );
+                      })()}
                       {selectionDirecte && (() => {
                         const refus = motifRefusEmissionDirecte(billet, ligne);
                         const coche = selectionDirecte.coches.has(ligne.id);
@@ -1032,7 +1089,9 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3 font-medium text-slate-800">{fournisseurLibelle}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600">{ligne.reservation || '—'}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">{ligne.reservation || '—'}
+                        <EcheanceReservation date={ligne.dateEcheanceReservation} emise={!!ligne.billet?.some((b: { numeroBillet?: string | null }) => b.numeroBillet)}
+                          ligneId={!ligne.billetLigneAllerId && !lectureSeule && ligne.statut !== 'ANNULER' ? ligne.id : undefined} onModifiee={onActualiser} /></td>
                       <td className="px-4 py-3 text-right font-medium">{ligne.prospectionLigne.tauxEchange || '—'}</td>
                       <td className="px-4 py-3 text-right font-medium">{ligne.resaTauxEchange || '—'}</td>
                       <td className="px-4 py-3 text-center text-xs min-w-[160px]">
@@ -1043,16 +1102,16 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         {ligne.emissionDirecte && !terminee && ligne.etatOdoo !== 'VALIDE' && !etatLigne.texte.includes('directe') && (
                           <span className="ml-1 inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-2xs font-semibold text-amber-700" title="Marquée en émission directe">Directe</span>
                         )}
-                        {/* Envoyée pour la facture consolidée (disparaît si la ligne est corrigée) */}
-                        {ligne.consolidationEnvoyee && (
-                          <span className="ml-1 inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-2xs font-semibold text-indigo-700"
-                            title={[
-                              ligne.consolidationEnvoyeeAt && `Consolidée le ${new Date(ligne.consolidationEnvoyeeAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`,
-                              ligne.consolidationEnvoyeePar && `par ${[ligne.consolidationEnvoyeePar.prenom, ligne.consolidationEnvoyeePar.nom].filter(Boolean).join(' ')}`,
-                            ].filter(Boolean).join(' ') || 'Consolidée'}>
-                            Consolidée
-                          </span>
-                        )}
+                        {/* Facture / avoir Odoo de la ligne (2026-12-10_FACTURE_PAR_EMISSION_REPONSE) */}
+                        {[ligne.facture, ligne.avoir].map((f) => {
+                          const lib = libelleFacture(f);
+                          return f && lib ? (
+                            <span key={f.id} title={f.numero}
+                              className={`ml-1 mt-1 inline-flex whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold ${CLASSES_TON[lib.ton]}`}>
+                              {lib.texte} · {f.numero}
+                            </span>
+                          ) : null;
+                        })}
                         {/* Nature de la ligne (ne change pas) : Initiale / Modification / Frais d'annulation */}
                         {libelleNature(ligne) && <p className="mt-1 text-2xs text-slate-500">{libelleNature(ligne)}</p>}
                         {ligne.etatOdoo === 'REJETE' && ligne.motifRejet && (
@@ -1073,7 +1132,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           <td className="px-4 py-3 font-medium">{p?.numeroVol || '—'}</td>
                           <td className="px-4 py-3 font-medium text-slate-800">{fournisseurLibelle}</td>
                           <td className="px-4 py-3">{p?.itineraire || '—'}</td>
-                          <td className="px-4 py-3">{p?.classe || '—'}</td>
+                          <td className="px-4 py-3">{libelleClasse(p?.classe) || '—'}</td>
                           <td className="px-4 py-3">{p?.typePassager || '—'}</td>
                           <td className="px-4 py-3 text-center">
                             {p?.dateHeureDepart ? new Date(p.dateHeureDepart).toLocaleDateString('fr-FR') : '—'}
@@ -1334,16 +1393,19 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {/* Preuves : devis (en-tête), acceptation de la résa par le client, capture du n° de résa */}
                       <td className="px-4 py-3">
                         <div className="flex flex-row gap-3">
-                          <div>
-                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Devis client</p>
-                            <MiniaturePreuve chemin={prospectionEntete?.preuveClient} libelle="Preuve d'acceptation du devis" />
-                          </div>
+                          {/* Refonte : plus de preuve sur le devis ; affichée seulement pour les anciens dossiers */}
+                          {preuveClientDevis && (
+                            <div>
+                              <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Devis client</p>
+                              <MiniaturePreuve chemin={preuveClientDevis} libelle="Preuve d'acceptation du devis" />
+                            </div>
+                          )}
                           <div>
                             <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Accept. client</p>
                             <MiniaturePreuve chemin={ligne.preuveAcceptationClient} libelle="Preuve d'acceptation de la réservation" />
                           </div>
                           <div>
-                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">N° résa</p>
+                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400" title="Facultative">N° résa (facult.)</p>
                             <MiniaturePreuve chemin={ligne.preuveResa} libelle="Capture du n° de réservation" />
                           </div>
                           <div>
@@ -1375,24 +1437,44 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             ⛔ Limite de crédit dépassée
                           </p>
                         )}
+                        {actionsAilleurs?.(ligne) ? (
+                          <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
+                            {actionsAilleurs(ligne)}
+                          </span>
+                        ) : (
                         <div className="flex items-center justify-center gap-2 flex-wrap">
 
-                          {peutReserver(billet, ligne) && ligne.statut === 'CREER' && (
+                          {/* Retour d'un aller-retour : une seule réservation, confirmée et modifiée avec l'aller (même n° de réservation) */}
+                          {ligne.billetLigneAllerId && (ligne.statut === 'CREER' || peutMettreAJourResa(billet, ligne)) && (
+                            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800"
+                              title="Aller-retour : une seule réservation. Confirmez ou modifiez l'aller, le retour suit avec le même n° de réservation.">
+                              {ligne.statut === 'CREER' ? 'Se confirme' : 'Confirmé'} avec l'aller {lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine ?? ''}
+                            </span>
+                          )}
+
+                          {peutReserver(billet, ligne) && ligne.statut === 'CREER' && !ligne.billetLigneAllerId && (
                             <button
                               onClick={() => handleOpenReservation(ligne)}
-                              disabled={!!creditBillet?.bloquees.has(ligne.id)}
-                              title={creditBillet?.bloquees.has(ligne.id) ? texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Réservation') : undefined}
+                              title={creditBillet?.bloquees.has(ligne.id) ? `${texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Confirmation')}\n\nLe détail et le prix sont dans la fenêtre « Confirmer ».` : undefined}
                               className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-md text-xs font-semibold hover:bg-blue-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blue-50 disabled:hover:text-blue-700"
                             >
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                               </svg>
-                              Réserver
+                              Confirmer
                             </button>
                           )}
 
                           {/* Saisie des numéros : seulement après validation de la vente de CETTE ligne par Odoo */}
-                          {ligne.statut === 'FAIT' && !lectureSeule && !peutSaisirNumeros(billet, ligne) && (
+                          {/* Retour d'un aller-retour : même billet que l'aller, acheté et corrigé avec lui (mêmes numéros et e-billets) */}
+                          {ligne.billetLigneAllerId && ligne.statut !== 'CREER' && (peutSaisirNumeros(billet, ligne) || ligne.statut === 'CLOTURER') && (
+                            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800"
+                              title="Aller-retour : un seul billet. Achetez l'aller (n° de billet, e-billet, preuve d'achat) : le retour reçoit les mêmes.">
+                              {ligne.statut === 'CLOTURER' ? 'Acheté' : 'S’achète'} avec l'aller {lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine ?? ''}
+                            </span>
+                          )}
+
+                          {ligne.statut === 'FAIT' && !lectureSeule && !peutSaisirNumeros(billet, ligne) && !ligne.billetLigneAllerId && (
                             <span title="La vente doit d'abord être validée par Odoo">
                               <button
                                 disabled
@@ -1403,7 +1485,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             </span>
                           )}
 
-                          {peutSaisirNumeros(billet, ligne) && (
+                          {peutSaisirNumeros(billet, ligne) && !ligne.billetLigneAllerId && (
                             <button
                               onClick={() => handleOpenEmission(ligne)}
                               disabled={!!creditBillet?.bloquees.has(ligne.id)}
@@ -1423,7 +1505,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
 
                           {/* FAIT : modal de choix (réservation / reprogrammation) ; CREER, CLOTURER : reprogrammation seule */}
                           {/* Ligne de package : annulation / modification en bloc de tout le package (lot 5) */}
-                          {ligneDePackage && peutReprogrammer(billet, ligne) && (
+                          {ligneDePackage && peutReprogrammer(billet, ligne) && !peutMettreAJourResa(billet, ligne) && (
                             <button
                               type="button"
                               onClick={() => handleModifier(ligne)}
@@ -1444,7 +1526,9 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             </button>
                           )}
 
-                          {!ligneDePackage && peutReprogrammer(billet, ligne) && (
+                          {/* Modifier : prix d'une ligne confirmée (même ligne) ou billet émis (reprogrammation).
+                              Ligne pas encore confirmée : le prix se change dans la fenêtre « Confirmer ». */}
+                          {((peutMettreAJourResa(billet, ligne) && !ligne.billetLigneAllerId) || (!ligneDePackage && peutReprogrammer(billet, ligne) && ligne.statut !== 'CREER')) && (
                             <button
                               onClick={() => handleModifier(ligne)}
                               className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white active:scale-95"
@@ -1496,10 +1580,23 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             </span>
                           )}
 
-                          {lectureSeule && !estEnAttente(ligne) && (
+                          {/* Après l'achat : envoyer les e-billets au client. Retour : mêmes e-billets, envoyés depuis l'aller */}
+                          {mode !== 'reservation' && aDesEbillets(ligne) && (
+                            <button
+                              type="button"
+                              onClick={() => setEnvoiEbillet(ligne)}
+                              title="Envoyer les e-billets au client par WhatsApp (lien de téléchargement ou PDF joint)"
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white active:scale-95"
+                            >
+                              <Send size={12} /> Envoyer au client
+                            </button>
+                          )}
+
+                          {lectureSeule && !estEnAttente(ligne) && !(mode !== 'reservation' && aDesEbillets(ligne)) && (
                             <span className="text-xs text-slate-400">—</span>
                           )}
                         </div>
+                        )}
                       </td>
                     </PrixInclus.Provider>
                     </MasquerPrix.Provider>
@@ -1519,6 +1616,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
           </table>
         </div>
       </div>
+      {envoiEbillet && <EnvoiEbilletModal ligne={envoiEbillet} onFermer={() => setEnvoiEbillet(null)} />}
       {historiqueLigne && (
         <HistoriquePiecesJointes
           ligneId={historiqueLigne.id}

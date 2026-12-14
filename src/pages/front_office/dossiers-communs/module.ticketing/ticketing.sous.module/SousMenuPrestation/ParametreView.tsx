@@ -13,6 +13,9 @@ import RaisonAnnulationListe from '../../../module.parametre/RaisonAnnulation/Ra
 import GestionPrixListe from '../../../module.attestation.voyage/SousMenuPrestation/GestionPrixListe';
 import ServiceSpecifiqueListe from '../../../module.parametre/ServiceSpecifique/ServiceSpecifiqueListe';
 import ItineraireListe from './ItineraireListe';
+import AeroportListe from './AeroportListe';
+import GrilleCommissionListe from './GrilleCommissionListe';
+import DeviseListe from '../../../module.parametre/devise/DeviseListe';
 import PackageListe from '../../../module.parametre/Package/PackageListe';
 import QualiteListe from '../../../module.parametre/Package/QualiteListe';
 import { urlFichier } from '../../../../../../service/env';
@@ -36,6 +39,12 @@ export default function ParametreView({ module: moduleImpose }: { module?: strin
     { id: 'listeExigence', label: 'Exigences de Voyage' },
     // Les itinéraires alimentent la cascade Pays départ → Ville départ → Pays/Ville arrivée des lignes
     { id: 'listeItineraire', label: 'Itinéraires' },
+    // Aéroports et terminaux, par ville : proposés sur les lignes (2026-12-10_ITINERAIRE_AEROPORTS_ESCALE)
+    { id: 'listeAeroport', label: 'Aéroports' },
+    // Grille de la commission proposée (2026-12-10_GRILLE_COMMISSION_PROPOSEE)
+    { id: 'grilleCommission', label: 'Grille de commission' },
+    // Taux de change par défaut, par devise : proposé dans les saisies, modifiable (2026-12-14_TAUX_CHANGE_PAR_DEFAUT)
+    { id: 'listeDevise', label: 'Devises et taux' },
     // Packages billet (EVASAN…) et qualités des bénéficiaires (FRONTEND_PROMPT_PACKAGE_BILLET_LOT1.md)
     { id: 'listePackage', label: 'Packages' },
     { id: 'listeQualite', label: 'Qualités' },
@@ -140,6 +149,9 @@ export default function ParametreView({ module: moduleImpose }: { module?: strin
             ══════════════════════════════════════ */}
             {activeTab === 'listePackage' && <PackageListe />}
             {activeTab === 'listeQualite' && <QualiteListe />}
+            {activeTab === 'listeAeroport' && <AeroportListe />}
+            {activeTab === 'grilleCommission' && <GrilleCommissionListe />}
+            {activeTab === 'listeDevise' && <DeviseListe />}
 
             {/* ══════════════════════════════════════
                 TAB : GESTION PRIX

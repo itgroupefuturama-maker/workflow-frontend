@@ -61,14 +61,15 @@ export const buildBilletData = (
     statut:              b.statut,
     numeroBilletEntete:  billetEntete.numeroBillet,
     totalCompagnie:      billetEntete.totalCompagnie,
-    commissionPropose:   billetEntete.commissionPropose,
-    commissionAppliquer: billetEntete.commissionAppliquer,
+    // Refonte : la commission est sur la ligne
+    commissionPropose:   Number(p.commissionPropose ?? billetEntete.commissionPropose ?? 0),
+    commissionAppliquer: Number(p.commissionAppliquer ?? billetEntete.commissionAppliquer ?? 0),
     totalCommission:     billetEntete.totalCommission,
     // Dossier
-    numeroDossier: ent?.prestation?.numeroDos   ?? '—',
-    fournisseur:   ent?.fournisseur?.libelle    ?? '—',
-    typeVol:       ent?.typeVol                 ?? '—',
-    credit:        ent?.credit                  ?? '—',
+    numeroDossier: billetEntete.numeroDos ?? ent?.prestation?.numeroDos ?? '—',
+    fournisseur:   p.fournisseur?.libelle ?? ent?.fournisseur?.libelle ?? '—',
+    typeVol:       p.typeVol ?? ent?.typeVol ?? '—',
+    credit:        p.credit ?? ent?.credit ?? '—',
     dateEmission:  b.createdAt,
     agence:        `AGT — ${agence().nomCommercial}`,
     // Ligne de vol — tout ce qui est dans BilletLigne + ProspectionLigne

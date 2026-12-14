@@ -7,9 +7,7 @@ const DossierCommunDetail = lazy(() => import("../pages/front_office/dossiers-co
 const DossierCommunManage = lazy(() => import("../pages/front_office/dossiers-communs/module.dossier.commun/DossierCommunManage"));
 
 const ToDoList = lazy(() => import("../pages/front_office/dossiers-communs/todolist/ToDoList"));
-const Prospection = lazy(() => import("../pages/front_office/dossiers-communs/module.ticketing/prospection/Prospection"));
 // import ParametreTicketing from "../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/ParamétreTicketing";
-const Devis = lazy(() => import("../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/Devis"));
 const Billet = lazy(() => import("../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/Billet"));
 const ParametreView = lazy(() => import("../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/SousMenuPrestation/ParametreView"));
 const PageView = lazy(() => import("../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/SousMenuPrestation/PageView"));
@@ -126,10 +124,12 @@ export function frontOfficeRoutes() {
         {/* Page ADMIN : demandes de correction (réservation / numéros de billet) */}
         <Route path="demandes-correction" element={<DemandesCorrectionView />} />
         <Route path="pages">
+          {/* Refonte : Prospection, Devis, Réservations et Émission sont des onglets du dossier (PageView) */}
           <Route index element={<PageView />} />
-          <Route path="prospection/:enteteId" element={<Prospection />} />
-          <Route path="devis/:enteteId" element={<Devis />} />
-          {/* Maintenant Billet est un enfant de PrestationDetail -> Pages */}
+          {/* Anciens liens par en-tête : vers l'onglet correspondant */}
+          <Route path="prospection/:enteteId" element={<Navigate to="/dossiers-communs/ticketing/pages?onglet=prospection" replace />} />
+          <Route path="devis/:enteteId" element={<Navigate to="/dossiers-communs/ticketing/pages?onglet=devis" replace />} />
+          {/* Détail d'une réservation (id = billet entête) */}
           <Route path="billet/:enteteId" element={<Billet />} />
         </Route>
       </Route>

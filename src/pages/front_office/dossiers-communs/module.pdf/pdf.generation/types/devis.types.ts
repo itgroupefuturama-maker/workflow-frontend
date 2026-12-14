@@ -11,6 +11,12 @@ export interface DevisListItem {
   url: string | null;
   urlPdfCom: string | null;
   prospectionEnteteId: string;
+  /** Refonte ticketing : même mise en page pour le PDF de réservation envoyé au client */
+  titrePdf?: string;
+  /** Libellé de la référence (« N° réservation ») */
+  libelleReference?: string;
+  /** Lignes de détail sous la référence (ex. n° de réservation compagnie) */
+  referencesSupplementaires?: { k: string; v: string }[];
   // Non garantis par devisSlice.Devis (non lus par le générateur PDF ; prospectionLigne
   // est de toute façon utilisé avec repli sur data.lignes, voir devis.generator.ts) :
   rasionAnnulationId?: string | null;
@@ -85,6 +91,9 @@ export interface DevisApiResponse {
 export interface DevisLigne {
   id: string;
   numeroDosRef: string;
+  /** Refonte ticketing : compagnie et commission portées par la ligne (devis multi-compagnies) */
+  fournisseur?: { id?: string; code?: string; libelle?: string } | null;
+  commissionAppliquer?: number | string | null;
   numeroVol: string;
   // Nullable en pratique (cf. devisSlice.Ligne) ; toujours lus avec repli dans devis.generator.ts :
   avion: string | null;

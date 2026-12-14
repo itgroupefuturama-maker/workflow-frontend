@@ -5,7 +5,7 @@ import axios from '../../../service/Axios';
 import { messageErreurApi, type QualiteResume, type TypeArticlePackage } from '../packageTypes';
 
 export const TYPES_PASSAGER = ['ADULTE', 'ENFANT', 'BEBE', 'JEUNE', 'CONJOINT'] as const;
-export const CLASSES_VOL = ['ECONOMIE', 'PREMIUM', 'BUSINESS', 'FIRST'] as const;
+export { CLASSES_VOL } from '../classeVol';
 
 export interface PackageArticle {
   id: string;

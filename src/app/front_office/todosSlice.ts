@@ -30,6 +30,14 @@ export interface Todo {
   status: 'ACTIF' | 'INACTIF';
   /** Tâche créée par une demande d'hôtel (lien direct vers la demande) */
   demandeHotelId?: string | null;
+  /** Ligne concernée par le rappel, s'il y en a une */
+  prospectionLigne?: {
+    id: string;
+    numeroVol?: string | null;
+    itineraire?: string | null;
+    dateHeureDepart?: string | null;
+    numeroReservation?: string | null;
+  } | null;
 }
 
 export interface PaginationMeta {
@@ -109,6 +117,8 @@ export const createTodo = createAsyncThunk(
       moment: string;
       type?: 'NORMAL' | 'URGENT';
       googleAccountId?: string;
+      /** Ligne concernée (devis ou réservation), facultative : 2026-12-12_EBILLET_LIEN_ET_RAPPELS_LIGNE */
+      prospectionLigneId?: string;
     },
     { rejectWithValue }
   ) => {
@@ -118,6 +128,7 @@ export const createTodo = createAsyncThunk(
         objet: payload.objet,
         moment: payload.moment,
       };
+      if (payload.prospectionLigneId) body.prospectionLigneId = payload.prospectionLigneId;
 
       if (payload.type === 'URGENT') {
         body.type = 'URGENT';

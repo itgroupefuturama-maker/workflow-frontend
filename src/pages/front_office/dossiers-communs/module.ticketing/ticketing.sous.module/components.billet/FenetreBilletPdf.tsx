@@ -5,6 +5,7 @@
 // (aperçu, téléchargement, ou génération jointe comme e-billet dans la fenêtre d'achat).
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
 import type { BilletPassagerExigence } from '../../../module.pdf/pdf.generation/generators/billet-passager.generator';
 import type { BilletStyleId } from '../../../module.pdf/pdf.generation/types/pdf-design.types';
@@ -44,7 +45,7 @@ export default function FenetreBilletPdf({ nomPassager, exigences, actions, load
       return next;
     });
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="mx-4 w-full max-w-md overflow-hidden rounded-2xl bg-white" onClick={(e) => e.stopPropagation()}>
         {/* En-tête */}
@@ -126,5 +127,5 @@ export default function FenetreBilletPdf({ nomPassager, exigences, actions, load
         </div>
       </div>
     </div>
-  );
+  , document.body);
 }

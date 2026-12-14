@@ -12,6 +12,7 @@ import type { AppDispatch, RootState } from '../../../../app/store';
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
 import Pagination from '../../../../components/Pagination';
 import axios from '../../../../service/Axios';
+import LigneDuRappel from '../../../../components/rappel/LigneDuRappel';
 import { toast } from '../../../../components/Toast/toast';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
@@ -355,9 +356,12 @@ export default function ToDoList() {
                             </div>
 
                             {enEdition ? edition(todo) : (
-                              <p className={`line-clamp-3 text-sm leading-snug ${termine ? 'text-slate-400 line-through' : 'text-slate-800'}`} title={todo.rappel?.objet}>
-                                {todo.rappel?.objet}
-                              </p>
+                              <div>
+                                <p className={`line-clamp-3 text-sm leading-snug ${termine ? 'text-slate-400 line-through' : 'text-slate-800'}`} title={todo.rappel?.objet}>
+                                  {todo.rappel?.objet}
+                                </p>
+                                <LigneDuRappel ligne={todo.prospectionLigne} />
+                              </div>
                             )}
                             {todo.demandeHotelId && (
                               <Link to={lienDemandeHotel(todo.demandeHotelId)} onClick={(e) => e.stopPropagation()}
@@ -415,7 +419,10 @@ export default function ToDoList() {
                           </td>
                           <td className="max-w-[520px] px-4 py-3">
                             {enEdition ? edition(todo) : (
-                              <p className={`line-clamp-2 text-sm ${termine ? 'text-slate-400 line-through' : 'text-slate-800'}`} title={todo.rappel?.objet}>{todo.rappel?.objet}</p>
+                              <div>
+                                <p className={`line-clamp-2 text-sm ${termine ? 'text-slate-400 line-through' : 'text-slate-800'}`} title={todo.rappel?.objet}>{todo.rappel?.objet}</p>
+                                <LigneDuRappel ligne={todo.prospectionLigne} />
+                              </div>
                             )}
                             {todo.demandeHotelId && (
                               <Link to={lienDemandeHotel(todo.demandeHotelId)} onClick={(e) => e.stopPropagation()}

@@ -4,6 +4,8 @@
 //  • contact principal / WhatsApp = `dernierContact` (lot 1 §3), modifiables ;
 //  • responsable par module = suggestion backend (même logique que DossierCommunForm.tsx).
 // « Formulaire complet » ouvre DossierCommunForm avec les mêmes valeurs préremplies.
+// Sans client (`client` null, bouton « Nouveau dossier sans client » sous la recherche) : le dossier est créé
+// avec « Client à définir » ; le vrai client se choisit plus tard (au plus tard avant l'envoi à Odoo).
 import { useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -31,23 +33,23 @@ const champ = 'w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 
 export default function CreationRapideDossier({
   client, credit, onFermer,
 }: {
-  client: ClientFactureDetail;
-  /** Crédit Odoo du client (null si indisponible) : avertit d'un dépassement, sans bloquer. */
+  /** null : dossier sans client facturé (« Client à définir ») */
+  client: ClientFactureDetail | null;
   /** Crédit Odoo du client (chargé par le panneau) : création refusée si la limite est dépassée */
-  credit: CreditEtat;
+  credit?: CreditEtat;
   onFermer: () => void;
 }) {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const [colabs, setColabs] = useState<Record<string, string>>({}); // moduleId -> userId
-  const [contactPrincipal, setContactPrincipal] = useState(client.dernierContact?.contactPrincipal ?? '');
-  const [whatsapp, setWhatsapp] = useState(client.dernierContact?.whatsapp ?? '');
+  const [contactPrincipal, setContactPrincipal] = useState(client?.dernierContact?.contactPrincipal ?? '');
+  const [whatsapp, setWhatsapp] = useState(client?.dernierContact?.whatsapp ?? '');
   const [description, setDescription] = useState('');
   const [creating, setCreating] = useState(false);
   // Dossier créé + modules cochés (noms en minuscules) pour proposer « Ouvrir … ».
   const [cree, setCree] = useState<{ dossier: DossierCommun; modules: string[] } | null>(null);
 
-  const { modules, suggestionsChargees, responsableParDefaut } = useModulesColabs(client.id);
+  const { modules, suggestionsChargees, responsableParDefaut } = useModulesColabs(client?.id ?? null);
 
   const toggleModule = (moduleId: string) => {
     setColabs((prev) => {
@@ -69,7 +71,7 @@ export default function CreationRapideDossier({
     setCree(null);
   };
 
-  const bloqueParCredit = creationBloqueeParCredit(credit.credit);
+  const bloqueParCredit = !!client && creationBloqueeParCredit(credit?.credit ?? null);
 
   const creer = async () => {
     if (nbModules === 0 || responsableManquant || creating || bloqueParCredit) return;
@@ -77,7 +79,7 @@ export default function CreationRapideDossier({
     try {
       const dossier = await dispatch(
         createDossierCommun({
-          clientFactureId: client.id,
+          clientFactureId: client?.id,
           contactPrincipal: contactPrincipal.trim() || undefined,
           whatsapp: whatsapp.trim() || undefined,
           description: description.trim() || undefined,
@@ -85,7 +87,7 @@ export default function CreationRapideDossier({
         }),
       ).unwrap();
       dispatch(resetCreateStatus());
-      toast.success(`Dossier n° ${dossier.numero} créé pour ${client.libelle}.`);
+      toast.success(client ? `Dossier n° ${dossier.numero} créé pour ${client.libelle}.` : `Dossier n° ${dossier.numero} créé avec « Client à définir ».`);
       const nomsModules = modules
         .filter((m) => m.id in colabs)
         .map((m) => m.module.nom?.toLowerCase())
@@ -117,7 +119,7 @@ export default function CreationRapideDossier({
   const formulaireComplet = () => {
     dispatch(closeClientPanel());
     navigate('/dossiers-communs/nouveau', {
-      state: { clientFactureId: client.id, contactPrincipal, whatsapp },
+      state: client ? { clientFactureId: client.id, contactPrincipal, whatsapp } : { sansClient: true, contactPrincipal, whatsapp },
     });
   };
 
@@ -155,7 +157,7 @@ export default function CreationRapideDossier({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-slate-300 bg-white p-3 shadow-sm">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-800">Nouveau dossier</p>
+        <p className="text-sm font-semibold text-slate-800">{client ? 'Nouveau dossier' : 'Nouveau dossier sans client'}</p>
         <button
           onClick={() => { reinitialiser(); onFermer(); }}
           className="p-1 text-slate-400 hover:text-slate-700"
@@ -165,9 +167,14 @@ export default function CreationRapideDossier({
         </button>
       </div>
 
-      <AlerteCreditCreation etat={credit} compact />
+      {client && credit && <AlerteCreditCreation etat={credit} compact />}
+      {!client && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+          Client facturé : « Client à définir ». Le vrai client sera demandé au plus tard à l’envoi à Odoo.
+        </p>
+      )}
 
-      {client.statut === 'INACTIF' && (
+      {client?.statut === 'INACTIF' && (
         <p className="text-xs rounded-md bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1.5">
           Ce client est inactif.
         </p>
@@ -212,7 +219,7 @@ export default function CreationRapideDossier({
       {/* Contact (prérempli depuis le dernier dossier) */}
       <div className="flex flex-col gap-1.5">
         <p className="text-2xs font-medium uppercase tracking-wide text-slate-500">
-          Contact {client.dernierContact && <span className="normal-case font-normal tracking-normal">(du dossier n° {client.dernierContact.numeroDossier})</span>}
+          Contact {client?.dernierContact && <span className="normal-case font-normal tracking-normal">(du dossier n° {client.dernierContact.numeroDossier})</span>}
         </p>
         <input value={contactPrincipal} onChange={(e) => setContactPrincipal(e.target.value)} placeholder="Contact principal" aria-label="Contact principal" className={champ} />
         <input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="WhatsApp" aria-label="WhatsApp" className={champ} />

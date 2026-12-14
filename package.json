@@ -24,6 +24,8 @@
     "js-cookie": "^3.0.5",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.562.0",
+    "mrz": "^5.0.2",
+    "pdfjs-dist": "^4.10.38",
     "react": "^19.2.0",
     "react-chartjs-2": "^5.3.1",
     "react-dom": "^19.2.0",
@@ -33,7 +35,8 @@
     "recharts": "^3.8.1",
     "redux-persist": "^6.0.0",
     "socket.io-client": "^4.8.3",
-    "tailwindcss": "^4.1.18"
+    "tailwindcss": "^4.1.18",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

@@ -3,46 +3,22 @@ import type { BreadcrumbItem } from "../../../../../../../components/ui/FilEtape
 
 const TICKETING_BASE = `/dossiers-communs/ticketing/pages`;
 
-/** Liste des billets (badge jaune simple) */
-export const billetListeItems = (): BreadcrumbItem[] => [
-  { label: "Liste des billets", isCurrent: true },
-];
-
-/** Liste des prospections (badge jaune simple) */
+/** Onglet Prospection du dossier (badge jaune simple) */
 export const prospectionListeItems = (): BreadcrumbItem[] => [
-  { label: "Liste des prospections", isCurrent: true },
+  { label: "Prospection", isCurrent: true },
 ];
 
-/** Détail d'un billet */
+/** Onglets Devis / Réservation / Émission du dossier (refonte ticketing) */
+export const ongletTicketingItems = (label: string): BreadcrumbItem[] => [
+  { label, isCurrent: true },
+];
+
+/** Détail d'une réservation (ancien « billet ») */
 export const billetDetailItems = (numeroBillet: string | number): BreadcrumbItem[] => [
   {
-    label: "Liste des billets",
+    label: "Réservations",
     path: TICKETING_BASE,
-    state: { targetTab: "billet" },
+    state: { targetTab: "reservation" },
   },
-  { label: `Billet n° ${numeroBillet}`, isCurrent: true },
-];
-
-/** Détail d'une prospection */
-export const prospectionDetailItems = (_enteteId: string | number): BreadcrumbItem[] => [
-  {
-    label: "Liste des prospections",
-    path: TICKETING_BASE,
-    state: { targetTab: "prospection" },
-  },
-  { label: "Détail de la prospection", isCurrent: true },
-];
-
-/** Liste des devis d'une prospection */
-export const devisListeItems = (enteteId: string | number): BreadcrumbItem[] => [
-  {
-    label: "Liste des prospections",
-    path: TICKETING_BASE,
-    state: { targetTab: "prospection" },
-  },
-  {
-    label: "Détail de la prospection",
-    path: `${TICKETING_BASE}/prospection/${enteteId}`,
-  },
-  { label: "Liste Devis", isCurrent: true },
+  { label: `Réservation ${numeroBillet}`, isCurrent: true },
 ];

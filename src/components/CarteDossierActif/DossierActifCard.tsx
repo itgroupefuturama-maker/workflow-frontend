@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { estClientTemporaire } from '../../app/front_office/clientTemporaire';
+import ChoisirClientFactureModal from '../modals/ChoisirClientFactureModal';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../app/store';
 import {
@@ -22,6 +25,7 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
     (state: RootState) => state.dossierCommun.currentClientFactureId
   );
   const [open, setOpen] = useState(false);
+  const [choixClient, setChoixClient] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   // Fermeture du panneau : clic extérieur ou touche Échap
@@ -43,6 +47,8 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
 
   const client = dossierActif.clientfacture;
   const isAnnule = !!dossierActif.raisonAnnulation;
+  // Dossier créé sans client : « Client à définir », à choisir au plus tard avant l'envoi à Odoo
+  const temporaire = estClientTemporaire(client);
 
   const details = [
     { label: 'N° dossier',          value: dossierActif.numero?.toString(),      icon: FileText },
@@ -61,16 +67,24 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
       >
         {/* Client facturé + code */}
         <div className="flex items-center gap-2.5 pl-3 pr-4 py-1.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${temporaire ? 'bg-amber-50 text-amber-600' : 'bg-indigo-50 text-indigo-600'}`}>
             <Building2 size={16} aria-hidden="true" />
           </div>
           <div className="min-w-0 leading-tight">
             <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Client facturé</p>
             <div className="flex items-center gap-1.5">
-              <span className="max-w-[220px] truncate text-sm font-bold text-slate-900" title={client?.libelle}>
+              <span className={`max-w-[220px] truncate text-sm font-bold ${temporaire ? 'text-amber-700' : 'text-slate-900'}`} title={client?.libelle}>
                 {client?.libelle ?? '—'}
               </span>
-              {client?.code && (
+              {temporaire ? (
+                !isAnnule && (
+                  <button type="button" onClick={() => setChoixClient(true)}
+                    title="Choisir le vrai client facturé (obligatoire avant l'envoi à Odoo)"
+                    className="rounded-md bg-amber-500 px-2 py-0.5 text-2xs font-semibold text-white hover:bg-amber-600">
+                    Choisir
+                  </button>
+                )
+              ) : client?.code && (
                 <span className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 font-mono text-2xs font-semibold text-slate-600">
                   <Hash size={10} aria-hidden="true" />
                   {client.code}
@@ -85,7 +99,7 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
           <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Crédit</p>
           <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700">
             <CreditCard size={13} aria-hidden="true" />
-            {fmtCredit(client?.creditdefault)}
+            {temporaire ? '—' : fmtCredit(client?.creditdefault)}
           </span>
         </div>
 
@@ -150,6 +164,10 @@ export default function DossierActifCard({ className = '' }: DossierActifCardPro
             ))}
           </dl>
         </div>
+      )}
+      {choixClient && createPortal(
+        <ChoisirClientFactureModal dossier={dossierActif} onFermer={() => setChoixClient(false)} onChoisi={() => setChoixClient(false)} />,
+        document.body,
       )}
     </div>
   );

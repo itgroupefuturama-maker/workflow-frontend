@@ -2,13 +2,45 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
+import fs from 'fs'
+import type { Plugin } from 'vite'
+
+// Lecture des passeports (OCR) : moteur Tesseract servi par notre site sous /tesseract/, jamais par un CDN.
+// Fichiers chargés seulement à la première lecture (≈ 4 Mo de moteur). Le modèle de lecture de la bande MRZ
+// (tesseractMRZ de Doubango, licence BSD, 1,3 Mo) est dans public/tesseract/lang/.
+const FICHIERS_TESSERACT: Record<string, string> = {
+  'tesseract/worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
+  'tesseract/core/tesseract-core-relaxedsimd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+  'tesseract/core/tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'tesseract/core/tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
+}
+
+function tesseractLocal(): Plugin {
+  return {
+    name: 'tesseract-local',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const chemin = (req.url ?? '').split('?')[0].replace(/^\//, '')
+        const source = FICHIERS_TESSERACT[chemin]
+        if (!source) return next()
+        res.setHeader('Content-Type', chemin.endsWith('.gz') ? 'application/octet-stream' : 'application/javascript')
+        fs.createReadStream(path.resolve(__dirname, source)).pipe(res)
+      })
+    },
+    generateBundle() {
+      for (const [fileName, source] of Object.entries(FICHIERS_TESSERACT)) {
+        this.emitFile({ type: 'asset', fileName, source: fs.readFileSync(path.resolve(__dirname, source)) })
+      }
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
-    plugins: [tailwindcss(), react()],
+    plugins: [tailwindcss(), react(), tesseractLocal()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

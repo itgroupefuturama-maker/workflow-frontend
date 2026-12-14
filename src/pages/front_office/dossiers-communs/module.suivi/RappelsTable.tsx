@@ -5,6 +5,7 @@ import {
   Bell, Clock, CheckCircle2,
   Edit3, X, Check
 } from 'lucide-react';
+import LigneDuRappel from '../../../../components/rappel/LigneDuRappel';
 import {
   createTodo,
   fetchTodosByPrestation,
@@ -113,6 +114,7 @@ const RappelsTable: React.FC<{ prestationId: string }> = ({ prestationId }) => {
                         </span>
                         {isUrgent && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 text-2xs font-bold border border-amber-100">URGENT</span>}
                       </div>
+                      <LigneDuRappel ligne={todo.prospectionLigne} />
                       <div className="flex items-center gap-3 text-2xs font-medium text-slate-400 italic">
                         <span className="flex items-center gap-1"><Clock size={12} /> {new Date(todo.rappel.moment).toLocaleString('fr-FR')}</span>
                       </div>

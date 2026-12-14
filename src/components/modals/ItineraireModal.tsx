@@ -12,6 +12,8 @@ import {
   type Itineraire,
 } from '../../app/front_office/parametre_ticketing/itineraireSlice';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import ChampDuree from '../ui/ChampDuree';
+import { listerAeroports, libelleAeroport, type Aeroport } from '../../app/front_office/parametre_ticketing/aeroportApi';
 import { toast } from '../Toast/toast';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
@@ -41,6 +43,14 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire }: Omit<Itinera
   const [libelle, setLibelle] = useState(editingItineraire?.libelle ?? '');
   const [statut, setStatut] = useState<'ACTIF' | 'INACTIF'>(editingItineraire?.statut ?? 'ACTIF');
   const [avecRetour, setAvecRetour] = useState(true);
+  // Valeurs par défaut des lignes : durée de vol, escale (une seule) et durée d'escale
+  const [dureeVol, setDureeVol] = useState(editingItineraire?.dureeVol ?? '');
+  const [aeroportEscaleId, setAeroportEscaleId] = useState(editingItineraire?.aeroportEscaleId ?? '');
+  const [dureeEscale, setDureeEscale] = useState(editingItineraire?.dureeEscale ?? '');
+  const [aeroports, setAeroports] = useState<Aeroport[]>([]);
+  useEffect(() => {
+    listerAeroports({ statut: 'ACTIF' }).then(setAeroports).catch(() => setAeroports([]));
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const saving = creating || updating;
@@ -80,7 +90,11 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire }: Omit<Itinera
     if (!villeDepartId || !villeArriveeId) { setError("Veuillez choisir une ville de départ et une ville d'arrivée."); return; }
     if (villeDepartId === villeArriveeId) { setError("Le départ et l'arrivée doivent être différents."); return; }
 
-    const base = { villeDepartId, villeArriveeId, libelle: libelle.trim() || undefined, statut };
+    if (dureeEscale && !aeroportEscaleId) { setError("Choisissez l'aéroport d'escale, ou effacez la durée d'escale."); return; }
+    const base = {
+      villeDepartId, villeArriveeId, libelle: libelle.trim() || undefined, statut,
+      dureeVol: dureeVol || null, aeroportEscaleId: aeroportEscaleId || null, dureeEscale: aeroportEscaleId ? dureeEscale || null : null,
+    };
 
     if (isEdit) {
       const res = await dispatch(updateItineraire({ id: editingItineraire!.id, ...base }));
@@ -177,6 +191,36 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire }: Omit<Itinera
               )}
             </div>
 
+            <div className="space-y-3 border-t border-slate-100 pt-4">
+              <div>
+                <p className="text-2xs font-semibold uppercase tracking-wide text-slate-400">Vol par défaut <span className="normal-case font-normal tracking-normal">(facultatif, modifiable sur chaque ligne)</span></p>
+                <p className="mt-0.5 text-2xs text-slate-400">Les aéroports proposés sur la ligne sont ceux des villes de départ et d'arrivée (Paramètres › Aéroports).</p>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-500">Durée de vol</label>
+                <ChampDuree valeur={dureeVol} onChange={setDureeVol} />
+              </div>
+              <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">Aéroport d'escale</label>
+                  <select value={aeroportEscaleId} onChange={(e) => { setAeroportEscaleId(e.target.value); if (!e.target.value) setDureeEscale(''); }} className={champCls}>
+                    <option value="">Vol direct (pas d'escale)</option>
+                    {editingItineraire?.aeroportEscale && !aeroports.some((a) => a.id === editingItineraire.aeroportEscale!.id) && (
+                      <option value={editingItineraire.aeroportEscale.id}>{libelleAeroport(editingItineraire.aeroportEscale)}</option>
+                    )}
+                    {aeroports.map((a) => <option key={a.id} value={a.id}>{libelleAeroport(a)}{a.ville?.ville ? ` (${a.ville.ville})` : ''}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-slate-500">Durée d'escale</label>
+                  <ChampDuree valeur={dureeEscale} onChange={setDureeEscale} disabled={!aeroportEscaleId} />
+                </div>
+              </div>
+              {aeroports.length === 0 && (
+                <p className="text-2xs text-amber-700">Aucun aéroport paramétré : ajoutez-les dans Paramètres › Aéroports.</p>
+              )}
+            </div>
+
             <div className="grid grid-cols-[1fr_140px] gap-3 border-t border-slate-100 pt-4">
               <div>
                 <label className="mb-1 block text-xs text-slate-500">Libellé <span className="text-slate-400">(facultatif)</span></label>
@@ -199,7 +243,7 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire }: Omit<Itinera
                 <span className="text-tableau text-slate-700">
                   Créer aussi le retour
                   <span className="block text-xs text-slate-500">
-                    {libelleAuto ? `« ${nomVilleArrivee} - ${nomVilleDepart} »` : 'Ville d\'arrivée → ville de départ'}, ignoré s'il existe déjà.
+                    {libelleAuto ? `« ${nomVilleArrivee} - ${nomVilleDepart} »` : 'Ville d\'arrivée → ville de départ'}, ignoré s'il existe déjà. Même durée de vol et même escale.
                   </span>
                 </span>
               </label>

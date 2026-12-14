@@ -29,9 +29,19 @@ export interface Devis {
   reference: string;
   createdAt: string;
   updatedAt: string;
-  prospectionEnteteId: string;
+  /** Ancien modèle (un devis = un en-tête) : absent depuis la refonte */
+  prospectionEnteteId?: string;
   totalGeneral: number;
   url: string | null;
+  // ─── Refonte (2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md §2) : devis du dossier, multi-compagnies ───
+  prestationId?: string;
+  prestation?: { id: string; numeroDos: string; status: string } | null;
+  /** Preuve d'accord du client, rangée sur le devis */
+  preuveClient?: string | null;
+  /** Réservation créée depuis ce devis (une seule par devis) */
+  reservationId?: string | null;
+  /** Lignes groupées par compagnie, avec sous-total */
+  compagnies?: DevisCompagnie[];
   urlPdfCom: string | null;
   billetEnteteId?: string | null;
   transformeEnBilletAt?: string | null;
@@ -49,7 +59,8 @@ export interface Devis {
   } | null;
   // Présent sur GET /devis (liste globale paginée) — les lignes de prospection liées à ce devis.
   prospectionLigne?: Ligne[];
-  prospectionEntete: {        // ← AJOUTER
+  /** Ancien modèle : absent depuis la refonte */
+  prospectionEntete?: {
     id: string;
     preuveClient: string | null;
     numeroEntete: string;
@@ -68,6 +79,12 @@ export interface Devis {
       status: string;
     };
   };
+}
+
+export interface DevisCompagnie {
+  fournisseur: { id: string; code: string; libelle: string };
+  lignes: Ligne[];
+  sousTotal: number;
 }
 
 export interface Entete {
@@ -110,7 +127,18 @@ export interface Ligne extends ChampsPackageLigne {
     ligneAllerId?: string | null;
     numeroDosRef: string;                    // ex: "DOSTICK_11_1_2"
     numeroVol: string;
-    prospectionEnteteId: string;
+    prospectionEnteteId?: string;
+    // Refonte : compagnie et commission sur la ligne
+    fournisseurId?: string;
+    fournisseur?: { id: string; code: string; libelle: string } | null;
+    typeVol?: string;
+    credit?: string;
+    commissionPropose?: number | null;
+    commissionAppliquer?: number | null;
+    /** Passeports de la ligne de prospection (refonte §1.5) */
+    passeports?: (Partial<import('./prospectionsLignesSlice').PiecePasseport> & { id: string; chemin: string; nomOriginal: string; createdAt?: string })[];
+    /** N° de réservation (PNR) de la compagnie saisi dès le devis, repris à la confirmation */
+    numeroReservation?: string | null;
     status: string;                          // ex: "CREER"
     avion: string | null;
     itineraire: string | null;
@@ -236,15 +264,17 @@ export const fetchDevisPaginated = createAsyncThunk(
   }
 );
 
-export const fetchDevisByEntete = createAsyncThunk(
-  'devis/fetchByEntete',
-  async (enteteId: string, { rejectWithValue }) => {
+/** Devis du dossier, le plus récent d'abord (refonte : GET /devis?dossierCommunId=) */
+export const fetchDevisByDossier = createAsyncThunk(
+  'devis/fetchByDossier',
+  async (dossierCommunId: string, { rejectWithValue }) => {
     try {
-      const response = await axios.get(`/devis/entete/${enteteId}`);
+      const response = await axios.get('/devis', { params: { dossierCommunId } });
       if (!response.data.success) {
         throw new Error('Réponse invalide');
       }
-      return response.data.data as Devis[];
+      const d = response.data.data;
+      return (Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : []) as Devis[];
     } catch (err: any) {
       return rejectWithValue(
         err.response?.data?.message || 'Erreur lors du chargement des devis'
@@ -373,15 +403,15 @@ const devisSlice = createSlice({
         state.listLoading = false;
         state.listError = action.payload as string;
       })
-      .addCase(fetchDevisByEntete.pending, (state) => {
+      .addCase(fetchDevisByDossier.pending, (state) => {
         state.loading = true;
         state.error = null;
       })
-      .addCase(fetchDevisByEntete.fulfilled, (state, action) => {
+      .addCase(fetchDevisByDossier.fulfilled, (state, action) => {
         state.loading = false;
         state.items = action.payload;
       })
-      .addCase(fetchDevisByEntete.rejected, (state, action) => {
+      .addCase(fetchDevisByDossier.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload as string;
       })

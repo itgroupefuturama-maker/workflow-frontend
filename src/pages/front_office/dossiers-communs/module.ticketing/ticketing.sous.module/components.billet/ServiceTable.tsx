@@ -1,4 +1,5 @@
 import React from 'react';
+import { libelleClasse } from '../../../../../../app/front_office/classeVol';
 
 interface ServiceTableProps {
   lignes: any[];
@@ -61,7 +62,7 @@ const ServiceTable: React.FC<ServiceTableProps> = ({
                 <tr key={group.key} className="hover:bg-slate-50/70 transition-colors">
                   <td className="px-4 py-3 text-sm font-medium">{p.numeroVol || '—'}</td>
                   <td className="px-4 py-3 text-sm">{p.itineraire || '—'}</td>
-                  <td className="px-4 py-3 text-sm">{p.classe || '—'}</td>
+                  <td className="px-4 py-3 text-sm">{libelleClasse(p.classe) || '—'}</td>
 
                   <td className="px-4 py-3 text-sm">
                     <div className="flex flex-wrap justify-end gap-1.5 max-w-[280px] ml-auto">

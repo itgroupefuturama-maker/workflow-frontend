@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   FiHome, FiSettings, FiChevronDown, FiBarChart2, FiActivity, FiLayers,
   FiMap, FiList, FiPlusSquare, FiFolder, FiLoader, FiArrowLeft, FiUsers,
-  FiSearch, FiCheck, FiLock, FiShield
+  FiSearch, FiCheck, FiLock, FiShield, FiFileText, FiBookmark, FiSend
 } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../app/store';
 import { fetchDossiersDuModule, rafraichirDossiersCommuns, setCurrentClientFactureId, type DossierCommun } from '../app/front_office/dossierCommunSlice';
@@ -138,8 +138,11 @@ export default function Sidebar({ module }: SidebarProps) {
   }, [openPanel]);
 
   const isTabActive = (tab: string): boolean => {
-    const navTab = (location.state?.targetTab as string | undefined)
-      ?? new URLSearchParams(location.search).get('onglet') ?? undefined;
+    // L'onglet dans l'adresse (?onglet=) fait foi : il suit les changements d'onglet faits par les boutons
+    // de la page ; state.targetTab sert aux pages sans ?onglet (paramètres). « billet » = ancien nom de Réservation.
+    const ongletUrl = new URLSearchParams(location.search).get('onglet');
+    const navTab = (ongletUrl === 'billet' ? 'reservation' : ongletUrl)
+      ?? (location.state?.targetTab as string | undefined) ?? undefined;
     if (navTab) return navTab === tab;
     return pathname.split('/').includes(tab) || pathname.endsWith(tab);
   };
@@ -185,6 +188,9 @@ export default function Sidebar({ module }: SidebarProps) {
             { label: 'Service & spécifique', path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listeService'          },
             { label: 'Exigence de voyage',   path: `parametres/${module}`, icon: <FiMap    size={15} />, tab: 'listeExigence'         },
             { label: 'Itinéraires',          path: `parametres/${module}`, icon: <FiMap    size={15} />, tab: 'listeItineraire'       },
+            { label: 'Aéroports',            path: `parametres/${module}`, icon: <FiMap    size={15} />, tab: 'listeAeroport'         },
+            { label: 'Grille de commission', path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'grilleCommission'      },
+            { label: 'Devises et taux',      path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listeDevise'           },
             // Packages billet (EVASAN…) et qualités des bénéficiaires (FRONTEND_PROMPT_PACKAGE_BILLET_LOT1.md)
             { label: 'Packages',             path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listePackage'          },
             { label: 'Qualités',             path: `parametres/${module}`, icon: <FiLayers size={15} />, tab: 'listeQualite'          },
@@ -229,9 +235,12 @@ export default function Sidebar({ module }: SidebarProps) {
   const subLinks: NavLink[] =
     module === 'ticketing'
       ? [
-          { label: 'En-têtes de prospection', path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
-          { label: 'Liste Billets',      path: pagesPath, icon: <FiList       size={14} />, tab: 'billet'       },
-          { label: 'Fiche client',       path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
+          // Refonte : Prospection → Devis → Réservation → Émission (2026-12-09_REFONTE_PROCESSUS_TICKETING)
+          { label: 'Prospection',   path: pagesPath, icon: <FiPlusSquare size={14} />, tab: 'prospection'  },
+          { label: 'Devis',         path: pagesPath, icon: <FiFileText   size={14} />, tab: 'devis'        },
+          { label: 'Réservation',   path: pagesPath, icon: <FiBookmark   size={14} />, tab: 'reservation'  },
+          { label: 'Émission',      path: pagesPath, icon: <FiSend       size={14} />, tab: 'emission'     },
+          { label: 'Fiche client',  path: pagesPath, icon: <FiUsers      size={14} />, tab: 'beneficiaire' },
         ]
       : module === 'hotel'
       ? [

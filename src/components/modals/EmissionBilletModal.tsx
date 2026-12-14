@@ -12,6 +12,8 @@ interface EmissionBilletModalProps {
   origineReference?: 'ODOO' | 'ENVOYEE' | null;
   /** Lignes marquées « émission directe » envoyées avec cet achat (resumeLignes.aEmettreDirect) */
   nbLignesDirectes?: number;
+  /** Récapitulatif avant l'envoi : lignes qui partent (billets saisis) et lignes ignorées (billets à saisir) */
+  recap?: { partent: string[]; ignorees: string[] };
 }
 
 export default function EmissionBilletModal({
@@ -21,6 +23,7 @@ export default function EmissionBilletModal({
   initialReference = '',
   origineReference = null,
   nbLignesDirectes = 0,
+  recap,
 }: EmissionBilletModalProps) {
   const [reference, setReference] = useState(initialReference);
   // L'envoi à Odoo peut prendre jusqu'à ~10 s : boutons bloqués pendant ce temps
@@ -51,10 +54,24 @@ export default function EmissionBilletModal({
   return (
     <div className="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl">
-        <h3 className="text-lg font-semibold mb-1">Émettre le billet</h3>
+        <h3 className="text-lg font-semibold mb-1">Valider l'émission</h3>
         <p className="text-sm text-slate-500 mb-4">
           L'achat est envoyé à Odoo. Le billet passera « émis » quand Odoo l'aura validé.
         </p>
+        {recap && (
+          <div className="mb-4 space-y-2 text-xs">
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-indigo-900">
+              <p className="font-semibold">{recap.partent.length} ligne{recap.partent.length > 1 ? 's' : ''} envoyée{recap.partent.length > 1 ? 's' : ''} à Odoo</p>
+              <ul className="mt-1 space-y-0.5">{recap.partent.map((t) => <li key={t}>{t}</li>)}</ul>
+            </div>
+            {recap.ignorees.length > 0 && (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
+                <p className="font-semibold">Pas envoyées (billets pas encore saisis)</p>
+                <ul className="mt-1 space-y-0.5">{recap.ignorees.map((t) => <li key={t}>{t}</li>)}</ul>
+              </div>
+            )}
+          </div>
+        )}
         {nbLignesDirectes > 0 && (
           <p className="-mt-2 mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
             Dont {nbLignesDirectes} ligne{nbLignesDirectes > 1 ? 's' : ''} en émission directe : Odoo {nbLignesDirectes > 1 ? 'les' : 'la'} traitera comme telle{nbLignesDirectes > 1 ? 's' : ''}.

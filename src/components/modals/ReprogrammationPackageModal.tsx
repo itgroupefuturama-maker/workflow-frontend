@@ -20,6 +20,7 @@ import { fetchRaisonsAnnulation } from '../../app/front_office/parametre_ticketi
 import { toast } from '../Toast/toast';
 import PassagersPackagePicker from './PassagersPackagePicker';
 import type { PassagerChoisi } from './PersonneExterneModal';
+import { libelleClasse, OPTIONS_CLASSE_VOL } from '../../app/front_office/classeVol';
 
 interface Props {
   billetId: string;
@@ -32,12 +33,7 @@ interface Props {
   onDone: () => void;
 }
 
-const CLASSES = [
-  { value: 'ECONOMIE', label: 'Économie' },
-  { value: 'PREMIUM', label: 'Premium' },
-  { value: 'BUSINESS', label: 'Business' },
-  { value: 'FIRST', label: 'First' },
-];
+const CLASSES = OPTIONS_CLASSE_VOL;
 const rangClasse = (c?: string | null) => CLASSES.findIndex((x) => x.value === c);
 
 type TypeFraisSaisi = Exclude<TypeFraisReprogrammation, 'COMMISSION'>;
@@ -404,7 +400,7 @@ export default function ReprogrammationPackageModal({
                           return (
                             <span key={m.billetLigneId} className="block">
                               <b>{l.prospectionLigne?.role}</b>
-                              {m.classe && <> · classe {l.prospectionLigne?.classe} → {m.classe}</>}
+                              {m.classe && <> · classe {libelleClasse(l.prospectionLigne?.classe)} → {libelleClasse(m.classe)}</>}
                               {m.passagers && <> · passagers : {saisies[l.id].passagers?.map((p) => p.nomComplet).join(', ')}</>}
                             </span>
                           );

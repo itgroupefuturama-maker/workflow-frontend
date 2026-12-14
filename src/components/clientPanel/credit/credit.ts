@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import axiosInstance from '../../../service/Axios';
 import { onClientFactureMaj } from '../../../service/notifications';
 import { fmtAriary, fmtDevise } from '../../../utils/format';
+import { estClientTemporaire } from '../../../app/front_office/clientTemporaire';
 
 export interface CreditClient {
   limiteCredit: number | null;    // null = pas de limite dans Odoo
@@ -45,7 +46,9 @@ export interface CreditEtat {
  * Résultat rangé par clé (client + n° d'actualisation) : un changement de client n'affiche jamais
  * le crédit du client précédent ; « Actualiser » garde l'ancien affichage, grisé, pendant la relecture.
  */
-export function useCreditClient(clientFactureId: string | null): CreditEtat {
+export function useCreditClient(clientFactureIdBrut: string | null): CreditEtat {
+  // Client temporaire « Client à définir » : pas de crédit (pas de client Odoo)
+  const clientFactureId = estClientTemporaire(clientFactureIdBrut) ? null : clientFactureIdBrut;
   const [rafraichir, setRafraichir] = useState(0);
   const cle = clientFactureId ? `${clientFactureId}#${rafraichir}` : null;
   const [resultat, setResultat] = useState<{ cle: string; credit: CreditClient | null; indisponible: string | null } | null>(null);

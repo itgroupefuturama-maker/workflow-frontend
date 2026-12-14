@@ -5,7 +5,12 @@ import type { BilletLigne, EtatOdoo, ResumeLignes } from '../../../../../../../a
 // `statut` et `etatOdoo` sont calculés par le backend : Odoo répond ligne par ligne (validation ou rejet).
 
 type Ligne = Pick<BilletLigne, 'statut' | 'statusLigne' | 'referenceLine'> & {
+  id?: string;
   emissionDirecte?: boolean;
+  /** Refonte : étape calculée par le backend (A_CONFIRMER, PRETE, CONFIRMATION_EN_ATTENTE…) */
+  etape?: string | null;
+  /** La même ligne de prospection est déjà émise par une autre réservation */
+  emiseAilleurs?: boolean;
   etatOdoo?: EtatOdoo | string | null;
   affichage?: BilletLigne['affichage'];
 };
@@ -38,13 +43,32 @@ export const libelleLigne = (l: Ligne): { texte: string; ton: Ton } => {
     const frais = l.affichage?.annuleePar?.referenceLine;
     return { texte: frais ? `Annulée (frais : ${frais})` : 'Annulée', ton: 'neutre' };
   }
+  // Flux du 10/12 : l'étape calculée par le backend fait foi quand elle est présente
+  if (l.etape) {
+    switch (l.etape) {
+      case 'A_CONFIRMER': return { texte: 'À confirmer', ton: 'neutre' };
+      case 'PRETE': return { texte: 'Confirmée, à envoyer au client', ton: 'info' };
+      case 'CONFIRMATION_EN_ATTENTE': return { texte: "En attente d'Odoo", ton: 'attente' };
+      case 'CONFIRMATION_REFUSEE': return { texte: 'Refusée par Odoo', ton: 'erreur' };
+      case 'ENVOYEE_CLIENT': return { texte: "Envoyée au client, attente de son accord", ton: 'attente' };
+      case 'ACCEPTEE_CLIENT': return { texte: 'Acceptée par le client, à envoyer à Odoo', ton: 'info' };
+      case 'VALIDEE_ODOO': return { texte: 'Validée par Odoo, à transformer en émission', ton: 'info' };
+      case 'A_EMETTRE':
+        return l.statut === 'CLOTURER'
+          ? { texte: etat(l) === 'REJETE' ? 'Achat rejeté' : 'Billets saisis, à émettre', ton: etat(l) === 'REJETE' ? 'erreur' : 'info' }
+          : { texte: 'À émettre (billets à saisir)', ton: 'info' };
+      case 'EMISSION_EN_ATTENTE': return { texte: "Achat en attente d'Odoo", ton: 'attente' };
+      case 'EMISE': return { texte: l.emissionDirecte ? 'Émission directe' : 'Émise', ton: 'succes' };
+    }
+  }
   const e = etat(l);
-  if (l.statut === 'CREER') return { texte: 'À réserver', ton: 'neutre' };
+  // Refonte : réservation → confirmation (vente Odoo) → émission (2026-12-09_REFONTE_PROCESSUS_TICKETING §3.3)
+  if (l.statut === 'CREER') return { texte: 'À confirmer', ton: 'neutre' };
   if (l.statut === 'FAIT') {
-    if (e === 'ENVOYE') return { texte: "Vente en attente d'Odoo", ton: 'attente' };
-    if (e === 'VALIDE') return { texte: 'Vente validée, numéros à saisir', ton: 'info' };
-    if (e === 'REJETE') return { texte: 'Vente rejetée', ton: 'erreur' };
-    return { texte: 'Réservée, à approuver', ton: 'info' };
+    if (e === 'ENVOYE') return { texte: "En attente d'Odoo", ton: 'attente' };
+    if (e === 'VALIDE') return { texte: 'Validée par Odoo', ton: 'info' };
+    if (e === 'REJETE') return { texte: 'Refusée par Odoo', ton: 'erreur' };
+    return { texte: 'Confirmée, à envoyer à Odoo', ton: 'info' };
   }
   if (l.statut === 'CLOTURER') {
     if (e === 'ENVOYE') return { texte: "Achat en attente d'Odoo", ton: 'attente' };
@@ -80,7 +104,7 @@ export const libelleDossier = (entete: Entete): { texte: string; ton: Ton } => {
     case 'CREER':
       if (e === 'ENVOYE') return { texte: "Vente en attente d'Odoo", ton: 'attente' };
       if (e === 'REJETE') return { texte: 'Vente rejetée, à corriger', ton: 'erreur' };
-      return { texte: 'À réserver ou à approuver', ton: 'info' };
+      return { texte: 'En cours', ton: 'info' };
     case 'BC_CLIENT_A_APPROUVER':
       if (e === 'ENVOYE') return { texte: "Achat en attente d'Odoo", ton: 'attente' };
       if (e === 'VALIDE') return { texte: 'Vente validée', ton: 'succes' };
@@ -102,7 +126,7 @@ const LIBELLES_RESUME: [keyof ResumeLignes, string, string][] = [
   ['venteRejetee', 'vente rejetée', 'ventes rejetées'],
   ['achatRejete', 'achat rejeté', 'achats rejetés'],
   ['aReserver', 'à réserver', 'à réserver'],
-  ['aApprouver', 'à approuver', 'à approuver'],
+  ['aApprouver', 'à confirmer', 'à confirmer'],
   ['venteEnAttente', "vente en attente d'Odoo", "ventes en attente d'Odoo"],
   ['aSaisir', 'numéros à saisir', 'numéros à saisir'],
   ['aEmettre', 'à émettre', 'à émettre'],
@@ -125,38 +149,60 @@ const listeLignes = (lignes: Ligne[]) =>
 
 // ─── Dossier ───
 
-// Approuver (envoi des ventes) : plus aucune ligne à réserver, et au moins une ligne réservée à envoyer
+// Confirmer (envoi des ventes des lignes cochées) : au moins une ligne réservée prête, ou refusée à reconfirmer.
+// Confirmation partielle : les autres lignes peuvent rester à réserver (refonte §4.1).
 export const motifBlocageApprouver = (entete: Entete, lignes: Ligne[]): string | null => {
   if (entete?.statut === 'ANNULER') return 'Le dossier est annulé';
   const a = actives(lignes);
-  const aReserver = a.filter((l) => l.statut === 'CREER');
-  if (aReserver.length) return `Réservez d'abord toutes les lignes : ${listeLignes(aReserver)}`;
-  if (!a.some((l) => l.statut === 'FAIT' && aEnvoyer(l))) {
-    return a.some((l) => l.statut === 'FAIT' && estEnAttente(l))
-      ? "Vente en attente de la réponse d'Odoo"
-      : 'Aucune vente à envoyer à Odoo';
+  if (!a.some((l) => motifRefusConfirmation(entete, l) === null)) {
+    if (a.some((l) => l.etape === 'ENVOYEE_CLIENT')) return "En attente de l'accord du client (bouton « Accord du client » de la réservation)";
+    if (a.some((l) => l.etape === 'PRETE')) return "Envoyez d'abord les lignes au client (bouton « Envoyer au client » de la réservation)";
+    if (a.some((l) => l.statut === 'FAIT' && estEnAttente(l))) return "Confirmation en attente de la réponse d'Odoo";
+    if (a.some((l) => l.statut === 'CREER')) return "Confirmez d'abord une ligne (bouton « Confirmer » de la ligne)";
+    return 'Aucune ligne à confirmer';
   }
   return null;
 };
 
-// Émettre (envoi des achats) : toutes les lignes actives ont leurs numéros, et au moins une est à envoyer
+/** Raison pour laquelle une ligne ne peut pas être cochée pour la confirmation (null = possible) */
+export const motifRefusConfirmation = (entete: Entete, l: Ligne): string | null => {
+  if (entete?.statut === 'ANNULER') return 'Le dossier est annulé';
+  if (estTerminee(l)) return 'Ligne annulée ou remplacée';
+  if (l.emiseAilleurs) return 'Déjà émise par une autre réservation';
+  if (l.etape) {
+    // Ordre du 2026-12-11 : Odoo seulement après l'accord du client (ou renvoi d'une vente refusée)
+    if (l.etape === 'ACCEPTEE_CLIENT' || l.etape === 'CONFIRMATION_REFUSEE') return null;
+    if (l.etape === 'A_CONFIRMER') return "Cliquez d'abord sur « Confirmer » dans la ligne";
+    if (l.etape === 'PRETE') return "Envoyez d'abord la ligne au client";
+    if (l.etape === 'ENVOYEE_CLIENT') return "En attente de l'accord du client";
+    if (l.etape === 'CONFIRMATION_EN_ATTENTE') return "Confirmation en attente d'Odoo";
+    return 'Déjà envoyée à Odoo';
+  }
+  if (l.statut === 'CREER') return "Cliquez d'abord sur « Confirmer » dans la ligne";
+  if (l.statut === 'FAIT' && aEnvoyer(l)) return null;
+  if (l.statut === 'FAIT' && estEnAttente(l)) return "Confirmation en attente d'Odoo";
+  return 'Déjà confirmée';
+};
+
+// Émettre (envoi des achats) : émission PARTIELLE (refonte §4.3) — partent les lignes confirmées dont les
+// numéros sont saisis (CLOTURER) et pas encore validées ; les autres sont ignorées.
 export const motifBlocageEmettre = (entete: Entete, lignes: Ligne[]): string | null => {
   if (entete?.statut === 'ANNULER') return 'Le dossier est annulé';
   const a = actives(lignes);
   if (a.length === 0) return 'Le dossier ne contient aucune ligne active';
-  const aSaisir = a.filter((l) => l.statut !== 'CLOTURER');
-  if (aSaisir.length) return `Toutes les lignes doivent avoir leurs numéros de billet saisis : ${listeLignes(aSaisir)}`;
-  if (!a.some(aEnvoyer)) {
-    return a.some(estEnAttente) ? "Achat en attente de la réponse d'Odoo" : 'Aucun achat à envoyer à Odoo';
-  }
-  return null;
+  const cloturees = a.filter((l) => l.statut === 'CLOTURER');
+  if (cloturees.some(aEnvoyer)) return null;
+  if (cloturees.some(estEnAttente)) return "Achat en attente de la réponse d'Odoo";
+  const aSaisir = a.filter((l) => l.statut === 'FAIT' && etat(l) === 'VALIDE' && (!l.etape || l.etape === 'A_EMETTRE'));
+  if (aSaisir.length) return `Saisissez les numéros de billet des lignes confirmées : ${listeLignes(aSaisir)}`;
+  return 'Aucune ligne à émettre (transformez en émission et saisissez les billets d’abord)';
 };
 
 // Message de confirmation avant une modification ou une annulation (null : dossier CREER, rien à dire)
 export const messageRenvoiOdoo = (entete: Entete): string | null =>
   !entete?.statut || entete.statut === 'CREER'
     ? null
-    : 'Après cette modification, la ligne devra être renvoyée à Odoo (Approuver, puis Émettre).';
+    : 'Après cette modification, la ligne repart à « Confirmée » : renvoyez-la au client, notez son accord, puis envoyez-la à Odoo.';
 
 // ─── Ligne ───
 
@@ -167,10 +213,18 @@ export const estLectureSeule = (entete: Entete, l: Ligne) =>
 // Réserver (CREER) ou mettre à jour la réservation (FAIT, y compris rejetée ou déjà validée)
 export const peutReserver = (entete: Entete, l: Ligne) =>
   !estLectureSeule(entete, l) && (l.statut === 'CREER' || l.statut === 'FAIT');
-export const peutMettreAJourResa = (entete: Entete, l: Ligne) => !estLectureSeule(entete, l) && l.statut === 'FAIT';
+/** Étapes où « Modifier » met à jour la ligne sur place (flux 10/12 §3) ; elle repart à « Confirmée » */
+const ETAPES_MODIFIABLES = ['PRETE', 'CONFIRMATION_REFUSEE', 'VALIDEE_ODOO', 'ENVOYEE_CLIENT', 'ACCEPTEE_CLIENT'];
+export const peutMettreAJourResa = (entete: Entete, l: Ligne) => {
+  if (estLectureSeule(entete, l)) return false;
+  if (l.etape) return ETAPES_MODIFIABLES.includes(l.etape) || (l.etape === 'A_EMETTRE' && l.statut === 'FAIT');
+  return l.statut === 'FAIT';
+};
 // Saisie des numéros de billet : après validation de la vente de la ligne, ou pour corriger un achat pas validé
 export const peutSaisirNumeros = (entete: Entete, l: Ligne) =>
   !estLectureSeule(entete, l) &&
+  // Flux 10/12 §7 : seulement après « Transformer en émission » (sinon 409 LIGNE_NON_A_EMETTRE)
+  (l.etape ? l.etape === 'A_EMETTRE' : true) &&
   ((l.statut === 'FAIT' && etat(l) === 'VALIDE') || (l.statut === 'CLOTURER' && etat(l) !== 'VALIDE'));
 // Émission directe (FRONTEND_PROMPT_EMISSION_DIRECTE_PAR_LIGNE.md §1) : numéros saisis et achat pas encore
 // envoyé ni validé. Renvoie la raison du refus, ou null si la ligne peut être (dé)marquée.
@@ -184,8 +238,22 @@ export const motifRefusEmissionDirecte = (entete: Entete, l: Ligne): string | nu
   return null;
 };
 
-export const peutReprogrammer = (entete: Entete, l: Ligne) => !estLectureSeule(entete, l);
+// Reprogrammation (lignes A_30 et frais) : seulement un billet émis (flux 10/12 §8, sinon 409 LIGNE_NON_EMISE)
+export const peutReprogrammer = (entete: Entete, l: Ligne) =>
+  !estLectureSeule(entete, l) && (l.etape ? l.etape === 'EMISE' : true);
 export const peutAnnuler = (entete: Entete, l: Ligne) => !estLectureSeule(entete, l);
+
+/** Statut d'une facture ou d'un avoir Odoo (2026-12-10_FACTURE_PAR_EMISSION_REPONSE §2) */
+export const libelleFacture = (f: { type?: string; statut?: string } | null | undefined): { texte: string; ton: Ton } | null => {
+  if (!f) return null;
+  const nom = f.type === 'AVOIR' ? 'Avoir' : 'Facture';
+  switch (f.statut) {
+    case 'EMISE': return { texte: `${nom} émis${f.type === 'AVOIR' ? '' : 'e'}`, ton: 'info' };
+    case 'PARTIELLEMENT_REGLEE': return { texte: `${nom} partiellement réglé${f.type === 'AVOIR' ? '' : 'e'}`, ton: 'attente' };
+    case 'REGLEE': return { texte: `${nom} réglé${f.type === 'AVOIR' ? '' : 'e'}`, ton: 'succes' };
+    default: return { texte: `${nom} ${f.statut ?? ''}`.trim(), ton: 'neutre' };
+  }
+};
 
 export const CLASSES_TON: Record<Ton, string> = {
   neutre: 'bg-slate-100 text-slate-600 border-slate-200',

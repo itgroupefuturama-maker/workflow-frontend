@@ -18,14 +18,19 @@ import Button from '../../../../../components/ui/Button';
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
 import { calculerApercuPackage, lirePrix, prixAEnvoyer, type ArticleSaisi } from './calculPackage';
+import ChampsConditions from './ChampsConditions';
+import { commissionApercu, conditionsVides, validerConditions, versPayloadConditions, type ConditionsLigne } from './conditionsLigne';
+import { aeroportsVides, ChampAeroportTerminal, ChampEscale, defautsItineraire, versPayloadAeroports } from './AeroportsLigne';
+import { libelleClasse } from '../../../../../app/front_office/classeVol';
+import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
+import AideTauxParDefaut from '../../../../../components/tauxChange/AideTauxParDefaut';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  prospectionEnteteId: string;
+  /** Prestation ticketing du dossier (refonte : plus d'en-tête) */
+  prestationId: string;
   servicesDisponibles: ServiceSpecifique[];
-  /** % de commission appliqué de l'entête : valeur initiale du % de chaque article */
-  commissionPct: number;
 }
 
 interface SaisieArticle {
@@ -46,8 +51,7 @@ const VOL_INITIAL = {
   dateHeureArrive: '',
   dureeVol: '',
   dureeEscale: '',
-  aeroportDepart: '',
-  aeroportArrivee: '',
+  ...aeroportsVides(),
   devise: 'EUR',
   tauxEchange: 4900,
 };
@@ -82,14 +86,21 @@ const saisieInitiale = (a: PackageArticle, services: ServiceSpecifique[], commis
   services: services.map((s) => ({ serviceSpecifiqueId: s.id, valeur: '' })),
 });
 
-export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnteteId, servicesDisponibles, commissionPct }: Props) {
+export default function AppliquerPackageModal({ isOpen, onClose, prestationId, servicesDisponibles }: Props) {
   const dispatch = useDispatch<AppDispatch>();
+  const creditClient = useSelector((s: RootState) => s.dossierCommun.currentClientFactureId?.clientfacture?.creditdefault as string | undefined);
+  // Compagnie, type de vol, crédit + % par défaut des articles (la commission d'un package reste par article)
+  const [conditions, setConditions] = useState<ConditionsLigne>(conditionsVides());
+  const commissionPct = commissionApercu(conditions);
   const { items: packages, loading: loadingPackages } = useSelector((s: RootState) => s.package);
   const packagesActifs = useMemo(() => packages.filter((p) => p.actif), [packages]);
 
   const cascade = useItineraireCascade();
   const [packageId, setPackageId] = useState('');
-  const [vol, setVol] = useState(VOL_INITIAL);
+  // Taux proposé : paramètre « Devises et taux » (2026-12-14_TAUX_CHANGE_PAR_DEFAUT)
+  const taux = useTauxParDefaut();
+  const volInitial = () => ({ ...VOL_INITIAL, tauxEchange: taux.propose(VOL_INITIAL.devise) });
+  const [vol, setVol] = useState(volInitial);
   const [saisies, setSaisies] = useState<Record<string, SaisieArticle>>({});
   const [servicesOuverts, setServicesOuverts] = useState<string | null>(null);
   const [erreursArticles, setErreursArticles] = useState<string[]>([]);
@@ -102,11 +113,12 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
     if (!isOpen) return;
     dispatch(fetchPackages());
     setPackageId('');
-    setVol(VOL_INITIAL);
+    setVol(volInitial());
     setSaisies({});
     setServicesOuverts(null);
     setErreursArticles([]);
     setIsSaving(false);
+    setConditions(conditionsVides(creditClient));
     cascade.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -126,6 +138,11 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
   };
 
   const setV = (field: keyof typeof VOL_INITIAL, value: string | number) => setVol((prev) => ({ ...prev, [field]: value }));
+
+  // Itinéraire choisi : aéroports (pré-sélectionnés s'il n'y en a qu'un), terminal, durée de vol, escale
+  useEffect(() => {
+    setVol((prev) => ({ ...prev, ...defautsItineraire(cascade.itineraireDetail) }));
+  }, [cascade.itineraireDetail]);
   const setA = (id: string, patch: Partial<SaisieArticle>) => {
     setSaisies((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
     setErreursArticles([]);
@@ -166,6 +183,8 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
       return;
     }
 
+    if (!validerConditions(conditions, (m) => toast.error(m))) return;
+
     const payloadArticles: ArticleAppliquePayload[] = retenus.map((r) => {
       const a = articles.find((x) => x.id === r.id)!;
       const s = saisies[r.id];
@@ -190,8 +209,13 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
 
     setIsSaving(true);
     try {
+      const { fournisseurId, typeVol, credit, commissionAppliquer } = versPayloadConditions(conditions);
       await dispatch(appliquerPackage({
-        prospectionEnteteId,
+        prestationId,
+        fournisseurId,
+        typeVol,
+        credit,
+        ...(commissionAppliquer !== undefined ? { commissionAppliquer } : {}),
         packageId: pkg.id,
         departId,
         destinationId,
@@ -202,8 +226,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
         dateHeureArrive: vol.dateHeureArrive ? new Date(vol.dateHeureArrive).toISOString() : null,
         dureeVol: vol.dureeVol || null,
         dureeEscale: vol.dureeEscale || null,
-        aeroportDepart: vol.aeroportDepart.trim() || null,
-        aeroportArrivee: vol.aeroportArrivee.trim() || null,
+        ...versPayloadAeroports(vol),
         devise: vol.devise,
         tauxEchange: Number(vol.tauxEchange),
         articles: payloadArticles,
@@ -230,7 +253,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
   const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 ${focusCls}`;
   const readonlyCls = 'h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 cursor-not-allowed';
   const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
-  const dureeCls = `h-9 w-11 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm tabular-nums ${focusCls}`;
+  const dureeCls = `h-9 w-11 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm tabular-nums text-slate-900 ${focusCls}`;
   const cellInput = `h-8 w-24 rounded-md border border-slate-300 bg-white px-2 text-right text-sm tabular-nums disabled:bg-slate-50 ${focusCls}`;
   const cellSelect = `h-8 rounded-md border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-50 ${focusCls}`;
   const thCls = 'px-3 py-2.5 text-left text-2xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap';
@@ -308,8 +331,38 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
           ) : (<>
             {/* ── Vol ── */}
             <section className="px-6 py-5">
+              {titreSection('Compagnie', 'La commission reste par article : ce % initialise les articles')}
+              <ChampsConditions value={conditions} onChange={setConditions} disabled={isSaving} libelleCommission="% par défaut des articles"
+                sansCommissionPropose />
+            </section>
+            <section className="border-t border-slate-200 px-6 py-5">
               {titreSection('Vol', 'Recopié sur chaque billet du package')}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+                <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
+                  labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
+
+                <div>
+                  <label className={labelCls}>Aéroport départ · terminal</label>
+                  <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
+                    id={vol.aeroportDepartId} texte={vol.aeroportDepart} terminal={vol.terminalDepart} inputCls={inputCls} placeholder="TNR"
+                    onChange={(v) => setVol((p) => ({ ...p, aeroportDepartId: v.id, aeroportDepart: v.texte, terminalDepart: v.terminal }))} />
+                </div>
+                <div>
+                  <label className={labelCls}>Aéroport arrivée · terminal</label>
+                  <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
+                    id={vol.aeroportArriveeId} texte={vol.aeroportArrivee} terminal={vol.terminalArrivee} inputCls={inputCls} placeholder="CDG"
+                    onChange={(v) => setVol((p) => ({ ...p, aeroportArriveeId: v.id, aeroportArrivee: v.texte, terminalArrivee: v.terminal }))} />
+                </div>
+
+                {/* Repris de l'itinéraire : modifiables */}
+                {champDuree('dureeVol', 'Durée vol')}
+                <div>
+                  <label className={labelCls}>Escale</label>
+                  <ChampEscale id={vol.aeroportEscaleId} texte={vol.aeroportEscale} inputCls={inputCls}
+                    onChange={(v) => setVol((p) => ({ ...p, aeroportEscaleId: v.id, aeroportEscale: v.texte, ...(v.id ? {} : { dureeEscale: '' }) }))} />
+                </div>
+                {champDuree('dureeEscale', 'Durée escale')}
+
                 <div>
                   <label className={labelCls}>N° vol <span className="text-red-500">*</span></label>
                   <input type="text" value={vol.numeroVol} onChange={(e) => setV('numeroVol', e.target.value)} placeholder="MD-003" className={inputCls} />
@@ -331,26 +384,13 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
                     <p className={`mt-1 text-2xs ${ctrlDates.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>{ctrlDates.message}</p>
                   )}
                 </div>
-                {champDuree('dureeVol', 'Durée vol')}
-                {champDuree('dureeEscale', 'Durée escale')}
-
-                <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
-                  labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
-
-                <div>
-                  <label className={labelCls}>Aéroport départ</label>
-                  <input type="text" value={vol.aeroportDepart} onChange={(e) => setV('aeroportDepart', e.target.value)} placeholder="TNR" className={inputCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Aéroport arrivée</label>
-                  <input type="text" value={vol.aeroportArrivee} onChange={(e) => setV('aeroportArrivee', e.target.value)} placeholder="CDG" className={inputCls} />
-                </div>
                 <div>
                   <label className={labelCls}>Devise</label>
-                  <select value={vol.devise} onChange={(e) => setV('devise', e.target.value)} className={inputCls}>
-                    <option value="EUR">EUR</option>
-                    <option value="USD">USD</option>
-                    <option value="MGA">MGA</option>
+                  <select value={vol.devise} onChange={(e) => {
+                    const t = taux.parametre(e.target.value);
+                    setVol((prev) => ({ ...prev, devise: e.target.value, ...(t ? { tauxEchange: t } : {}) }));
+                  }} className={inputCls}>
+                    {taux.codes.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
                 <div>
@@ -359,6 +399,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
                   </label>
                   <input type="number" min="0" value={vol.tauxEchange} onChange={(e) => setV('tauxEchange', Number(e.target.value))}
                     className={`${inputCls} text-right tabular-nums`} />
+                  <AideTauxParDefaut devise={vol.devise} taux={vol.tauxEchange} onReprendre={(t) => setV('tauxEchange', t)} />
                 </div>
               </div>
             </section>
@@ -366,7 +407,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
             {/* ── Articles ── */}
             <section className="border-t border-slate-200 px-6 py-5">
               {titreSection('Articles', <>
-                Prix d'achat unitaire TTC en {vol.devise} · commission initialisée à {fmtNombre(commissionPct)} % (entête), modifiable par ligne
+                Prix d'achat unitaire TTC en {vol.devise} · commission initialisée à {fmtNombre(commissionPct)} % (par défaut), modifiable par ligne
                 {apercu.avecTotal && <> · le client verra les autres prix « Inclus »</>}
               </>)}
               <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -438,7 +479,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
                                 <div className="flex items-center justify-end gap-1">
                                   {modifiePct && (
                                     <button type="button" disabled={!s.retenu} onClick={() => setA(a.id, { commissionPct: String(commissionPct) })}
-                                      title={`Revenir au % de l'entête (${fmtNombre(commissionPct)} %)`} aria-label="Revenir au % de l'entête"
+                                      title={`Revenir au % par défaut (${fmtNombre(commissionPct)} %)`} aria-label="Revenir au % par défaut"
                                       className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-700 disabled:opacity-50">
                                       <FiRotateCcw size={12} />
                                     </button>
@@ -462,7 +503,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prospectionEnte
                               {a.type === 'BILLET' ? (
                                 <select value={s.classe} disabled={!s.retenu} onChange={(e) => setA(a.id, { classe: e.target.value })}
                                   aria-label="Classe" className={cellSelect}>
-                                  {CLASSES_VOL.map((c) => <option key={c} value={c}>{c}</option>)}
+                                  {CLASSES_VOL.map((c) => <option key={c} value={c}>{libelleClasse(c)}</option>)}
                                 </select>
                               ) : vide}
                             </td>

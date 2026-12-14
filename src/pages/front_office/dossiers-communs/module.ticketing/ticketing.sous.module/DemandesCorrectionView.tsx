@@ -76,8 +76,9 @@ export default function DemandesCorrectionView() {
 
   const ouvrirBillet = (d: DemandeCorrectionListe) => {
     const be = d.billetLigne?.billetEntete;
-    if (!be?.devisId) return;
-    navigate(`/dossiers-communs/ticketing/pages/billet/${be.devisId}${be.prospectionEnteteId ? `?prospectionEnteteId=${be.prospectionEnteteId}` : ''}`);
+    // Refonte : page de la réservation, routée sur son id
+    if (!be?.id) return;
+    navigate(`/dossiers-communs/ticketing/pages/billet/${be.id}`);
   };
 
   const ongletCls = (o: Onglet) =>

@@ -27,10 +27,10 @@ export default function EnTeteDossier<T extends string>({
 }: EnTeteDossierProps<T>) {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 pb-2">
-      <FilEtapes items={etapes} />
+      {etapes.length > 0 && <FilEtapes items={etapes} />}
       {onglets && ongletActif != null && onOngletChange && (
         <>
-          <span className="hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true" />
+          {etapes.length > 0 && <span className="hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true" />}
           <div className="-mb-2 flex self-stretch">
             <SousOnglets onglets={onglets} actif={ongletActif} onChange={onOngletChange} accent={accent} />
           </div>

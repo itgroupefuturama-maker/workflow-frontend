@@ -1,14 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Building2, ChevronDown, Percent, Plane, XCircle } from 'lucide-react';
 import { fmtAriary, fmtNombre } from '../../../../../../utils/format';
+import type { BilletLigne } from '../../../../../../app/front_office/billetSlice';
 
 const TYPE_VOL: Record<string, string> = {
   LONG_COURRIER: 'Long courrier',
-  NATIONAL: 'Vol national',
+  NATIONAL: 'Vol intérieur',
+  INTERIEUR: 'Vol intérieur',
   REGIONAL: 'Vol régional',
+  ETHIOPIAN_AIRLINES: 'Ethiopian Airlines',
+  BOHRA_FARE_KQ: 'Bohra fare KQ',
+  DUBAI_MUMBAI: 'Dubai et Mumbai',
+  TRAVELEX_FLORA_INDIA: 'Travelex & Flora India',
 };
 
 interface BilletInfoCardsProps {
+  /** Client facturé déjà affiché en haut de la page (onglet du dossier) : bloc « Facturé à » masqué */
+  masquerFactureA?: boolean;
   billet: any;
   clientFacture: any;
   dossier: any;
@@ -19,7 +27,7 @@ interface BilletInfoCardsProps {
  * Met en avant la compagnie, le client facturé et la commission appliquée ;
  * le reste (entête, date, contact, totaux…) est dans le panneau « Plus d'infos ».
  */
-const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture, dossier }) => {
+const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture, dossier, masquerFactureA = false }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const isAnnule = !!billet?.raisonAnnul;
@@ -40,14 +48,25 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
 
   if (!billet) return null;
 
-  const compagnie = billet?.prospectionEntete?.fournisseur?.libelle;
-  const ecart = Number(billet?.commissionAppliquer ?? 0) - Number(billet?.commissionPropose ?? 0);
+  // Refonte : plusieurs compagnies par réservation, commission sur chaque ligne
+  const lignesBillet: BilletLigne[] = billet?.billetLigne ?? [];
+  const compagnies: string[] = billet?.compagnies?.length
+    ? (billet.compagnies as { fournisseur: { libelle: string } }[]).map((c) => c.fournisseur.libelle)
+    : [...new Set(lignesBillet.map((l) => l.prospectionLigne?.fournisseur?.libelle).filter((x): x is string => !!x))];
+  const compagnie = compagnies.length ? compagnies.join(' · ') : billet?.prospectionEntete?.fournisseur?.libelle;
+  const pcts = lignesBillet
+    .filter((l) => !l.billetLigneAllerId && !l.prospectionLigne?.packageGroupeId && l.prospectionLigne?.commissionAppliquer != null)
+    .map((l) => Number(l.prospectionLigne!.commissionAppliquer));
+  const commissionTexte = pcts.length
+    ? (Math.min(...pcts) === Math.max(...pcts) ? fmtNombre(pcts[0]) : `${fmtNombre(Math.min(...pcts))} à ${fmtNombre(Math.max(...pcts))}`)
+    : fmtNombre(billet?.commissionAppliquer);
+  const ecart = pcts.length ? 0 : Number(billet?.commissionAppliquer ?? 0) - Number(billet?.commissionPropose ?? 0);
 
   // Les valeurs vides ou nulles sont masquées plutôt qu'affichées « — », « 0 » ou « undefined ».
   const hasNumber = (v: unknown) => v !== null && v !== undefined && v !== '' && Number(v) !== 0;
   const details = [
-    { label: 'N° billet',           value: billet?.numeroBillet },
-    { label: 'En-tête',             value: billet?.prospectionEntete?.numeroEntete },
+    { label: 'N° réservation',      value: billet?.numeroBillet },
+    { label: 'Devis',               value: billet?.devis?.reference },
     { label: 'Créé le',             value: billet?.createdAt ? new Date(billet.createdAt).toLocaleDateString('fr-FR') : null },
     { label: 'Type de vol',         value: billet?.typeVol ? (TYPE_VOL[billet.typeVol] ?? billet.typeVol) : null },
     { label: 'Type de passager',    value: billet?.typePassager },
@@ -67,14 +86,14 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
             <Plane size={16} aria-hidden="true" />
           </div>
           <div className="min-w-0 leading-tight">
-            <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Compagnie</p>
+            <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">{compagnies.length > 1 ? 'Compagnies' : 'Compagnie'}</p>
             <div className="flex items-center gap-1.5">
               <span className="max-w-[220px] truncate text-sm font-bold text-slate-900" title={compagnie}>
                 {compagnie ?? '—'}
               </span>
-              {billet?.prospectionEntete?.numeroEntete && (
+              {billet?.numeroBillet && (
                 <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-2xs font-semibold text-slate-600">
-                  {billet.prospectionEntete.numeroEntete}
+                  {billet.numeroBillet}
                 </span>
               )}
             </div>
@@ -82,23 +101,23 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
         </div>
 
         {/* Facturé à */}
-        <div className="flex min-w-0 flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight">
+        {!masquerFactureA && <div className="flex min-w-0 flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight">
           <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Facturé à</p>
           <span className="inline-flex max-w-[180px] items-center gap-1 truncate text-sm font-bold text-slate-800" title={clientFacture?.libelle}>
             <Building2 size={13} className="shrink-0 text-slate-500" aria-hidden="true" />
             {clientFacture?.libelle ?? '—'}
           </span>
-        </div>
+        </div>}
 
         {/* Commission appliquée */}
         <div
           className="flex flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight"
-          title={`Commission proposée : ${fmtNombre(billet?.commissionPropose)} %`}
+          title={pcts.length ? 'Commission appliquée des lignes' : `Commission proposée : ${fmtNombre(billet?.commissionPropose)} %`}
         >
           <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Comm. appliquée</p>
           <div className="flex items-baseline gap-1.5">
             <span className="inline-flex items-center gap-0.5 text-sm font-bold text-emerald-700">
-              {fmtNombre(billet?.commissionAppliquer)}
+              {commissionTexte}
               <Percent size={12} aria-hidden="true" />
             </span>
             {ecart !== 0 && !Number.isNaN(ecart) && (

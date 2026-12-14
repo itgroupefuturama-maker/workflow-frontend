@@ -1,26 +1,34 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { messageErreurApi } from '../../../../../components/modals/commissionEntete';
 import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
-import { FiX, FiSave, FiChevronDown, FiChevronRight, FiCopy } from 'react-icons/fi';
+import { FiX, FiSave } from 'react-icons/fi';
 import { toast } from '../../../../../components/Toast/toast';
 import Button from '../../../../../components/ui/Button';
 import { useEscapeKey } from '../../../../../hooks/useEscapeKey';
 import { useItineraireCascade } from '../../../../../hooks/useItineraireCascade';
 import ItineraireCascadeFields from '../../../../../components/ItineraireCascadeFields';
 import ChampsRetour from './ChampsRetour';
-import { saisieRetourVide, validerSaisieRetour, versPayloadRetour, type SaisieRetour } from './retour';
+import { saisieRetourVide, useDureesRetourSuiventAller, validerSaisieRetour, versPayloadRetour, type SaisieRetour } from './retour';
 
 import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { calculerPrixLigne } from './calculPrixLigne';
 import { Plane } from 'lucide-react';
 import { ligneBloqueeParCredit, type CreditEtat } from '../../../../../components/clientPanel/credit/credit';
 import { ApercuCreditLigne } from '../../../../../components/clientPanel/credit/IndicateursCredit';
+import ChampsConditions from './ChampsConditions';
+import { commissionApercu, conditionsVides, validerConditions, type ConditionsLigne } from './conditionsLigne';
+import { aeroportsVides, ChampAeroportTerminal, ChampEscale, defautsItineraire } from './AeroportsLigne';
+import { useAppliqueeSuitProposee, useCommissionProposee } from './commissionGrille';
+import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
+import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
+import AideTauxParDefaut from '../../../../../components/tauxChange/AideTauxParDefaut';
 interface AddProspectionLigneModalProps {
   isOpen: boolean;
   onClose: () => void;
   servicesDisponibles: any[];
   onSave: (payload: any) => Promise<void>;
-  commissionAppliquer?: number;
+  /** Compagnie, type de vol, crédit, commissions pré-remplis (refonte : plus d'en-tête) */
+  conditionsInitiales?: ConditionsLigne;
   /** Crédit Odoo du client : aperçu « crédit après cette ligne » */
   credit?: CreditEtat;
 }
@@ -30,17 +38,19 @@ export default function AddProspectionLigneModal({
   onClose,
   servicesDisponibles,
   onSave,
-  commissionAppliquer = 0,
+  conditionsInitiales,
   credit,
 }: AddProspectionLigneModalProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [serviceValues, setServiceValues] = useState<{ serviceSpecifiqueId: string; valeur: string }[]>([]);
   const cascade = useItineraireCascade();
+  // Taux proposé : paramètre « Devises et taux » de la devise, modifiable (2026-12-14_TAUX_CHANGE_PAR_DEFAUT)
+  const tauxDefaut = useTauxParDefaut();
 
-  const [showJson, setShowJson] = useState(false);
   // Case « avec retour » : l'aller et son retour sont créés ensemble (prix de l'aller = prix aller-retour)
   const [avecRetour, setAvecRetour] = useState(false);
   const [saisieRetour, setSaisieRetour] = useState<SaisieRetour>(saisieRetourVide());
+  const [conditions, setConditions] = useState<ConditionsLigne>(conditionsInitiales ?? conditionsVides());
 
   const [form, setForm] = useState({
     nombre: 1,
@@ -59,7 +69,7 @@ export default function AddProspectionLigneModal({
     puServiceCompagnieDevise: 0,
     puPenaliteCompagnieDevise: 0,
     devise: 'EUR',
-    tauxEchange: 4900,
+    tauxEchange: tauxDefaut.propose('EUR'),
     montantBilletCompagnieDevise: 0,
     montantServiceCompagnieDevise: 0,
     montantPenaliteCompagnieDevise: 0,
@@ -70,10 +80,18 @@ export default function AddProspectionLigneModal({
     tauxTaxe: 0,
     montantTaxeDevise: 0,
     montantTaxeAriary: 0,
-    aeroportDepart: '',
-    aeroportArrivee: '',
+    ...aeroportsVides(),
     modePaiement: 'COMPTANT' as 'COMPTANT' | 'CREDIT' | 'CHEQUE' | 'VIREMENT',
   });
+
+  // Commission proposée par la grille dès que le prix est saisi ; l'appliquée la suit tant qu'elle n'est pas changée
+  const apercuProposee = useCommissionProposee({
+    typeVol: conditions.typeVol, typePassager: form.typePassager, classe: form.classe, credit: conditions.credit,
+    puBilletCompagnieDevise: form.puBilletCompagnieDevise, tauxEchange: form.tauxEchange,
+  }, isOpen);
+  useAppliqueeSuitProposee(apercuProposee, conditions, (maj) => setConditions((c) => maj(c)));
+  // Retour : durée de vol et d'escale reprises de l'aller (modifiables)
+  useDureesRetourSuiventAller(form, avecRetour ? saisieRetour : null, (maj) => setSaisieRetour((r) => maj(r)));
 
   // Init services
   useEffect(() => {
@@ -100,7 +118,7 @@ export default function AddProspectionLigneModal({
         puServiceCompagnieDevise: 0,
         puPenaliteCompagnieDevise: 0,
         devise: 'EUR',
-        tauxEchange: 4900,
+        tauxEchange: tauxDefaut.propose('EUR'),
         montantBilletCompagnieDevise: 0,
         montantServiceCompagnieDevise: 0,
         montantPenaliteCompagnieDevise: 0,
@@ -111,14 +129,14 @@ export default function AddProspectionLigneModal({
         tauxTaxe: 0,
         montantTaxeDevise: 0,
         montantTaxeAriary: 0,
-        aeroportDepart: '',
-        aeroportArrivee: '',
+        ...aeroportsVides(),
         modePaiement: 'COMPTANT',
       });
       setServiceValues(servicesDisponibles.map((s) => ({ serviceSpecifiqueId: s.id, valeur: '' })));
       setIsSaving(false);
       setAvecRetour(false);
       setSaisieRetour(saisieRetourVide());
+      setConditions(conditionsInitiales ?? conditionsVides());
       cascade.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,6 +152,11 @@ export default function AddProspectionLigneModal({
     }));
   }, [cascade.villeDepartId, cascade.selectedItineraire]);
 
+  // Itinéraire choisi : aéroports (pré-sélectionnés s'il n'y en a qu'un), terminal, durée de vol, escale
+  useEffect(() => {
+    setForm((prev) => ({ ...prev, ...defautsItineraire(cascade.itineraireDetail) }));
+  }, [cascade.itineraireDetail]);
+
   // Calcul durée vol auto
   // useEffect(() => {
   //   const duree = calculerDureeVol(form.dateHeureDepart, form.dateHeureArrive);
@@ -145,10 +168,10 @@ export default function AddProspectionLigneModal({
   // Calculs Ariary & commissions (dérivés, pas dans le form)
   // Après les useEffect, remplacer les calculs dérivés par :
   // ─── Calcul unique (aperçu pendant la saisie) — voir calculPrixLigne.ts ───
-  const commissionPct = Number(commissionAppliquer) || 0;
+  const commissionPct = commissionApercu(conditions);
   const {
     taux, mtBilletCieDevise, mtServiceCieDevise, mtPenaliteCieDevise, mtPenaliteClientDevise, puBilletCieAriary: puBilletAriary,
-    puServiceCieAriary: puServiceAriary, puPenaliteCieAriary: puPenaliteAriary, mtBilletCieAriary, mtServiceCieAriary,
+    puServiceCieAriary: puServiceAriary, mtBilletCieAriary, mtServiceCieAriary,
     mtPenaliteCieAriary, tauxTaxe, montantTaxeDevise, montantTaxeAriary,
     facteur, mtBilletClientDevise, mtServiceClientDevise, mtBilletClientAriary,
     mtServiceClientAriary, mtPenaliteClientAriary, commissionEnDevise, commissionEnAriary,
@@ -203,6 +226,7 @@ export default function AddProspectionLigneModal({
       return;
     }
     if (avecRetour && !validerSaisieRetour(saisieRetour, form.dateHeureArrive || form.dateHeureDepart, (m) => toast.error(m))) return;
+    if (!validerConditions(conditions, (m) => toast.error(m))) return;
     if (depasseCredit) {
       toast.error('Avec cette ligne, le client dépasserait sa limite de crédit.', 'Limite de crédit dépassée');
     }
@@ -211,6 +235,7 @@ export default function AddProspectionLigneModal({
     try {
       await onSave({
         ...form,
+        conditions,
         dateHeureDepart: new Date(form.dateHeureDepart).toISOString(),
         dateHeureArrive: form.dateHeureArrive ? new Date(form.dateHeureArrive).toISOString() : null,
         // Le backend exige du texte (400 avec null) : '' si non renseigné.
@@ -233,64 +258,6 @@ export default function AddProspectionLigneModal({
   };
 
 
-  // Juste avant le return, après les calculs dérivés
-  const previewPayload = {
-    prospectionEnteteId: '(sera ajouté automatiquement)',
-    departId:      form.departId      || '—',
-    destinationId: form.destinationId || '—',
-    numeroVol:     form.numeroVol     || '—',
-    avion:         form.avion         || null,
-    itineraire:    form.itineraire    || null,
-    classe:        form.classe,
-    typePassager:  form.typePassager,
-    dateHeureDepart: form.dateHeureDepart ? new Date(form.dateHeureDepart).toISOString() : '—',
-    dateHeureArrive: form.dateHeureArrive ? new Date(form.dateHeureArrive).toISOString() : null,
-    dureeVol:    form.dureeVol    || null,
-    dureeEscale: form.dureeEscale || null,
-    devise:      form.devise,
-    tauxEchange: taux,
-    nombre:      form.nombre,
-
-    puBilletCompagnieDevise:   form.puBilletCompagnieDevise,
-    puServiceCompagnieDevise:  form.puServiceCompagnieDevise,
-    puPenaliteCompagnieDevise: form.puPenaliteCompagnieDevise,
-
-    montantBilletCompagnieDevise:   form.montantBilletCompagnieDevise,
-    montantServiceCompagnieDevise:  form.montantServiceCompagnieDevise,
-    montantPenaliteCompagnieDevise: form.montantPenaliteCompagnieDevise,
-
-    montantBilletClientDevise:   form.montantBilletClientDevise,
-    montantServiceClientDevise:  form.montantServiceClientDevise,
-    montantPenaliteClientDevise: form.montantPenaliteClientDevise,
-
-    puBilletCompagnieAriary:   puBilletAriary,
-    puServiceCompagnieAriary:  puServiceAriary,
-    puPenaliteCompagnieAriary: puPenaliteAriary,
-
-    montantBilletCompagnieAriary:   mtBilletCieAriary,
-    montantServiceCompagnieAriary:  mtServiceCieAriary,
-    montantPenaliteCompagnieAriary: mtPenaliteCieAriary,
-
-    montantBilletClientAriary:   mtBilletClientAriary,
-    montantServiceClientAriary:  mtServiceClientAriary,
-    montantPenaliteClientAriary: mtPenaliteClientAriary,
-
-    commissionEnDevise,
-    commissionEnAriary,
-
-    tauxTaxe,
-    montantTaxeDevise,
-    montantTaxeAriary,
-    aeroportDepart:    form.aeroportDepart || null,
-    aeroportArrivee:   form.aeroportArrivee || null,
-
-    modePaiement: form.modePaiement,
-
-    services: serviceValues.map((s) => ({
-      serviceSpecifiqueId: s.serviceSpecifiqueId,
-      valeur: s.valeur.trim() || 'false',
-    })),
-  };
 
   useEscapeKey(isOpen && !isSaving, onClose);
 
@@ -302,7 +269,7 @@ export default function AddProspectionLigneModal({
   const numberCls = `${inputCls} text-right tabular-nums`;
   const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
   const aideCls = 'mt-1 text-2xs text-slate-400 tabular-nums';
-  const dureeCls = `h-9 w-11 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm tabular-nums ${focusCls}`;
+  const dureeCls = `h-9 w-11 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm tabular-nums text-slate-900 ${focusCls}`;
   const thCls = 'px-3 py-2 text-2xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap';
   const tdNum = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
   const requis = <span className="text-red-500">*</span>;
@@ -366,7 +333,9 @@ export default function AddProspectionLigneModal({
           </span>
           <div className="relative leading-tight">
             <h2 id="titre-nouvelle-ligne" className="text-sm font-semibold text-white">Nouvelle ligne de prospection</h2>
-            <p className="text-2xs text-ciel-clair/80">Commission de l'entête : {fmtNombre(commissionPct)} %</p>
+            <p className="text-2xs text-ciel-clair/80">
+              {conditions.commissionAppliquer.trim() ? `Commission appliquée : ${fmtNombre(commissionPct)} %` : 'Commission calculée dès que le prix est saisi'}
+            </p>
           </div>
           <button onClick={onClose} disabled={isSaving} aria-label="Fermer"
             className="relative ml-auto rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white">
@@ -375,10 +344,43 @@ export default function AddProspectionLigneModal({
         </header>
 
         <div className="flex-1 overflow-y-auto">
+          {/* ── Compagnie et commission (refonte : sur la ligne) ── */}
+          <section className="px-6 py-4">
+            {titreSection('Compagnie')}
+            <div className="xl:max-w-4xl">
+              <ChampsConditions value={conditions} onChange={setConditions} disabled={isSaving} partie="conditions" />
+            </div>
+          </section>
+
           {/* ── Vol et passagers ── */}
-          <section className="px-6 py-5">
+          <section className="border-t border-slate-200 px-6 py-5">
             {titreSection('Vol et passagers')}
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+              <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
+                labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
+
+              <div>
+                <label className={labelCls}>Aéroport départ · terminal {requis}</label>
+                <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
+                  id={form.aeroportDepartId} texte={form.aeroportDepart} terminal={form.terminalDepart} inputCls={inputCls} placeholder="TNR"
+                  onChange={(v) => setForm((f) => ({ ...f, aeroportDepartId: v.id, aeroportDepart: v.texte, terminalDepart: v.terminal }))} />
+              </div>
+              <div>
+                <label className={labelCls}>Aéroport arrivée · terminal {requis}</label>
+                <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
+                  id={form.aeroportArriveeId} texte={form.aeroportArrivee} terminal={form.terminalArrivee} inputCls={inputCls} placeholder="CDG"
+                  onChange={(v) => setForm((f) => ({ ...f, aeroportArriveeId: v.id, aeroportArrivee: v.texte, terminalArrivee: v.terminal }))} />
+              </div>
+
+              {/* Repris de l'itinéraire : modifiables */}
+              {champDuree('dureeVol', 'Durée vol')}
+              <div>
+                <label className={labelCls}>Escale</label>
+                <ChampEscale id={form.aeroportEscaleId} texte={form.aeroportEscale} inputCls={inputCls}
+                  onChange={(v) => setForm((f) => ({ ...f, aeroportEscaleId: v.id, aeroportEscale: v.texte, ...(v.id ? {} : { dureeEscale: '' }) }))} />
+              </div>
+              {champDuree('dureeEscale', 'Durée escale')}
+
               <div>
                 <label className={labelCls}>N° vol {requis}</label>
                 <input type="text" value={form.numeroVol} onChange={(e) => set('numeroVol', e.target.value)} placeholder="MD-003" className={inputCls} />
@@ -404,20 +406,7 @@ export default function AddProspectionLigneModal({
                   <p className={`mt-1 text-2xs ${ctrlDates.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>{ctrlDates.message}</p>
                 )}
               </div>
-              {champDuree('dureeVol', 'Durée vol')}
-              {champDuree('dureeEscale', 'Durée escale')}
 
-              <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
-                labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
-
-              <div>
-                <label className={labelCls}>Aéroport départ {requis}</label>
-                <input type="text" value={form.aeroportDepart} onChange={(e) => set('aeroportDepart', e.target.value)} placeholder="CDG" className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>Aéroport arrivée {requis}</label>
-                <input type="text" value={form.aeroportArrivee} onChange={(e) => set('aeroportArrivee', e.target.value)} placeholder="JFK" className={inputCls} />
-              </div>
               <div>
                 <label className={labelCls}>Nb passagers</label>
                 <input type="number" min="1" value={form.nombre} onChange={(e) => set('nombre', Number(e.target.value))} className={numberCls} />
@@ -425,10 +414,7 @@ export default function AddProspectionLigneModal({
               <div>
                 <label className={labelCls}>Classe</label>
                 <select value={form.classe} onChange={(e) => set('classe', e.target.value)} className={inputCls}>
-                  <option value="ECONOMIE">Économie</option>
-                  <option value="BUSINESS">Business</option>
-                  <option value="PREMIUM">Premium</option>
-                  <option value="PREMIERE">Première</option>
+                  {OPTIONS_CLASSE_VOL.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
               </div>
               <div>
@@ -437,15 +423,6 @@ export default function AddProspectionLigneModal({
                   <option value="ADULTE">Adulte</option>
                   <option value="ENFANT">Enfant</option>
                   <option value="BEBE">Bébé</option>
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Mode de paiement</label>
-                <select value={form.modePaiement} onChange={(e) => set('modePaiement', e.target.value)} className={inputCls}>
-                  <option value="COMPTANT">Comptant</option>
-                  <option value="CREDIT">Crédit</option>
-                  <option value="CHEQUE">Chèque</option>
-                  <option value="VIREMENT">Virement</option>
                 </select>
               </div>
             </div>
@@ -463,7 +440,7 @@ export default function AddProspectionLigneModal({
               <div className="mt-3">
                 <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={isSaving}
                   finAller={form.dateHeureArrive || form.dateHeureDepart || null}
-                  trajet={{ villeDepart: villeArrivee, villeArrivee: villeDepart, aeroportDepart: form.aeroportArrivee, aeroportArrivee: form.aeroportDepart }} />
+                  trajet={{ villeDepart: villeArrivee, villeArrivee: villeDepart, villeDepartId: form.destinationId, villeArriveeId: form.departId }} />
               </div>
             )}
           </section>
@@ -474,15 +451,18 @@ export default function AddProspectionLigneModal({
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
               <div>
                 <label className={labelCls}>Devise</label>
-                <select value={form.devise} onChange={(e) => set('devise', e.target.value)} className={inputCls}>
-                  <option value="EUR">EUR</option>
-                  <option value="USD">USD</option>
-                  <option value="MGA">MGA</option>
+                <select value={form.devise} onChange={(e) => {
+                  // Nouvelle devise : son taux paramétré est proposé (l'ancien ne vaut plus rien)
+                  const t = tauxDefaut.parametre(e.target.value);
+                  setForm((prev) => ({ ...prev, devise: e.target.value, ...(t ? { tauxEchange: t } : {}) }));
+                }} className={inputCls}>
+                  {tauxDefaut.codes.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div>
                 <label className={labelCls}>Taux de change {requis}</label>
                 <input type="number" value={form.tauxEchange} onChange={(e) => set('tauxEchange', Number(e.target.value))} className={numberCls} />
+                <AideTauxParDefaut devise={form.devise} taux={form.tauxEchange} onReprendre={(t) => set('tauxEchange', t)} />
               </div>
               <div>
                 <label className={labelCls}>PU billet Cie {requis}</label>
@@ -561,6 +541,37 @@ export default function AddProspectionLigneModal({
             </div>
           </section>
 
+          {/* ── Commission (connue une fois le prix saisi) et limite de crédit, côte à côte ── */}
+          <section className="border-t border-slate-200 px-6 py-5">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <div>
+                {titreSection('Commission', 'Proposée par la grille selon le prix ; l’appliquée la reprend et reste modifiable')}
+                <ChampsConditions value={conditions} onChange={setConditions} disabled={isSaving} proposee={apercuProposee} partie="commission" />
+                <dl className="mt-3 grid grid-cols-2 gap-4 rounded-lg bg-slate-50 px-3 py-2.5"
+                  title={`Aperçu au taux de ${fmtNombre(taux)} Ar. Les montants définitifs sont calculés par le serveur.`}>
+                  {([
+                    ['Commission', commissionEnDevise, commissionEnAriary, commissionEnDevise < 0 ? 'text-red-600' : 'text-emerald-700'],
+                    ['Total client TTC', totalClientDevise, montantClientTTC, 'text-slate-900'],
+                  ] as const).map(([label, devise, ariary, couleur]) => (
+                    <div key={label}>
+                      <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-400">{label}</dt>
+                      <dd className={`text-sm font-semibold tabular-nums ${couleur}`}>
+                        {fmtDevise(devise)} <span className="text-xs font-normal text-slate-400">{form.devise}</span>
+                        <span className="block text-2xs font-normal text-slate-400">{fmtAriary(ariary)} Ar</span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              {credit && (
+                <div>
+                  {titreSection('Limite de crédit')}
+                  <ApercuCreditLigne etat={credit} montant={montantClientTTC} />
+                </div>
+              )}
+            </div>
+          </section>
+
           {/* ── Services spécifiques ── */}
           {servicesDisponibles.length > 0 && (
             <section className="border-t border-slate-200 px-6 py-5">
@@ -598,50 +609,16 @@ export default function AddProspectionLigneModal({
             </section>
           )}
 
-          {/* ── Données envoyées (aide au développement) — uniquement en local (npm run dev), jamais en production ── */}
-          {import.meta.env.DEV && (
-          <section className="border-t border-slate-200 px-6 py-3">
-            <button type="button" onClick={() => setShowJson((prev) => !prev)} aria-expanded={showJson}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-700">
-              {showJson ? <FiChevronDown size={13} /> : <FiChevronRight size={13} />}
-              Données envoyées au serveur (JSON)
-            </button>
-            {showJson && (
-              <div className="relative mt-3">
-                <button type="button" onClick={() => { navigator.clipboard.writeText(JSON.stringify(previewPayload, null, 2)); toast.success('JSON copié'); }}
-                  className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-slate-700 px-2.5 py-1 text-xs text-white hover:bg-slate-600">
-                  <FiCopy size={12} /> Copier
-                </button>
-                <pre className="max-h-[400px] overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-4 font-mono text-xs text-emerald-300">
-                  {JSON.stringify(previewPayload, null, 2)}
-                </pre>
-              </div>
-            )}
-          </section>
-          )}
         </div>
 
-        {/* ── Pied : crédit, totaux, actions ── */}
-        <footer className="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-3 border-t border-slate-200 bg-slate-50/60 px-6 py-3">
-          <dl className="flex flex-wrap items-center gap-x-8 gap-y-2" title={`Aperçu au taux de ${fmtNombre(taux)} Ar. Les montants définitifs sont calculés par le serveur.`}>
-            {([
-              ['Commission', commissionEnDevise, commissionEnAriary, commissionEnDevise < 0 ? 'text-red-600' : 'text-emerald-700'],
-              ['Total client TTC', totalClientDevise, montantClientTTC, 'text-slate-900'],
-            ] as const).map(([label, devise, ariary, couleur]) => (
-              <div key={label}>
-                <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-400">{label}</dt>
-                <dd className={`text-sm font-semibold tabular-nums ${couleur}`}>
-                  {fmtDevise(devise)} <span className="text-xs font-normal text-slate-400">{form.devise}</span>
-                  <span className="ml-2 text-2xs font-normal text-slate-400">{fmtAriary(ariary)} Ar</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {credit && (
-            <div className="min-w-0 max-w-md flex-1">
-              <ApercuCreditLigne etat={credit} montant={montantClientTTC} />
-            </div>
-          )}
+        {/* ── Pied : rappel des totaux et actions (la limite de crédit est dans la section Commission) ── */}
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-200 bg-slate-50/60 px-6 py-2.5">
+          <p className="text-xs text-slate-500 tabular-nums">
+            Commission <span className={`font-semibold ${commissionEnDevise < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{fmtDevise(commissionEnDevise)} {form.devise}</span>
+            <span className="mx-2 text-slate-300">·</span>
+            Total client TTC <span className="font-semibold text-slate-900">{fmtDevise(totalClientDevise)} {form.devise}</span>
+            <span className="ml-1 text-slate-400">({fmtAriary(montantClientTTC)} Ar)</span>
+          </p>
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" onClick={onClose} disabled={isSaving}>Annuler</Button>
             <Button onClick={handleSubmit} disabled={isSaving}

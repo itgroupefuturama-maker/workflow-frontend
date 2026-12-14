@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from '../service/Axios';
+import type { Itineraire } from '../app/front_office/parametre_ticketing/itineraireSlice';
 
 export interface PaysOption {
   id: string;
@@ -193,9 +194,22 @@ export function useItineraireCascade() {
     [villeArriveeOptions, itineraireId]
   );
 
+  // Fiche complète de l'itinéraire choisi : aéroports des villes, durée de vol, escale — valeurs par défaut
+  // des lignes (les routes /options ne les renvoient pas). null tant qu'elle n'est pas chargée.
+  const [detail, setDetail] = useState<Itineraire | null>(null);
+  useEffect(() => {
+    if (!itineraireId) return;
+    let actif = true;
+    axios.get(`/itineraire/${itineraireId}`)
+      .then((res) => { if (actif) setDetail((res.data?.data ?? res.data) as Itineraire); })
+      .catch(() => { /* pas de valeurs par défaut : la saisie reste libre */ });
+    return () => { actif = false; };
+  }, [itineraireId]);
+  const itineraireDetail = detail && detail.id === itineraireId ? detail : null;
+
   return {
     paysDepartOptions, villeDepartOptions, paysArriveeOptions, villeArriveeOptions,
-    paysDepartId, villeDepartId, paysArriveeId, itineraireId, selectedItineraire,
+    paysDepartId, villeDepartId, paysArriveeId, itineraireId, selectedItineraire, itineraireDetail,
     loading, erreurPaysDepart,
     /** Recharge les pays de départ (ex. après la création d'un itinéraire) */
     rechargerPaysDepart: loadPaysDepart,

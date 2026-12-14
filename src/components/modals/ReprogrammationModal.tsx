@@ -22,6 +22,7 @@ import { selectServicesByType, type ServicePreference } from '../../app/front_of
 import { toast } from '../Toast/toast';
 import Button from '../ui/Button';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { OPTIONS_CLASSE_VOL } from '../../app/front_office/classeVol';
 
 interface Props {
   isOpen: boolean;
@@ -49,12 +50,7 @@ interface FraisSaisie {
   aLaChargeDe: ALaChargeDe | null;
 }
 
-const CLASSES = [
-  { value: 'ECONOMIE', label: 'Économie' },
-  { value: 'PREMIUM', label: 'Premium' },
-  { value: 'BUSINESS', label: 'Business' },
-  { value: 'FIRST', label: 'First' },
-];
+const CLASSES = OPTIONS_CLASSE_VOL;
 const classeRank = (c?: string | null) => CLASSES.findIndex((x) => x.value === c);
 const classeLabel = (c?: string | null) => CLASSES.find((x) => x.value === c)?.label || c || '—';
 

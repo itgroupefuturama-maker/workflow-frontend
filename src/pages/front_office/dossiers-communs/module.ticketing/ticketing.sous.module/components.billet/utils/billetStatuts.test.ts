@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   estLectureSeule,
   libelleDossier,
+  libelleFacture,
   libelleLigne,
   messageRenvoiOdoo,
   motifBlocageApprouver,
   motifBlocageEmettre,
+  motifRefusConfirmation,
   peutAnnuler,
   peutMettreAJourResa,
   peutReprogrammer,
@@ -19,10 +21,19 @@ const ligne = (referenceLine: string, statut: string, etatOdoo = 'AUCUN', status
 
 const creer = { statut: 'CREER' };
 
-describe('Approuver', () => {
-  it("bloque tant qu'une ligne active est à réserver, avec la liste des lignes", () => {
-    const motif = motifBlocageApprouver(creer, [ligne('A_10', 'CREER'), ligne('B_10', 'FAIT')]);
-    expect(motif).toBe("Réservez d'abord toutes les lignes : A_10 (à réserver)");
+describe('Confirmer (ex-Approuver)', () => {
+  it('confirmation partielle : actif dès qu\'une ligne réservée est prête, même si une autre est à réserver', () => {
+    expect(motifBlocageApprouver(creer, [ligne('A_10', 'CREER'), ligne('B_10', 'FAIT')])).toBeNull();
+    expect(motifBlocageApprouver(creer, [ligne('A_10', 'CREER')])).toBe("Confirmez d'abord une ligne (bouton « Confirmer » de la ligne)");
+  });
+
+  it('étape du backend : seules ACCEPTEE_CLIENT et CONFIRMATION_REFUSEE se cochent', () => {
+    expect(motifRefusConfirmation(creer, { ...ligne('A_10', 'FAIT'), etape: 'ACCEPTEE_CLIENT' })).toBeNull();
+    expect(motifRefusConfirmation(creer, { ...ligne('A_10', 'FAIT'), etape: 'PRETE' })).toBe("Envoyez d'abord la ligne au client");
+    expect(motifRefusConfirmation(creer, { ...ligne('A_10', 'FAIT'), etape: 'ENVOYEE_CLIENT' })).toBe("En attente de l'accord du client");
+    expect(motifRefusConfirmation(creer, { ...ligne('A_10', 'FAIT', 'REJETE'), etape: 'CONFIRMATION_REFUSEE' })).toBeNull();
+    expect(motifRefusConfirmation(creer, { ...ligne('A_10', 'CREER'), etape: 'A_CONFIRMER' })).not.toBeNull();
+    expect(motifRefusConfirmation(creer, { ...ligne('A_10', 'FAIT'), etape: 'ACCEPTEE_CLIENT', emiseAilleurs: true })).toBe('Déjà émise par une autre réservation');
   });
 
   it('ignore les lignes annulées ou remplacées', () => {
@@ -35,8 +46,8 @@ describe('Approuver', () => {
   });
 
   it("bloqué quand toutes les ventes attendent Odoo ou sont validées", () => {
-    expect(motifBlocageApprouver(creer, [ligne('A_10', 'FAIT', 'ENVOYE')])).toBe("Vente en attente de la réponse d'Odoo");
-    expect(motifBlocageApprouver(creer, [ligne('A_10', 'FAIT', 'VALIDE')])).toBe('Aucune vente à envoyer à Odoo');
+    expect(motifBlocageApprouver(creer, [ligne('A_10', 'FAIT', 'ENVOYE')])).toBe("Confirmation en attente de la réponse d'Odoo");
+    expect(motifBlocageApprouver(creer, [ligne('A_10', 'FAIT', 'VALIDE')])).toBe('Aucune ligne à confirmer');
   });
 
   it('bloqué sur un dossier annulé', () => {
@@ -45,9 +56,9 @@ describe('Approuver', () => {
 });
 
 describe('Émettre', () => {
-  it('bloqué tant que les numéros ne sont pas saisis partout', () => {
-    const motif = motifBlocageEmettre(creer, [ligne('A_10', 'CLOTURER'), ligne('A_30', 'FAIT', 'VALIDE')]);
-    expect(motif).toContain('numéros de billet saisis : A_30');
+  it('émission partielle : actif dès qu\'une ligne a ses numéros, même si une autre est à saisir', () => {
+    expect(motifBlocageEmettre(creer, [ligne('A_10', 'CLOTURER'), ligne('A_30', 'FAIT', 'VALIDE')])).toBeNull();
+    expect(motifBlocageEmettre(creer, [ligne('A_30', 'FAIT', 'VALIDE')])).toContain('numéros de billet des lignes confirmées : A_30');
   });
 
   it('actif quand toutes les lignes actives sont CLOTURER et une est à envoyer (ou rejetée)', () => {
@@ -105,7 +116,7 @@ describe('Boutons de ligne', () => {
 
 describe('Libellés', () => {
   it('ligne : statut × etatOdoo', () => {
-    expect(libelleLigne(ligne('A_10', 'FAIT', 'REJETE'))).toEqual({ texte: 'Vente rejetée', ton: 'erreur' });
+    expect(libelleLigne(ligne('A_10', 'FAIT', 'REJETE'))).toEqual({ texte: 'Refusée par Odoo', ton: 'erreur' });
     expect(libelleLigne(ligne('A_10', 'CLOTURER', 'VALIDE')).texte).toBe('Émise');
     // Ligne remplacée par une modification (statut MODIFIER) : « Remplacée », plus « Annulée »
     expect(libelleLigne(ligne('A_10', 'MODIFIER')).texte).toBe('Remplacée');
@@ -126,6 +137,36 @@ describe('Libellés', () => {
 
   it('confirmation seulement hors CREER', () => {
     expect(messageRenvoiOdoo(creer)).toBeNull();
-    expect(messageRenvoiOdoo({ statut: 'FACTURE_REGLEE' })).toContain('renvoyée à Odoo');
+    expect(messageRenvoiOdoo({ statut: 'FACTURE_REGLEE' })).toContain('renvoyez-la au client');
+  });
+});
+
+describe('Flux du 10/12 : étapes après la validation Odoo', () => {
+  const l = (etape: string, statut = 'FAIT', etatOdoo = 'VALIDE') => ({ ...ligne('A_10', statut, etatOdoo), etape });
+  it('modifier sur place avant émission, reprogrammer seulement un billet émis', () => {
+    expect(peutMettreAJourResa(creer, l('VALIDEE_ODOO'))).toBe(true);
+    expect(peutMettreAJourResa(creer, l('ENVOYEE_CLIENT'))).toBe(true);
+    expect(peutMettreAJourResa(creer, l('A_EMETTRE', 'CLOTURER', 'AUCUN'))).toBe(false);
+    expect(peutReprogrammer(creer, l('ENVOYEE_CLIENT'))).toBe(false);
+    expect(peutReprogrammer(creer, l('EMISE', 'CLOTURER'))).toBe(true);
+  });
+  it('numéros de billet seulement après « Transformer en émission »', () => {
+    expect(peutSaisirNumeros(creer, l('VALIDEE_ODOO'))).toBe(false);
+    expect(peutSaisirNumeros(creer, l('A_EMETTRE'))).toBe(true);
+  });
+  it('libellés des nouvelles étapes', () => {
+    expect(libelleLigne(l('PRETE')).texte).toBe('Confirmée, à envoyer au client');
+    expect(libelleLigne(l('ENVOYEE_CLIENT')).texte).toBe("Envoyée au client, attente de son accord");
+    expect(libelleLigne(l('ACCEPTEE_CLIENT')).texte).toBe('Acceptée par le client, à envoyer à Odoo');
+    expect(libelleLigne(l('VALIDEE_ODOO')).texte).toBe('Validée par Odoo, à transformer en émission');
+  });
+});
+
+describe('Facture Odoo (une par émission)', () => {
+  it('libellés facture et avoir', () => {
+    expect(libelleFacture({ type: 'FACTURE', statut: 'EMISE' })).toEqual({ texte: 'Facture émise', ton: 'info' });
+    expect(libelleFacture({ type: 'FACTURE', statut: 'PARTIELLEMENT_REGLEE' })?.texte).toBe('Facture partiellement réglée');
+    expect(libelleFacture({ type: 'AVOIR', statut: 'REGLEE' })?.texte).toBe('Avoir réglé');
+    expect(libelleFacture(null)).toBeNull();
   });
 });

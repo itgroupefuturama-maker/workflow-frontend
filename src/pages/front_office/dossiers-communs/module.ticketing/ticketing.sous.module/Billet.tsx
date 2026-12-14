@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState, AppDispatch } from '../../../../../app/store';
@@ -7,7 +8,8 @@ import {
   addReservationToLigne,
   type BilletLigne,
   emitBilletLigne,
-  soumettreVenteOdoo,
+  confirmerLignes,
+  type ErreurConfirmation,
   soumettreAchatOdoo,
   definirEmissionDirecte,
   annulerBillet,
@@ -18,7 +20,6 @@ import {
 } from '../../../../../app/front_office/billetSlice';
 import AnnulationBilletModal from '../../../../../components/modals/AnnulationBilletModal';
 import ReservationModal from '../../../../../components/modals/ReservationModal';
-import ReservationRetourModal from '../../../../../components/modals/ReservationRetourModal';
 import EmissionModal from '../../../../../components/modals/EmissionModal';
 import { fetchClientFactureById } from '../../../../../app/back_office/clientFacturesSlice';
 import BeneficiaireInfosModal from '../../../../../components/modals/BeneficiaireInfosModal';
@@ -27,6 +28,8 @@ import TabContainer from '../../../../../layouts/TabContainer';
 import { fetchSuivisPaginated } from '../../../../../app/front_office/suiviSlice';
 import EmissionBilletModal from '../../../../../components/modals/EmissionBilletModal';
 import { fetchCommentairesByPrestation,  } from '../../../../../app/front_office/commentaireSlice';
+import { fetchTodosByPrestation } from '../../../../../app/front_office/todosSlice';
+import { creerRappel } from '../../../../../components/rappel/rappel';
 import BilletInfoCards from './components.billet/BilletInfoCards';
 import BilletTable from './components.billet/BilletTable';
 import ServiceTable from './components.billet/ServiceTable';
@@ -44,31 +47,62 @@ import { onBilletStatut } from '../../../../../service/notifications';
 import Button from '../../../../../components/ui/Button';
 import { selectServicesByType } from '../../../../../app/front_office/parametre_ticketing/serviceSpecifiqueSlice';
 import ConfirmDialog from '../../../../../components/ConfirmDialog';
-import ModifierLigneModal from './components.billet/ModifierLigneModal';
-import { estLigneFrais, estTerminee, messageRenvoiOdoo, peutMettreAJourResa } from './components.billet/utils/billetStatuts';
+import { estLigneFrais, estTerminee, messageRenvoiOdoo, motifRefusConfirmation, peutMettreAJourResa } from './components.billet/utils/billetStatuts';
 import CorrectionLigneModal, { type ModeFenetreCorrection } from './components.billet/CorrectionLigneModal';
 import { demandeEnAttente, etatCorrection, type EtatCorrection, type TypeCorrection } from './components.billet/utils/correctionLigne';
 import { useEstAdmin } from '../../../../../hooks/useEstAdmin';
 import { useCreditClient } from '../../../../../components/clientPanel/credit/credit';
 import { fmtAriary } from '../../../../../utils/format';
 import { PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
-import { controlerCreditBillet, texteBlocage } from './components.billet/utils/creditBillet';
+import { controlerCreditBillet, montantClientBilletLigne, texteBlocage, venteDansEncours } from './components.billet/utils/creditBillet';
 import DemandeHotelForm from '../../module.demande.hotel/DemandeHotelForm';
 import { lienDemandeHotel } from '../../../../../app/front_office/demandeHotel';
-import { FiHome, FiZap } from 'react-icons/fi';
+import { FiCheckSquare, FiHome, FiZap } from 'react-icons/fi';
+import ChoisirClientFactureModal from '../../../../../components/modals/ChoisirClientFactureModal';
+import { estClientTemporaire } from '../../../../../app/front_office/clientTemporaire';
+
+/** Refonte : la commission est sur chaque ligne (celle de la ligne de prospection), plus sur le billet */
+const commissionDeLigne = (l?: BilletLigne | null, billet?: { commissionAppliquer?: number } | null) =>
+  Number(l?.prospectionLigne?.commissionAppliquer ?? billet?.commissionAppliquer) || 0;
 
 // Les thunks rejettent avec le message du back (string) : on l'affiche tel quel
 const messageErreur = (err: unknown, fallback: string): string =>
   typeof err === 'string' ? err : err instanceof Error && err.message ? err.message : fallback;
 
 // Reprogrammation, annulation ou modification de réservation après un envoi à Odoo : le billet repasse en CREER
-const MSG_A_RESOUMETTRE = 'Dossier modifié : à soumettre de nouveau à Odoo (bouton Approuver)';
+const MSG_A_RESOUMETTRE = 'Ligne modifiée : à renvoyer au client, puis à Odoo après son accord';
 
-const Billet = () => {
+/**
+ * Une réservation (billet entête) : lignes, réservation, confirmation, émission.
+ * `integre` : affichée dans l'onglet Réservation du dossier (sous sa ligne), pas en page à part.
+ */
+/** Lignes de l'onglet Émission (flux 10/12 §6-7) : transformées en émission, ou terminées après saisie des billets */
+const ETAPES_EMISSION = ['A_EMETTRE', 'EMISSION_EN_ATTENTE', 'EMISE'];
+const dansOngletEmission = (l: BilletLigne) =>
+  ETAPES_EMISSION.includes(l.etape ?? '') || (estTerminee(l) && (l.billet ?? []).some((b) => !!b.numeroBillet));
+
+const Billet = ({ billetEnteteId: idIntegre, integre = false, mode, onEnvoyerClient, onAccordClient, onTransformerEmission, actionsFin, onLignesChangees }: {
+  billetEnteteId?: string;
+  integre?: boolean;
+  /** Intégrée dans l'onglet Réservation ou Émission du dossier : seules les lignes de cette étape sont affichées */
+  mode?: 'reservation' | 'emission';
+  /** « Envoyer au client » à côté de « Envoyer à Odoo » (la fenêtre d'envoi est gérée par la liste des réservations) */
+  onEnvoyerClient?: (lignes: BilletLigne[]) => void;
+  /** « Accord du client » à côté de « Envoyer à Odoo » (fenêtre gérée par la liste des réservations) */
+  onAccordClient?: (lignes: BilletLigne[]) => void;
+  /** « Transformer en émission » après « Envoyer à Odoo » (confirmation gérée par la liste des réservations) */
+  onTransformerEmission?: (lignes: BilletLigne[]) => void;
+  /** Boutons ajoutés en fin de ligne d'actions (PDF client / direction de la réservation) */
+  actionsFin?: React.ReactNode;
+  /** Étape ou statut d'une ligne changé (confirmation, envoi à Odoo…) : la liste des réservations se met à jour */
+  onLignesChangees?: () => void;
+} = {}) => {
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
 
-  const { enteteId, prestationId } = useParams<{ enteteId: string , prestationId : string}>();
+  const params = useParams<{ enteteId: string , prestationId : string}>();
+  const enteteId = idIntegre ?? params.enteteId;
+  const prestationId = params.prestationId;
   // const [searchParams] = useSearchParams();
 
   const [showAnnulModal, setShowAnnulModal] = useState(false);
@@ -111,6 +145,10 @@ const Billet = () => {
   const [lignesDirectes, setLignesDirectes] = useState<Set<string>>(new Set());
   const [enregistrementDirecte, setEnregistrementDirecte] = useState(false);
   const quitterChoixDirecte = () => { setChoixDirecte(false); setLignesDirectes(new Set()); };
+  // « Confirmer » (refonte §4.2) : l'agent coche les lignes acceptées par le client ; leur vente part à Odoo
+  const [choixConfirmation, setChoixConfirmation] = useState(false);
+  const [lignesAConfirmer, setLignesAConfirmer] = useState<Set<string>>(new Set());
+  const quitterChoixConfirmation = () => { setChoixConfirmation(false); setLignesAConfirmer(new Set()); };
 
   const innerTabs = [
     { id: 'billet', label: 'Billet' },
@@ -120,6 +158,10 @@ const Billet = () => {
   ];
 
   const { current: billet, loading } = useSelector((state: RootState) => state.billet);
+  const googleAccountId = useSelector((state: RootState) => state.user.data?.googleAccount?.[0]?.id);
+  // Prestation ticketing du dossier actif (rappels créés depuis la confirmation)
+  const prestationTicketing = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId?.dossierCommunColab
+    ?.find((c) => c.module?.nom?.toLowerCase() === 'ticketing')?.prestation?.[0]?.id);
   const estAdmin = useEstAdmin();
 
   // ── Corrections restreintes (BACKEND_RESTRICTION_CORRECTIONS.md) ──
@@ -207,20 +249,23 @@ const Billet = () => {
     else action();
   };
 
-  // « Modifier » : ligne FAIT → choix réservation / reprogrammation (avertissement dans la modal de choix) ;
-  // ligne CREER ou CLOTURER → reprogrammation seule, ouverte directement après confirmation
-  const [ligneAModifier, setLigneAModifier] = useState<BilletLigne | null>(null);
+  // « Modifier » : ligne confirmée pas encore émise → fenêtre de confirmation en modification ;
+  // billet émis → reprogrammation (lignes de frais, surplus à reconfirmer)
   // Annulation / modification en bloc d'un package (FRONTEND_PROMPT_PACKAGE_BILLET_LOT5.md)
   const [packageAction, setPackageAction] = useState<{ type: 'ANNULER' | 'MODIFIER'; groupeId: string } | null>(null);
   const handleModifier = (ligne: BilletLigne) => {
-    // Ligne de package : la modification porte sur tout le package (lot 5)
+    // Avant émission (flux 10/12 §3) : mise à jour sur place, sans demande de correction ni reprogrammation
+    if (peutMettreAJourResa(billet, ligne)) {
+      confirmerSiRenvoiOdoo(() => handleOpenReservation(ligne));
+      return;
+    }
+    // Billet émis, ligne de package : la modification porte sur tout le package (lot 5)
     if (estLigneBilletPackage(ligne)) {
       const groupeId = ligne.prospectionLigne.packageGroupeId!;
       confirmerSiRenvoiOdoo(() => setPackageAction({ type: 'MODIFIER', groupeId }));
       return;
     }
-    if (peutMettreAJourResa(billet, ligne)) setLigneAModifier(ligne);
-    else confirmerSiRenvoiOdoo(() => ouvrirReprogrammation(ligne));
+    confirmerSiRenvoiOdoo(() => ouvrirReprogrammation(ligne));
   };
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -245,6 +290,20 @@ const Billet = () => {
     return () => { active = false; };
   }, [enteteId, dispatch]);
 
+  // Lignes changées (après « Confirmer », envoi à Odoo, annulation…) : prévient la liste des réservations, pour que
+  // ses compteurs et boutons suivent sans fermer « Gérer ». Le store est partagé : on ne compare que ce billet-ci.
+  const signatureLignes = billet && billet.id === enteteId
+    ? (billet.billetLigne ?? []).map((l) => `${l.id}:${l.etape ?? ''}:${l.statut ?? ''}`).join('|')
+    : null;
+  const signaturePrecedente = useRef<string | null>(null);
+  useEffect(() => {
+    if (signatureLignes === null) return;
+    const avant = signaturePrecedente.current;
+    signaturePrecedente.current = signatureLignes;
+    if (avant !== null && avant !== signatureLignes) onLignesChangees?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signatureLignes]);
+
   // Odoo a changé le statut de CE billet (socket 'billet:statut', envoyé à tous) : on recharge pour
   // mettre à jour statut, boutons et odooEnvois sans action de l'agent.
   const billetEnteteId = billet?.id;
@@ -256,7 +315,8 @@ const Billet = () => {
   }, [enteteId, billetEnteteId, dispatch]);
 
   useEffect(() => {
-    if (clientFactureId) dispatch(fetchClientFactureById(clientFactureId));
+    // « Client à définir » : pas de fiche client à charger (pas de bénéficiaires liés)
+    if (clientFactureId && !estClientTemporaire(clientFactureId)) dispatch(fetchClientFactureById(clientFactureId));
   }, [clientFactureId, dispatch]);
 
   const { list: beneficiaireInfosList, loadingList: infosLoading, error: infosError } = useSelector(
@@ -264,24 +324,13 @@ const Billet = () => {
   );
 
 
-  /** Réservation d'un retour : la ligne aller, source des passagers */
-  const ligneAllerSelectionnee = selectedLigne?.billetLigneAllerId
-    ? billet?.billetLigne?.find((l) => l.id === selectedLigne.billetLigneAllerId) ?? null
-    : null;
-
+  // Limite de crédit : vérifiée dans la fenêtre « Confirmer », ligne par ligne (le prix peut y être baissé)
   const handleOpenReservation = (ligne: BilletLigne) => {
-    const p = creditBillet.parLigne.get(ligne.id);
-    if (p && creditBillet.bloquees.has(ligne.id)) {
-      toast.error(texteBlocage(p, `Réservation de la ligne ${ligne.referenceLine}`), 'Limite de crédit');
-      return;
-    }
-    // Retour d'un aller-retour : tout vient de l'aller, qui doit donc être réservé d'abord
+    // Retour d'un aller-retour : confirmé et modifié avec l'aller (une seule réservation)
     if (ligne.billetLigneAllerId) {
       const aller = billet?.billetLigne?.find((l) => l.id === ligne.billetLigneAllerId);
-      if (!aller?.billet?.length) {
-        toast.warning(`Réservez d'abord l'aller ${aller?.referenceLine ?? ''} : le retour reprend ses passagers.`, 'Aller non réservé');
-        return;
-      }
+      toast.info(`Le retour se confirme avec l'aller ${aller?.referenceLine ?? ''} (même n° de réservation).`);
+      return;
     }
     setSelectedLigne(ligne);
     setModalOpen(true);
@@ -293,14 +342,29 @@ const Billet = () => {
     const modifApresEnvoi = selectedLigne.statut === 'FAIT' && (billet?.odooEnvois?.length ?? 0) > 0;
 
     setLigneSubmitting('RESA');
+    // Rappel facultatif du modal de confirmation : créé seulement une fois la réservation confirmée
+    const { rappel, ...donnees } = data ?? {};
+    data = donnees;
     try {
+      // Aller-retour = une seule réservation : le serveur confirme aussi le retour, même n° de réservation,
+      // dans la même opération (2026-12-11_ALLER_RETOUR_UNE_RESERVATION_REPONSE) ; tout ou rien (409 RETOUR_NON_CONFIRMABLE).
       await dispatch(
         addReservationToLigne({
           ligneId: selectedLigne.id,
           payload: selectedLigne.statut === 'FAIT' && motifCorrection ? { ...data, motifCorrection } : data,
         })
       ).unwrap();
-
+      if (selectedLigne.billetLigneRetourId) toast.success('Aller et retour confirmés avec le même n° de réservation.');
+      const prestationRappel = prestationId || prestationTicketing || billet?.prospectionEntete?.prestationId;
+      if (rappel && prestationRappel) {
+        try {
+          await creerRappel(dispatch, { prestationId: prestationRappel, saisie: rappel.saisie, prospectionLigneId: rappel.prospectionLigneId, googleAccountId });
+          dispatch(fetchTodosByPrestation(prestationRappel));
+          toast.success('Rappel créé dans « Rappels et Tâches ».');
+        } catch {
+          toast.warning("Réservation confirmée, mais le rappel n'a pas été créé : ajoutez-le depuis le Suivi.");
+        }
+      }
       if (enteteId) dispatch(fetchBilletById(enteteId));
       setModalOpen(false);
       setSelectedLigne(null);
@@ -334,13 +398,11 @@ const Billet = () => {
       toast.error(texteBlocage(p, `Achat de la ligne ${ligne.referenceLine}`), 'Limite de crédit');
       return;
     }
-    // Retour d'un aller-retour : taux et preuve d'achat viennent de l'aller, qui doit donc être émis d'abord
-    if (ligne.billetLigneAllerId && ligne.statut !== 'CLOTURER') {
+    // Retour d'un aller-retour : même billet que l'aller, acheté avec lui (mêmes numéros, e-billets et preuve)
+    if (ligne.billetLigneAllerId) {
       const aller = billet?.billetLigne?.find((l) => l.id === ligne.billetLigneAllerId);
-      if (!aller?.preuveAchat) {
-        toast.warning(`Émettez d'abord l'aller ${aller?.referenceLine ?? ''} : le retour reprend son taux et sa preuve d'achat.`, 'Aller non émis');
-        return;
-      }
+      toast.info(`Le retour s'achète avec l'aller ${aller?.referenceLine ?? ''} (même billet).`);
+      return;
     }
     // 1re saisie des numéros : libre ; correction (ligne déjà CLOTURER) : contrôlée
     if (ligne.statut === 'CLOTURER') controlerCorrection(ligne, 'NUMEROS_BILLET', () => ouvrirEmission(ligne));
@@ -380,20 +442,80 @@ const Billet = () => {
     }
   };
 
-  // Le statut n'avance plus ici : il change plus tard, quand Odoo valide. On recharge quand même
-  // le billet après l'envoi (succès ou échec) pour afficher le nouvel état dans odooEnvois.
-  const handleSoumettreVente = async (billetId: string) => {
-    if (!enteteId || envoiOdooEnCours) return;
-    if (creditBillet.blocageVente) {
-      toast.error(creditBillet.blocageVente, 'Limite de crédit');
-      return;
-    }
+  // Dossier créé sans client (« Client à définir ») : le vrai client est demandé avant tout envoi à Odoo
+  const clientTemporaire = estClientTemporaire(dossier?.clientfacture);
+  const [choixClient, setChoixClient] = useState<{ raison: string; ensuite?: () => void } | null>(null);
+  const exigerClient = (raison: string, ensuite: () => void) => {
+    if (clientTemporaire) setChoixClient({ raison, ensuite });
+    else ensuite();
+  };
+
+  // « Confirmer » : ouvre la sélection des lignes acceptées par le client (ferme les autres modes)
+  const ouvrirConfirmation = () => exigerClient(
+    'Le dossier n’a pas encore de client facturé : choisissez-le avant d’envoyer les lignes à Odoo.',
+    ouvrirConfirmationDirecte,
+  );
+  const ouvrirConfirmationDirecte = () => {
+    quitterChoixHotel();
+    quitterChoixDirecte();
+    setInnerTab('billet');
+    // Lignes confirmées (« Confirmer » de la ligne) cochées d'office ; l'agent décoche celles à garder
+    setLignesAConfirmer(new Set(
+      lignes.filter((l) => motifRefusConfirmation(billet, l) === null && !creditBillet.bloquees.has(l.id)).map((l) => l.id),
+    ));
+    setChoixConfirmation(true);
+  };
+
+  // Un aller et son retour, ou les lignes d'un package, se confirment ensemble : cocher l'un coche les autres
+  const lignesLiees = (ligneId: string): string[] => {
+    const toutes = billet?.billetLigne ?? [];
+    const l = toutes.find((x) => x.id === ligneId);
+    if (!l) return [ligneId];
+    const ids = new Set([ligneId]);
+    if (l.billetLigneAllerId) ids.add(l.billetLigneAllerId);
+    if (l.billetLigneRetourId) ids.add(l.billetLigneRetourId);
+    const gid = l.prospectionLigne?.packageGroupeId;
+    if (gid) toutes.filter((x) => x.prospectionLigne?.packageGroupeId === gid && !estTerminee(x)).forEach((x) => ids.add(x.id));
+    return [...ids].filter((id) => {
+      const x = toutes.find((y) => y.id === id);
+      return !!x && motifRefusConfirmation(billet, x) === null;
+    });
+  };
+
+  const basculerLigneConfirmation = (ligneId: string) => {
+    setLignesAConfirmer((prev) => {
+      const next = new Set(prev);
+      const ids = lignesLiees(ligneId);
+      if (next.has(ligneId)) ids.forEach((id) => next.delete(id)); else ids.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  // Vente à Odoo des lignes cochées (un envoi par compagnie) ; la limite de crédit est contrôlée par le serveur
+  const handleConfirmer = async () => {
+    if (!billet?.id || !enteteId || envoiOdooEnCours || lignesAConfirmer.size === 0) return;
     setEnvoiOdooEnCours('VENTE');
     try {
-      await dispatch(soumettreVenteOdoo({ enteteId: billetId })).unwrap();
-      toast.success('Dossier envoyé à Odoo, en attente de validation');
+      await dispatch(confirmerLignes({ billetId: billet.id, billetLigneIds: [...lignesAConfirmer] })).unwrap();
+      toast.success(`${lignesAConfirmer.size} ligne${lignesAConfirmer.size > 1 ? 's' : ''} envoyée${lignesAConfirmer.size > 1 ? 's' : ''} à Odoo : en attente de validation`);
+      quitterChoixConfirmation();
     } catch (err) {
-      toast.error(typeof err === 'string' ? err : "Erreur lors de l'envoi de la vente à Odoo");
+      const e = err as ErreurConfirmation;
+      // Aller sans son retour, package incomplet : on coche les lignes manquantes
+      if (e?.code === 'CLIENT_FACTURE_TEMPORAIRE') {
+        // Client encore « à définir » côté serveur : on le fait choisir, l'agent renvoie ensuite
+        setChoixClient({ raison: 'Envoi à Odoo refusé : le dossier n’a pas encore de client facturé. Choisissez-le, puis renvoyez les lignes.' });
+      } else if (e?.code === 'ACCORD_CLIENT_MANQUANT') {
+        // Lignes pas encore acceptées par le client : décochées, l'agent note d'abord l'accord
+        if (e.lignes?.length) setLignesAConfirmer((prev) => new Set([...prev].filter((id) => !e.lignes!.includes(id))));
+        toast.error(`${e.message} Notez d'abord l'accord du client (bouton « Accord du client » de la réservation).`, 'Accord du client manquant');
+      } else if ((e?.code === 'RETOUR_INCOMPLET' || e?.code === 'GROUPE_PACKAGE_INCOMPLET') && e.lignes?.length) {
+        setLignesAConfirmer((prev) => new Set([...prev, ...e.lignes!]));
+        toast.error(`${e.message} Les lignes manquantes ont été cochées.`, 'Confirmation incomplète');
+      } else {
+        toast.error(e?.message || 'La confirmation a échoué',
+          e?.code === 'CREDIT_DEPASSE' ? 'Limite de crédit dépassée' : e?.code === 'CREDIT_INDISPONIBLE' ? 'Crédit indisponible' : 'Confirmation refusée');
+      }
     } finally {
       setEnvoiOdooEnCours(null);
       dispatch(fetchBilletById(enteteId));
@@ -418,6 +540,7 @@ const Billet = () => {
   // Ouvre le mode « Émission directe » avec les lignes déjà marquées cochées (ferme la demande d'hôtel)
   const ouvrirChoixDirecte = () => {
     quitterChoixHotel();
+    quitterChoixConfirmation();
     setInnerTab('billet');
     setLignesDirectes(new Set((billet?.billetLigne ?? []).filter((l) => l.emissionDirecte).map((l) => l.id)));
     setChoixDirecte(true);
@@ -462,7 +585,10 @@ const Billet = () => {
   const origineReferenceBc: 'ENVOYEE' | 'ODOO' | null = referenceBcEnvoyee ? 'ENVOYEE' : referenceVenteOdoo ? 'ODOO' : null;
 
   // ─── Regroupement ───
-  const lignes = (billet?.billetLigne || []).filter((l) => l?.prospectionLigne);
+  // Onglet Émission : seulement ses lignes. Onglet Réservation : toutes, celles passées en émission restent
+  // visibles avec leur statut mais sans action (modifier / annuler se font dans l'onglet Émission).
+  const lignes = (billet?.billetLigne || []).filter((l) => l?.prospectionLigne).filter((l) =>
+    mode !== 'emission' || dansOngletEmission(l));
 
   // Limite de crédit Odoo du client : réservation, vente et émission bloquées si elle est dépassée
   const credit = useCreditClient(clientFactureId ?? null);
@@ -470,7 +596,22 @@ const Billet = () => {
     () => controlerCreditBillet(billet?.billetLigne || [], credit.credit),
     [billet?.billetLigne, credit.credit],
   );
-  const ouvrirEmissionGlobale = () => {
+  // Validation avant l'achat Odoo : partent les lignes à émettre dont les billets sont saisis (CLOTURER)
+  const recapEmission = useMemo(() => {
+    const aEmettre = (billet?.billetLigne || []).filter((l) => l.etape === 'A_EMETTRE');
+    const texte = (l: BilletLigne) =>
+      `${l.referenceLine} · ${l.prospectionLigne?.fournisseur?.libelle ?? ''} ${l.prospectionLigne?.numeroVol ?? ''} ${l.prospectionLigne?.itineraire ?? ''}`.replace(/\s+/g, ' ').trim();
+    return {
+      partent: aEmettre.filter((l) => l.statut === 'CLOTURER').map(texte),
+      ignorees: aEmettre.filter((l) => l.statut !== 'CLOTURER').map(texte),
+    };
+  }, [billet?.billetLigne]);
+
+  const ouvrirEmissionGlobale = () => exigerClient(
+    'Le dossier n’a pas encore de client facturé : choisissez-le avant d’émettre.',
+    ouvrirEmissionDirecte,
+  );
+  const ouvrirEmissionDirecte = () => {
     if (creditBillet.blocageEmission) {
       toast.error(creditBillet.blocageEmission, 'Limite de crédit');
       return;
@@ -557,7 +698,9 @@ const Billet = () => {
 
   const isFirstLoad = initialLoad?.enteteId !== enteteId;
 
-  if (isFirstLoad || (cfLoading && !clientFacture) || cfError) return <PageSkeleton />;
+  if (isFirstLoad || (!estClientTemporaire(clientFactureId) && ((cfLoading && !clientFacture) || cfError))) {
+    return integre ? <p className="px-4 py-6 text-sm text-slate-400">Chargement de la réservation…</p> : <PageSkeleton />;
+  }
 
   if (!initialLoad?.ok || !billet) {
     return (
@@ -572,12 +715,12 @@ const Billet = () => {
           </div>
 
           <h2 className="text-2xl font-bold text-slate-800 mb-2">
-            Billet introuvable
+            Réservation introuvable
           </h2>
           
           <p className="text-slate-600 mb-8">
-            Aucun billet n'est encore associé à cette prospection.
-            Veuillez en créer un pour continuer.
+            Cette réservation n'existe pas ou plus. Les réservations se créent depuis l'onglet Devis
+            (transformation d'un devis approuvé).
           </p>
 
           {/* Debug info - discret */}
@@ -596,33 +739,33 @@ const Billet = () => {
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0">
-      <TabContainer tabs={tabs} activeTab={activeTab} setActiveTab={handleTabChange}>
-        <div className="flex h-full min-h-0 overflow-hidden">
+    <div className={integre ? 'flex flex-col' : 'h-full flex flex-col min-h-0'}>
+      <TabContainer tabs={tabs} activeTab={activeTab} setActiveTab={handleTabChange} sansCadre={integre}>
+        <div className={integre ? 'flex' : 'flex h-full min-h-0 overflow-hidden'}>
           {/* ── Colonne principale ── */}
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
             <EnTeteDossier
-              etapes={billetDetailItems(billet?.numeroBillet)}
+              etapes={integre ? [] : billetDetailItems(billet?.numeroBillet)}
               onglets={innerTabs}
               ongletActif={innerTab}
               onOngletChange={setInnerTab}
               actions={
                 <>
                   <PastilleCredit etat={credit} />
-                  <button type="button" onClick={() => { if (choixHotel) quitterChoixHotel(); else { quitterChoixDirecte(); setInnerTab('billet'); setChoixHotel(true); } }}
+                  <button type="button" onClick={() => { if (choixHotel) quitterChoixHotel(); else { quitterChoixDirecte(); quitterChoixConfirmation(); setInnerTab('billet'); setChoixHotel(true); } }}
                     title="Demander à l'agent hôtel du dossier de proposer un hôtel pour un vol"
                     className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors ${choixHotel ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'}`}>
                     <FiHome size={13} /> Demander un hôtel
                   </button>
-                  <button type="button" onClick={() => (choixDirecte ? quitterChoixDirecte() : ouvrirChoixDirecte())}
+                  {mode !== 'reservation' && <button type="button" onClick={() => (choixDirecte ? quitterChoixDirecte() : ouvrirChoixDirecte())}
                     disabled={!billet || billet.statut === 'ANNULER'}
                     title="Choisir les lignes à émettre directement (Odoo les traitera comme telles à l'émission)"
                     className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors disabled:opacity-40 ${choixDirecte ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'}`}>
                     <FiZap size={13} /> Émission directe
-                  </button>
+                  </button>}
                 </>
               }
-              infos={<BilletInfoCards billet={billet} clientFacture={clientFacture} dossier={dossier} />}
+              infos={<BilletInfoCards billet={billet} clientFacture={clientFacture} dossier={dossier} masquerFactureA={integre} />}
             />
 
             {/* Demande d'hôtel : choix de la ligne du vol */}
@@ -636,6 +779,23 @@ const Billet = () => {
                 <button type="button" disabled={!ligneHotel} onClick={() => setFormHotel(ligneHotel)}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 font-medium text-white hover:bg-emerald-700 disabled:opacity-40">
                   Continuer
+                </button>
+              </div>
+            )}
+
+            {/* Confirmation : lignes acceptées par le client */}
+            {choixConfirmation && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900">
+                <FiCheckSquare size={15} className="shrink-0" />
+                <p className="flex-1">
+                  <strong>Envoi à Odoo :</strong> les lignes acceptées par le client sont cochées d’office ; décochez celles à garder. Leur vente part à Odoo
+                  (un envoi par compagnie) et la limite de crédit est contrôlée. Seules les lignes acceptées par le client (« Accord du client » sur la réservation) peuvent être cochées.
+                  <span className="ml-1 font-semibold">{lignesAConfirmer.size} ligne{lignesAConfirmer.size > 1 ? 's' : ''} cochée{lignesAConfirmer.size > 1 ? 's' : ''}.</span>
+                </p>
+                <button type="button" onClick={quitterChoixConfirmation} disabled={envoiOdooEnCours !== null} className="h-8 rounded-md px-3 font-medium text-blue-800 hover:bg-blue-100">Annuler</button>
+                <button type="button" disabled={lignesAConfirmer.size === 0 || envoiOdooEnCours !== null} onClick={handleConfirmer}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3 font-medium text-white hover:bg-blue-700 disabled:opacity-40">
+                  {envoiOdooEnCours === 'VENTE' ? 'Envoi à Odoo…' : `Envoyer à Odoo ${lignesAConfirmer.size || ''}`.trim()}
                 </button>
               </div>
             )}
@@ -696,6 +856,9 @@ const Billet = () => {
                   creditBillet={creditBillet}
                   selectionHotel={choixHotel ? { ligneId: ligneHotel, onChoisir: setLigneHotel } : undefined}
                   selectionDirecte={choixDirecte ? { coches: lignesDirectes, onBasculer: basculerLigneDirecte } : undefined}
+                  selectionConfirmation={choixConfirmation ? { coches: lignesAConfirmer, onBasculer: basculerLigneConfirmation } : undefined}
+                  mode={mode}
+                  actionsAilleurs={mode === 'reservation' ? (l) => (dansOngletEmission(l) ? 'Dans l’onglet Émission' : null) : undefined}
                   handleOpenEmission={handleOpenEmission}
                   handleModifier={handleModifier}
                   handleRemove={handleAnnulerLigne}
@@ -706,7 +869,11 @@ const Billet = () => {
                   })}
                   serviceById={serviceById}
                   envoiOdooEnCours={envoiOdooEnCours}
-                  onApprouver={() => handleSoumettreVente(billet.id)}
+                  onApprouver={ouvrirConfirmation}
+                  onEnvoyerClient={onEnvoyerClient}
+                  onAccordClient={onAccordClient}
+                  onTransformerEmission={onTransformerEmission}
+                  actionsFin={actionsFin}
                   onShowEmission={ouvrirEmissionGlobale}
                   onRenvoyerAchat={ouvrirEmissionGlobale}
                   onActualiser={() => enteteId && dispatch(fetchBilletById(enteteId))}
@@ -755,19 +922,22 @@ const Billet = () => {
               )}
             </div>
 
-            {ligneAModifier && (
-              <ModifierLigneModal
-                ligne={ligneAModifier}
-                billet={billet}
-                onClose={() => setLigneAModifier(null)}
-                onContinuer={(choix) => {
-                  setLigneAModifier(null);
-                  if (choix === 'RESA') controlerCorrection(ligneAModifier, 'RESERVATION', () => handleOpenReservation(ligneAModifier));
-                  else ouvrirReprogrammation(ligneAModifier);
+            {/* Fenêtres rendues dans <body> : intégrée dans l'onglet Réservation / Émission, la page est dans une
+                cellule « sticky » (contexte d'empilement) et les fenêtres passaient sous la barre du haut et le bouton PDF */}
+            {createPortal(<>
+            {choixClient && dossier && (
+              <ChoisirClientFactureModal
+                dossier={dossier}
+                raison={choixClient.raison}
+                onFermer={() => setChoixClient(null)}
+                onChoisi={() => {
+                  const ensuite = choixClient.ensuite;
+                  setChoixClient(null);
+                  if (enteteId) dispatch(fetchBilletById(enteteId));
+                  ensuite?.();
                 }}
               />
             )}
-
             {fenetreCorrection && (
               <CorrectionLigneModal
                 mode={fenetreCorrection.mode}
@@ -803,6 +973,7 @@ const Billet = () => {
                 initialReference={derniereReferenceBcClient}
                 origineReference={origineReferenceBc}
                 nbLignesDirectes={billet?.resumeLignes?.aEmettreDirect ?? 0}
+                recap={recapEmission}
                 onClose={() => setShowEmissionModal(false)}
                 onConfirm={handleSoumettreAchat}
               />
@@ -845,7 +1016,7 @@ const Billet = () => {
                   ligne={selectedLigneForReprog}
                   loading={reprogSubmitting}
                   serviceById={serviceById}
-                  commissionPct={Number(billet?.commissionAppliquer ?? billet?.prospectionEntete?.commissionAppliquer) || 0}
+                  commissionPct={commissionDeLigne(selectedLigneForReprog, billet)}
                 />
               )}
               </>
@@ -853,18 +1024,8 @@ const Billet = () => {
 
             {/* Modals */}
             {/* Monté à chaque ouverture (key) : la modal s'initialise avec la ligne choisie (modif d'une ligne FAIT) */}
-            {selectedLigne && modalOpen && (
-              selectedLigne.billetLigneAllerId && ligneAllerSelectionnee ? (
-              <ReservationRetourModal
-                key={selectedLigne.id}
-                isOpen={modalOpen}
-                onClose={() => setModalOpen(false)}
-                onSubmit={handleSubmitReservation}
-                ligne={selectedLigne}
-                ligneAller={ligneAllerSelectionnee}
-                loading={ligneSubmitting === 'RESA'}
-              />
-              ) :
+            {/* Un retour d'aller-retour n'a pas de fenêtre à lui : il est confirmé avec l'aller (même n° de réservation) */}
+            {selectedLigne && modalOpen && !selectedLigne.billetLigneAllerId && (
               <ReservationModal
                 key={selectedLigne.id}
                 isOpen={modalOpen}
@@ -873,6 +1034,13 @@ const Billet = () => {
                 ligne={selectedLigne}
                 packageGroupe={groupeDeLigne(selectedLigne, billet)}
                 loading={ligneSubmitting === 'RESA'}
+                credit={{
+                  etat: credit,
+                  // Lignes avant celle-ci (A_10, A_20…) pas encore vendues : elles comptent avant elle
+                  precedentes: Math.max(0, (creditBillet.parLigne.get(selectedLigne.id)?.encoursActuel ?? 0) - (credit.credit?.encours ?? 0)),
+                  montantInitial: montantClientBilletLigne(selectedLigne),
+                  dejaDansEncours: venteDansEncours(selectedLigne),
+                }}
               />
             )}
 
@@ -882,9 +1050,6 @@ const Billet = () => {
                 onClose={() => setEmissionModalOpen(false)}
                 onSubmit={handleSubmitEmission}
                 ligne={selectedLigneForEmission}
-                ligneAller={selectedLigneForEmission.billetLigneAllerId
-                  ? billet?.billetLigne?.find((l) => l.id === selectedLigneForEmission.billetLigneAllerId) ?? null
-                  : null}
                 numeroBillet={billet?.numeroBillet || ''}
                 billetEntete={billet}
                 loading={ligneSubmitting === 'EMISSION'}
@@ -907,7 +1072,7 @@ const Billet = () => {
                 ?? billet.billetLigne?.find((l) => l.prospectionLigne?.packageGroupeId === packageAction.groupeId)?.prospectionLigne?.packageGroupe;
               if (!groupe) return null;
               const lignesGroupe = lignesEnVigueurDuGroupe(billet.billetLigne, groupe.id);
-              const commissionPct = Number(billet?.commissionAppliquer ?? billet?.prospectionEntete?.commissionAppliquer) || 0;
+              const commissionPct = commissionDeLigne(lignesGroupe[0], billet);
               const fermer = () => setPackageAction(null);
               const termine = () => {
                 setPackageAction(null);
@@ -967,11 +1132,9 @@ const Billet = () => {
                 type={annulType ?? 'reservation'}
                 loading={annulLoading}
                 enteteId={billet?.id ?? ''}
-                commissionPct={Number(billet?.commissionAppliquer ?? billet?.prospectionEntete?.commissionAppliquer) || 0}
+                commissionPct={commissionDeLigne(ligneToAnnul, billet)}
               />
             )}
-          </div>
-        </div>
       {formHotel && (
         <DemandeHotelForm
           billetLigneId={formHotel}
@@ -986,6 +1149,9 @@ const Billet = () => {
           }}
         />
       )}
+            </>, document.body)}
+          </div>
+        </div>
       </TabContainer>
     </div>
   );

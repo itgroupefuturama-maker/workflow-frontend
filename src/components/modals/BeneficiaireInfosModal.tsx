@@ -1,6 +1,7 @@
 import { LIBELLE_TYPE_DOC, type ClientBeneficiaireInfo, type TypeDocIdentite } from "../../app/portail_client/clientBeneficiaireInfosSlice";
 import { FiX, FiUser, FiFileText, FiPhone } from 'react-icons/fi';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { lienWhatsappSaisi } from '../../utils/whatsapp';
 
 interface Props {
   isOpen: boolean;
@@ -325,7 +326,7 @@ const BeneficiaireInfosModal: React.FC<Props> = ({
                           </label>
                           {info.whatsapp ? (
                             <a 
-                              href={`https://wa.me/${info.whatsapp}`}
+                              href={lienWhatsappSaisi(info.whatsapp) ?? undefined}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-sm font-medium hover:bg-emerald-100 transition-colors"

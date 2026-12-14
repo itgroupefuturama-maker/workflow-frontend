@@ -59,7 +59,8 @@ export function useModulesColabs(clientFactureId: string | null) {
 
   const suggestions: Record<string, string> =
     suggestionState && suggestionState.clientId === clientFactureId ? suggestionState.map : {};
-  const suggestionsChargees = !!suggestionState && suggestionState.clientId === clientFactureId;
+  // Sans client (dossier « Client à définir ») : aucune suggestion à attendre
+  const suggestionsChargees = !clientFactureId || (!!suggestionState && suggestionState.clientId === clientFactureId);
 
   // Responsable par défaut d'un module : la suggestion si elle fait partie des utilisateurs du module,
   // sinon le premier utilisateur.

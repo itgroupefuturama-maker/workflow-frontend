@@ -11,6 +11,7 @@ import {
   FiPaperclip,
   FiExternalLink,
   FiUser,
+  FiCheckCircle,
 } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../../app/store';
 import { fetchClientBeneficiaireInfos } from '../../app/portail_client/clientBeneficiaireInfosSlice';
@@ -24,8 +25,20 @@ import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { urlFichier } from '../../service/env';
 import { ChampPreuve } from '../ui/Preuve';
+import ChampPasseports from '../ui/ChampPasseports';
+import type { PiecePasseport } from '../../app/front_office/prospectionsLignesSlice';
 import type { PackageGroupeResume } from '../../app/front_office/packageTypes';
 import PassagersPackagePicker from './PassagersPackagePicker';
+import NouvelleIdentiteModal, { type IdentiteCreee } from './NouvelleIdentiteModal';
+import { estClientTemporaire } from '../../app/front_office/clientTemporaire';
+import ChoisirClientFactureModal from './ChoisirClientFactureModal';
+import { ecartsFiche, identiteCorrespondante, nomFiche, pieceAFiche } from '../../app/front_office/fichePasseport';
+import axiosInstance from '../../service/Axios';
+import { ApercuCreditLigne } from '../clientPanel/credit/IndicateursCredit';
+import { aLaisserPasser, projeterCredit, type CreditEtat } from '../clientPanel/credit/credit';
+import ChampsRappel from '../rappel/ChampsRappel';
+import { momentAvantEcheance, rappelValide, versDatetimeLocal, type SaisieRappel } from '../rappel/rappel';
+import { useTauxParDefaut } from '../../app/front_office/tauxChange/useTauxParDefaut';
 
 interface ReservationModalProps {
   isOpen: boolean;
@@ -36,6 +49,17 @@ interface ReservationModalProps {
   loading?: boolean;
   /** Ligne de package : groupe (taux et devise figés), repli si la ligne ne l'inclut pas */
   packageGroupe?: PackageGroupeResume | null;
+  /**
+   * Limite de crédit, ligne par ligne : crédit Odoo du client, lignes précédentes de la réservation pas encore
+   * vendues, prix client de la ligne avant saisie. La ligne ne peut pas être confirmée si la limite est dépassée.
+   */
+  credit?: {
+    etat: CreditEtat;
+    precedentes: number;
+    montantInitial: number;
+    /** Vente déjà dans l'encours Odoo (modification après validation) : seule une hausse de prix compte */
+    dejaDansEncours: boolean;
+  };
 }
 
 type PuKey =
@@ -138,13 +162,41 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   ligne,
   loading = false,
   packageGroupe,
+  credit,
 }) => {
   const dispatch = useDispatch<AppDispatch>();
   const [prefBeneficiaire, setPrefBeneficiaire] = useState<any>(null);
 
-  const beneficiaires = useSelector(
+  const beneficiairesClient = useSelector(
     (state: RootState) => state.clientFactures.current?.beneficiaires || []
   );
+  // Dossier « Client à définir » : pas de bénéficiaires liés ; recherche parmi tous les bénéficiaires.
+  // Le serveur accepte ces passagers et les lie au vrai client quand il est choisi (CLIENT_FACTURE_TEMPORAIRE §4).
+  const clientTemporaire = useSelector((state: RootState) =>
+    estClientTemporaire(state.dossierCommun.currentClientFactureId?.clientfacture));
+  const [rechercheBenef, setRechercheBenef] = useState('');
+  const [resultatsBenef, setResultatsBenef] = useState<typeof beneficiairesClient>([]);
+  const [rechercheEnCours, setRechercheEnCours] = useState(false);
+  useEffect(() => {
+    if (!clientTemporaire) return;
+    const q = rechercheBenef.trim();
+    if (q.length < 2) { setResultatsBenef([]); return; }
+    let annule = false;
+    setRechercheEnCours(true);
+    const t = setTimeout(() => {
+      axiosInstance.get('/client-beneficiaires', { params: { page: 1, limit: 20, search: q, statut: 'ACTIF' } })
+        .then((res) => {
+          if (annule) return;
+          const corps = res.data?.data;
+          const liste: any[] = Array.isArray(corps) ? corps : corps?.data ?? [];
+          setResultatsBenef(liste.map((b) => ({ clientBeneficiaireId: b.id, clientBeneficiaire: b })) as typeof beneficiairesClient);
+        })
+        .catch(() => { if (!annule) setResultatsBenef([]); })
+        .finally(() => { if (!annule) setRechercheEnCours(false); });
+    }, 300);
+    return () => { annule = true; clearTimeout(t); };
+  }, [rechercheBenef, clientTemporaire]);
+  const beneficiaires = clientTemporaire ? resultatsBenef : beneficiairesClient;
   const { list: infosList, loadingList: infosLoading } = useSelector(
     (state: RootState) => state.clientBeneficiaireInfos
   );
@@ -159,8 +211,15 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     (state: RootState) => state.clientFactures.current?.id ?? state.dossierCommun.currentClientFactureId?.clientfacture?.id
   );
   const [formulairePersonneOuvert, setFormulairePersonneOuvert] = useState(false);
+  // Nouvelle identité d'un bénéficiaire existant (le bénéficiaire lui-même ne se crée pas ici)
+  const [identiteOuverte, setIdentiteOuverte] = useState(false);
+  // Client facturé du dossier dans l'en-tête ; « Client à définir » : bouton pour le choisir sans quitter la fenêtre
+  const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
+  const [choixClientOuvert, setChoixClientOuvert] = useState(false);
   const defaultDevise = groupe?.devise || prospection?.devise || 'EUR';
-  const defaultTaux = Number(groupe?.tauxEchange) || prospection?.tauxEchange || 4900;
+  // Confirmation : taux du devis (vente au client) ; le paramètre « Devises et taux » ne sert qu'en secours
+  const tauxParDefaut = useTauxParDefaut();
+  const defaultTaux = Number(groupe?.tauxEchange) || prospection?.tauxEchange || tauxParDefaut.propose(defaultDevise);
 
   // Ligne déjà réservée (FAIT) : on modifie sa réservation, la modal part des valeurs enregistrées.
   // Après un envoi à Odoo, le back remet alors le billet en CREER (à soumettre de nouveau).
@@ -169,7 +228,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
 
   // ─── États ───────────────────────────────────────────────
   const [formData, setFormData] = useState(() => ({
-    reservation: estModification ? ligne?.reservation || '' : '',
+    // N° de réservation saisi au devis (ligne de prospection) repris à la 1re confirmation
+    reservation: estModification ? ligne?.reservation || '' : ligne?.prospectionLigne?.numeroReservation || '',
     devise: (!groupe && estModification && ligne?.devise) || defaultDevise,
     resaTauxEchange: (!groupe && estModification && Number(ligne?.resaTauxEchange)) || defaultTaux,
     puResaBilletCompagnieDevise: estModification ? Number(ligne?.puResaBilletCompagnieDevise) || 0 : 0,
@@ -178,7 +238,12 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     puResaMontantBilletCompagnieDevise: 0,
     puResaMontantServiceCompagnieDevise: 0,
     puResaMontantPenaliteCompagnieDevise: 0,
+    // Date limite d'émission fixée par la compagnie (facultative, 2026-12-12) ; valeur datetime-local
+    dateEcheanceReservation: ligne?.dateEcheanceReservation ? versDatetimeLocal(new Date(ligne.dateEcheanceReservation)) : '',
   }));
+  // Rappel facultatif, créé après une confirmation réussie (« Rappels et Tâches »)
+  const [rappelActif, setRappelActif] = useState(false);
+  const [rappel, setRappel] = useState<SaisieRappel>({ objet: '', moment: '', type: 'NORMAL' });
 
   const [selectedPassagers, setSelectedPassagers] = useState<
     Array<{
@@ -186,6 +251,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       infoId: string; // clientbeneficiaireInfoId
       nomComplet: string;
       servicePreferenceIds: string[];
+      /** Flux 10/12 §3 : vérification facultative du passeport, par passager */
+      passeportVerifie?: boolean;
+      passeportPieceId?: string | null;
+      /** Identité choisie (comparée à la fiche du devis) */
+      identite?: { referenceDoc?: string | null; nom?: string | null; prenom?: string | null; dateValiditeDoc?: string | null; dateNaissance?: string | null };
     }>
   >(() =>
     estModification
@@ -196,6 +266,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
             infoId: info?.id ?? b.clientbeneficiaireInfoId,
             nomComplet: `${info?.prenom || ''} ${info?.nom || ''}`.trim() || 'Passager inconnu',
             servicePreferenceIds: [],
+            passeportVerifie: !!b.passeportVerifie,
+            passeportPieceId: b.passeportPieceId ?? null,
+            identite: info ?? undefined,
           };
         })
       : []
@@ -206,11 +279,18 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   const [selectionClassique, setSelectionClassique] = useState(false);
   const [currentInfoId, setCurrentInfoId] = useState('');
   const [showConfirmation, setShowConfirmation] = useState(false);
-  // Deux preuves (FRONTEND_PROMPT_DEUX_PREUVES_RESERVATION.md) : obligatoires à la première réservation
-  const [preuveAcceptationClient, setPreuveAcceptationClient] = useState<File | null>(null);
+  // Capture du n° de réservation : facultative (la preuve d'acceptation du client n'est plus demandée, flux 10/12)
   const [preuveResa, setPreuveResa] = useState<File | null>(null);
-  const [preuvesManquantes, setPreuvesManquantes] = useState(false);
+  // Passeports (refonte §4.1) : facultatifs, rangés sur la ligne de prospection
+  const [passeports, setPasseports] = useState<File[]>([]);
+  const [passeportsExistants, setPasseportsExistants] = useState<PiecePasseport[]>(
+    () => (ligne?.passeports ?? ligne?.prospectionLigne?.passeports ?? []) as PiecePasseport[]);
   const [prefParPassager, setPrefParPassager] = useState<Record<string, string[]>>({});
+  // Fiches passager saisies au devis (2026-12-11_PASSAGERS_DEVIS_ET_PRIX_ACHAT_REPONSE §1) ; fiche en cours de
+  // rattachement : le passager ajouté ensuite (identité existante ou créée) est lié à ce passeport
+  const fichesDevis = passeportsExistants.filter(pieceAFiche);
+  const [ficheActiveId, setFicheActiveId] = useState<string | null>(null);
+  const ficheActive = fichesDevis.find((f) => f.id === ficheActiveId) ?? null;
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 0 });
@@ -221,6 +301,21 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   const totalBillet = formData.puResaBilletCompagnieDevise * nombrePassagers;
   const totalService = formData.puResaServiceCompagnieDevise * nombrePassagers;
   const totalPenalite = formData.puResaPenaliteCompagnieDevise * nombrePassagers;
+
+  // Limite de crédit (ligne par ligne) : prix client estimé = prix avant saisie + écart du prix compagnie en Ariary
+  const prixRef = (b: unknown, sv: unknown, pe: unknown) => (Number(b) || 0) + (Number(sv) || 0) + (Number(pe) || 0);
+  const cieRefAr = estModification
+    ? prixRef(ligne?.puResaBilletCompagnieDevise, ligne?.puResaServiceCompagnieDevise, ligne?.puResaPenaliteCompagnieDevise)
+      * nombrePassagers * (Number(ligne?.resaTauxEchange) || Number(prospection?.tauxEchange) || 0)
+    : prixRef(prospection?.puBilletCompagnieDevise, prospection?.puServiceCompagnieDevise, prospection?.puPenaliteCompagnieDevise)
+      * nombrePassagers * (Number(prospection?.tauxEchange) || 0);
+  const cieSaisieAr = (totalBillet + totalService + totalPenalite) * (Number(formData.resaTauxEchange) || 0);
+  const ecartAr = cieRefAr > 0 && cieSaisieAr > 0 ? cieSaisieAr - cieRefAr : 0;
+  const montantCredit = credit
+    ? Math.max(0, credit.dejaDansEncours ? ecartAr : credit.montantInitial + ecartAr)
+    : 0;
+  const creditBloque = !!credit?.etat.credit && !aLaisserPasser(credit.etat.credit)
+    && projeterCredit({ ...credit.etat.credit, encours: credit.etat.credit.encours + credit.precedentes }, montantCredit).niveau === 'depasse';
   const totalCompagnie = totalBillet + totalService + totalPenalite;
 
   const isFormValid =
@@ -280,6 +375,13 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   // Un OCI n'est pas un document de voyage : le backend refuse la réservation (DOCUMENT_NON_VOYAGE).
   const infosFiltrees = infosDuType.filter((info) => info.typeDoc !== 'OCI');
   const nbOciMasques = infosDuType.length - infosFiltrees.length;
+
+  // Passager du devis : le document est déjà le passeport du devis. Identité du bénéficiaire qui lui correspond
+  // (même n° de passeport, sinon même nom) ; absente → à créer depuis la fiche.
+  const infosDuBeneficiaire = infosList.filter((i) => i.clientbeneficiaireId === currentBeneficiaireId && i.typeDoc !== 'OCI');
+  const identiteFiche = ficheActive && currentBeneficiaireId && !infosLoading
+    ? identiteCorrespondante(ficheActive, infosDuBeneficiaire) ?? null
+    : null;
 
   // Services actifs sur cette ligne (valeur !== "false" et !== "")
   const servicesActifs = (prospection?.serviceProspectionLigne || []).filter(
@@ -420,14 +522,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     }));
   };
 
-  // Première réservation : les deux preuves sont obligatoires ; en modification, l'existant est gardé
-  const preuvesObligatoires = !estModification;
-  const messagePreuvesManquantes = (): string | null => {
-    if (!preuvesObligatoires) return null;
-    if (!preuveAcceptationClient) return "La preuve d'acceptation du client est obligatoire";
-    if (!preuveResa) return 'La capture du n° de réservation est obligatoire';
-    return null;
-  };
+  // Première réservation : preuve d'acceptation obligatoire ; capture du n° de réservation facultative (refonte)
 
   const toggleDropdown = () => {
     if (!dropdownOpen && triggerRef.current) {
@@ -453,8 +548,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     setPrefBeneficiaire(b);
   };
 
-  const addPassager = () => {
-    if (!currentBeneficiaireId || !currentInfoId) {
+  const addPassager = (infoIdChoisi?: string) => {
+    const infoId = infoIdChoisi ?? currentInfoId;
+    if (!currentBeneficiaireId || !infoId) {
       toast.warning('Veuillez sélectionner un bénéficiaire ET son document');
       return;
     }
@@ -462,25 +558,78 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       toast.warning(`Nombre maximum de passagers atteint (${nombrePassagers})`);
       return;
     }
-    if (selectedPassagers.some((p) => p.infoId === currentInfoId)) {
+    if (selectedPassagers.some((p) => p.infoId === infoId)) {
       toast.warning('Ce passager est déjà dans la liste');
       return;
     }
 
     const beneficiaire = beneficiaires.find((b) => b.clientBeneficiaireId === currentBeneficiaireId);
-    const info = infosList.find((i) => i.id === currentInfoId);
+    const info = infosList.find((i) => i.id === infoId);
     if (!beneficiaire || !info) return;
 
     const nomComplet = `${info.prenom || ''} ${info.nom || ''}`.trim() || beneficiaire.clientBeneficiaire.libelle;
+    // Passeport du devis : la fiche en cours, sinon une fiche libre qui correspond à l'identité
+    const piecesPrises = new Set(selectedPassagers.map((p) => p.passeportPieceId).filter(Boolean));
+    const piece = ficheActive
+      ?? fichesDevis.find((f) => !piecesPrises.has(f.id) && identiteCorrespondante(f, [info]));
 
     setSelectedPassagers((prev) => [
       ...prev,
-      { beneficiaireId: currentBeneficiaireId, infoId: currentInfoId, nomComplet, servicePreferenceIds: [] },
+      {
+        beneficiaireId: currentBeneficiaireId, infoId: infoId, nomComplet, servicePreferenceIds: [], identite: info,
+        ...(piece ? { passeportPieceId: piece.id } : {}),
+      },
     ]);
-    setPrefParPassager((prev) => ({ ...prev, [currentInfoId]: [] }));
+    setFicheActiveId(null);
+    setPrefParPassager((prev) => ({ ...prev, [infoId]: [] }));
     setCurrentBeneficiaireId('');
     setCurrentInfoId('');
   };
+
+  // Passager du devis : dès que son identité est trouvée chez le bénéficiaire choisi, il est ajouté (lié au passeport)
+  useEffect(() => {
+    if (!identiteFiche || !ficheActive) return;
+    const deja = selectedPassagers.find((p) => p.infoId === identiteFiche.id);
+    if (!deja) { addPassager(identiteFiche.id); return; }
+    // Déjà dans la liste : on lui rattache seulement le passeport du devis
+    majPasseportPassager(deja.infoId, { passeportPieceId: ficheActive.id });
+    setFicheActiveId(null);
+    setCurrentBeneficiaireId('');
+    setCurrentInfoId('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identiteFiche?.id]);
+
+  // Identité créée depuis la confirmation : ajoutée tout de suite comme passager, avec le passeport du devis
+  const ajouterIdentiteCreee = (id: IdentiteCreee) => {
+    setIdentiteOuverte(false);
+    if (selectedPassagers.length >= nombrePassagers) {
+      setCurrentInfoId(id.infoId);
+      toast.warning(`Nombre maximum de passagers atteint (${nombrePassagers}) : identité créée mais pas ajoutée`);
+      return;
+    }
+    // Mise à jour fonctionnelle : la création pousse l'identité dans le store avant onCreee, ce qui déclenche
+    // déjà l'ajout automatique du passager du devis (effet sur identiteFiche). Sans ce contrôle, il était ajouté deux fois.
+    setSelectedPassagers((prev) => {
+      if (prev.some((p) => p.infoId === id.infoId)) {
+        return prev.map((p) => (p.infoId === id.infoId
+          ? { ...p, ...(id.passeportPieceId ? { passeportPieceId: id.passeportPieceId } : {}), identite: p.identite ?? id.identite }
+          : p));
+      }
+      if (prev.length >= nombrePassagers) return prev;
+      return [...prev, {
+        beneficiaireId: currentBeneficiaireId, infoId: id.infoId, nomComplet: id.nomComplet, servicePreferenceIds: [],
+        ...(id.passeportPieceId ? { passeportPieceId: id.passeportPieceId } : {}),
+        ...(id.identite ? { identite: id.identite } : {}),
+      }];
+    });
+    setFicheActiveId(null);
+    setPrefParPassager((prev) => ({ ...prev, [id.infoId]: [] }));
+    setCurrentBeneficiaireId('');
+    setCurrentInfoId('');
+  };
+
+  const majPasseportPassager = (infoId: string, champs: { passeportVerifie?: boolean; passeportPieceId?: string | null }) =>
+    setSelectedPassagers((prev) => prev.map((p) => (p.infoId === infoId ? { ...p, ...champs } : p)));
 
   const removePassager = (infoId: string) => {
     setSelectedPassagers((prev) => prev.filter((p) => p.infoId !== infoId));
@@ -502,26 +651,55 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   };
 
   const handleShowConfirmation = () => {
+    // Le serveur refuse la confirmation tant que le client est « à définir » (409 CLIENT_FACTURE_TEMPORAIRE)
+    if (clientTemporaire) {
+      toast.warning('Choisissez d’abord le vrai client facturé du dossier.', 'Client à définir');
+      setChoixClientOuvert(true);
+      return;
+    }
+    const doublon = selectedPassagers.find((p, i) =>
+      p.passeportPieceId && selectedPassagers.findIndex((q) => q.passeportPieceId === p.passeportPieceId) !== i);
+    if (doublon) {
+      toast.warning(`Le même passeport est choisi pour plusieurs passagers (${doublon.nomComplet}).`);
+      return;
+    }
+    if (creditBloque) {
+      toast.error('Limite de crédit dépassée : la ligne ne peut pas être confirmée (voir le détail à droite).', 'Limite de crédit');
+      return;
+    }
     if (!isFormValid) {
       toast.warning('Veuillez compléter tous les champs obligatoires.');
       return;
     }
-    const manque = messagePreuvesManquantes();
-    if (manque) {
-      setPreuvesManquantes(true);
-      toast.warning(manque);
-      return;
-    }
+    const echeance = formData.dateEcheanceReservation;
+    const p = ligne?.prospectionLigne;
+    const vol = [formData.reservation.trim() && `PNR ${formData.reservation.trim()}`, p?.numeroVol, p?.itineraire].filter(Boolean).join(' · ');
+    const demain = new Date();
+    demain.setDate(demain.getDate() + 1);
+    demain.setHours(9, 0, 0, 0);
+    setRappel({
+      objet: echeance ? `Émettre le billet avant l'échéance (${vol})` : `Suivi de la réservation (${vol})`,
+      moment: echeance ? momentAvantEcheance(echeance) : versDatetimeLocal(demain),
+      type: 'NORMAL',
+    });
+    setRappelActif(!!echeance);
     setShowConfirmation(true);
   };
 
   const handleConfirmAndSubmit = () => {
     if (loading) return;
+    if (rappelActif && !rappelValide(rappel)) {
+      toast.warning("Renseignez l'objet et la date du rappel, ou décochez « Programmer un rappel ».");
+      return;
+    }
     const payload = {
       passagers: selectedPassagers.map((p) => ({
         clientbeneficiaireInfoId: p.infoId,
         clientBeneficiaireId: p.beneficiaireId,
         servicePreferenceIds: getPrefs(p.infoId),
+        // Absents = inchangés côté serveur ; envoyés seulement si l'agent les a renseignés
+        ...(p.passeportVerifie !== undefined ? { passeportVerifie: p.passeportVerifie } : {}),
+        ...(p.passeportPieceId !== undefined ? { passeportPieceId: p.passeportPieceId } : {}),
       })),
       nombre: nombrePassagers,
       reservation: formData.reservation,
@@ -532,8 +710,14 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       devise: groupe?.devise || formData.devise,
       resaTauxEchange: Number(groupe?.tauxEchange) || formData.resaTauxEchange,
       // puResaMontant… : calculés par le backend (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md)
-      preuveAcceptationClient,
       preuveResa,
+      passeports,
+      // ISO, ou '' pour effacer ; absent si jamais saisi
+      ...(formData.dateEcheanceReservation || ligne?.dateEcheanceReservation
+        ? { dateEcheanceReservation: formData.dateEcheanceReservation ? new Date(formData.dateEcheanceReservation).toISOString() : '' }
+        : {}),
+      // Créé par l'appelant une fois la confirmation réussie
+      rappel: rappelActif ? { saisie: rappel, prospectionLigneId: ligne?.prospectionLigne?.id ?? ligne?.prospectionLigneId } : null,
     };
 
     onSubmit(payload);
@@ -541,7 +725,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   };
 
   // Formulaire « Nouvelle personne » ouvert : Échap ne ferme que lui
-  useEscapeKey(isOpen && !formulairePersonneOuvert, onClose);
+  useEscapeKey(isOpen && !formulairePersonneOuvert && !identiteOuverte && !choixClientOuvert, onClose);
 
   if (!isOpen) return null;
 
@@ -554,32 +738,58 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
         {/* ═══ Modal principale ═══ */}
         <div className="flex w-full min-w-0 max-w-6xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white font-sans text-sm text-slate-900 shadow-xl">
           {/* En-tête */}
-          <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
-            <div className="min-w-0">
+          <header className="relative flex shrink-0 items-center gap-3 overflow-hidden bg-linear-to-r from-marine-fonce via-marine to-marine-clair px-6 py-3.5">
+            <span className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-ciel/25 blur-2xl" aria-hidden="true" />
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-linear-to-r from-ciel via-ciel/60 to-transparent" aria-hidden="true" />
+            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-ciel ring-1 ring-white/20">
+              <FiCheckCircle size={16} aria-hidden="true" />
+            </span>
+            <div className="relative min-w-0 flex-1 leading-tight">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-semibold tracking-tight text-slate-900">
-                  {estModification ? 'Modifier la réservation' : 'Nouvelle réservation'}
+                <h2 className="truncate text-sm font-semibold text-white">
+                  {estModification ? 'Modifier la ligne' : 'Confirmer la ligne'}
                 </h2>
                 {estModification && (
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
-                    Réservation existante
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-2xs font-medium text-ciel-clair ring-1 ring-inset ring-white/20">
+                    Déjà confirmée
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-2xs text-ciel-clair/80">
                 {prospection?.numeroVol && (
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs font-medium text-slate-600">
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-2xs font-medium text-white">
                     Vol {prospection.numeroVol}
                   </span>
                 )}
                 {prospection?.itineraire ? <span>{prospection.itineraire}</span> : <span>Passagers, n° de réservation et tarifs compagnie.</span>}
               </p>
             </div>
+            {dossierActif?.clientfacture && (
+              <div className={`relative hidden items-center gap-2 rounded-lg px-3 py-1.5 ring-1 sm:flex ${
+                clientTemporaire ? 'bg-amber-400/15 ring-amber-300/40' : 'bg-white/10 ring-white/20'}`}>
+                <span className="leading-tight">
+                  <span className="block text-2xs font-semibold uppercase tracking-wider text-ciel-clair/70">Client facturé</span>
+                  <span className={`block max-w-[220px] truncate text-sm font-semibold ${clientTemporaire ? 'text-amber-200' : 'text-white'}`}
+                    title={dossierActif.clientfacture.libelle}>
+                    {dossierActif.clientfacture.libelle}
+                  </span>
+                </span>
+                {clientTemporaire ? (
+                  <button type="button" onClick={() => setChoixClientOuvert(true)}
+                    title="Choisir le vrai client facturé (obligatoire avant l'envoi à Odoo)"
+                    className="rounded-md bg-amber-500 px-2 py-0.5 text-2xs font-semibold text-white hover:bg-amber-600">
+                    Choisir
+                  </button>
+                ) : dossierActif.clientfacture.code && (
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-2xs font-semibold text-white">{dossierActif.clientfacture.code}</span>
+                )}
+              </div>
+            )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="rounded-lg p-2 text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-900"
+              className="relative rounded-lg p-1.5 text-white/60 transition-all hover:bg-white/10 hover:text-white"
             >
               <FiX size={18} />
             </button>
@@ -606,6 +816,66 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 }
               >
                 <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                  {/* Passagers saisis au devis (fiche sur le passeport) : à lier chacun à une identité */}
+                  {fichesDevis.length > 0 && (
+                    <div className="xl:col-span-2 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3">
+                      <p className="mb-2 flex items-center justify-between gap-2 text-2xs font-semibold uppercase tracking-wide text-indigo-800">
+                        <span>Passagers du devis</span>
+                        <span className="font-medium normal-case tracking-normal text-indigo-700/80">
+                          {fichesDevis.filter((f) => selectedPassagers.some((p) => p.passeportPieceId === f.id)).length} / {fichesDevis.length} lié{fichesDevis.length > 1 ? 's' : ''}
+                        </span>
+                      </p>
+                      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                        {fichesDevis.map((f) => {
+                          const lie = selectedPassagers.find((p) => p.passeportPieceId === f.id);
+                          const ecarts = lie?.identite ? ecartsFiche(f, lie.identite) : [];
+                          const actif = ficheActiveId === f.id;
+                          const details = [
+                            f.numeroPasseport && `N° ${f.numeroPasseport}`, f.typePassager, f.sexe, f.nationalite,
+                            f.dateNaissance && `né(e) le ${formatDate(f.dateNaissance)}`,
+                            f.dateDelivrance && `délivré le ${formatDate(f.dateDelivrance)}`,
+                            f.dateExpiration && `exp. ${formatDate(f.dateExpiration)}`,
+                          ].filter(Boolean);
+                          return (
+                            <li key={f.id} className={`rounded-md border bg-white px-3 py-2 ${actif ? 'border-indigo-400 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
+                              <div className="flex items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-semibold text-slate-900">{nomFiche(f)}</p>
+                                  <p className="text-2xs text-slate-500">{details.join(' · ') || '—'}</p>
+                                </div>
+                                <a href={fichierUrl(f.chemin)} target="_blank" rel="noopener noreferrer"
+                                  className="shrink-0 text-2xs font-medium text-blue-700 hover:underline">Passeport</a>
+                              </div>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                {lie ? (
+                                  <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-2xs font-medium text-emerald-700">
+                                    <FiCheck size={11} aria-hidden="true" /> {lie.nomComplet}
+                                  </span>
+                                ) : actif ? (
+                                  <>
+                                    <span className="text-2xs font-medium text-indigo-700">Choisissez son bénéficiaire ci-dessous</span>
+                                    <button type="button" onClick={() => setFicheActiveId(null)} className="text-2xs text-slate-500 hover:underline">Annuler</button>
+                                  </>
+                                ) : (
+                                  <button type="button" disabled={quotaAtteint}
+                                    onClick={() => { setFicheActiveId(f.id); setCurrentInfoId(''); }}
+                                    className="rounded-md bg-indigo-600 px-2 py-0.5 text-2xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">
+                                    Choisir le passager
+                                  </button>
+                                )}
+                                {ecarts.length > 0 && (
+                                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-800"
+                                    title="La fiche du devis et l'identité choisie ne concordent pas">
+                                    Différent : {ecarts.join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
                   {/* Ligne de package : rôle attendu bien visible (Patient, Accompagnant…) */}
                   {estPackage && (prospection?.role || prospection?.qualiteAttendue) && (
                     <div className="xl:col-span-2 flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
@@ -663,6 +933,13 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                     />
                   ) : (
                   <div className="space-y-4">
+                    {ficheActive && (
+                      <p className="rounded-md bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
+                        Passager du devis : <strong>{nomFiche(ficheActive)}</strong>
+                        {ficheActive.numeroPasseport && <> · N° {ficheActive.numeroPasseport}</>}.
+                        Choisissez seulement son bénéficiaire : le document est le passeport du devis.
+                      </p>
+                    )}
                     <div>
                       <Label required>Bénéficiaire</Label>
                       <button
@@ -700,9 +977,21 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                             }}
                             className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg"
                           >
+                            {clientTemporaire && (
+                              <div className="border-b border-slate-100 p-2">
+                                <input autoFocus value={rechercheBenef} onChange={(e) => setRechercheBenef(e.target.value)}
+                                  placeholder="Rechercher un bénéficiaire (nom ou code)…"
+                                  className="h-8 w-full rounded-md border border-slate-200 px-2.5 text-sm outline-none focus:ring-2 focus:ring-slate-200" />
+                                <p className="mt-1 text-2xs text-amber-700">Client à définir : recherche parmi tous les bénéficiaires.</p>
+                              </div>
+                            )}
                             <div className="max-h-60 overflow-y-auto py-1">
                               {beneficiaires.length === 0 && (
-                                <p className="px-3 py-2 text-sm text-slate-400">Aucun bénéficiaire sur ce dossier</p>
+                                <p className="px-3 py-2 text-sm text-slate-400">
+                                  {!clientTemporaire ? 'Aucun bénéficiaire sur ce dossier'
+                                    : rechercheEnCours ? 'Recherche…'
+                                    : rechercheBenef.trim().length < 2 ? 'Tapez au moins 2 lettres' : 'Aucun bénéficiaire trouvé'}
+                                </p>
                               )}
                               {beneficiaires.map((b) => {
                                 const isSelected = currentBeneficiaireId === b.clientBeneficiaireId;
@@ -739,9 +1028,38 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                         )}
                     </div>
 
-                    {currentBeneficiaireId && (
+                    {/* Passager du devis : le document est le passeport du devis, on ne choisit que le bénéficiaire */}
+                    {currentBeneficiaireId && ficheActive && (
+                      infosLoading ? (
+                        <p className="flex items-center gap-2 py-2 text-sm text-slate-500">
+                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-900 border-t-transparent" />
+                          Recherche de son identité…
+                        </p>
+                      ) : !identiteFiche && (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                          <p>
+                            Ce bénéficiaire n'a pas encore d'identité avec le passeport du devis
+                            {ficheActive.numeroPasseport && <> (N° <strong>{ficheActive.numeroPasseport}</strong>)</>}.
+                          </p>
+                          <button type="button" onClick={() => setIdentiteOuverte(true)} disabled={quotaAtteint}
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-40">
+                            <FiUserPlus size={13} /> Créer son identité depuis le devis
+                          </button>
+                          <p className="mt-1 text-2xs text-amber-800/80">Formulaire prérempli avec la fiche et le passeport du devis.</p>
+                        </div>
+                      )
+                    )}
+
+                    {currentBeneficiaireId && !ficheActive && (
                       <div>
-                        <Label required>Document du passager</Label>
+                        <div className="flex items-center justify-between gap-2">
+                          <Label required>Document du passager</Label>
+                          <button type="button" onClick={() => setIdentiteOuverte(true)}
+                            disabled={selectedPassagers.length >= nombrePassagers}
+                            className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">
+                            <FiUserPlus size={13} /> Nouvelle identité
+                          </button>
+                        </div>
                         {infosLoading ? (
                           <div className="flex items-center gap-2 py-2 text-sm text-slate-500">
                             <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-900 border-t-transparent" />
@@ -776,7 +1094,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       </div>
                     )}
 
-                    {selectedInfoDetails && (
+                    {!ficheActive && selectedInfoDetails && (
                       <div className="rounded-md border border-slate-200 bg-slate-50/60 p-4">
                         <div className="mb-3 flex items-center justify-between gap-2">
                           <p className="text-sm font-semibold text-slate-900">
@@ -830,15 +1148,15 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       </div>
                     )}
 
-                    <button
+                    {!ficheActive && <button
                       type="button"
-                      onClick={addPassager}
+                      onClick={() => addPassager()}
                       disabled={!currentBeneficiaireId || !currentInfoId || selectedPassagers.length >= nombrePassagers}
                       className={`${btnPrimaireCls} w-full`}
                     >
                       <FiUserPlus size={15} />
                       Ajouter le passager
-                    </button>
+                    </button>}
                   </div>
                   )}
 
@@ -856,7 +1174,48 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-tableau font-medium text-slate-900">{p.nomComplet}</p>
-                            <p className="font-mono text-2xs text-slate-400">Réf. {p.infoId.slice(0, 8)}</p>
+                            <p className="font-mono text-2xs text-slate-400">Réf. {(p.infoId ?? "").slice(0, 8)}</p>
+                            {/* Vérification du passeport (facultative, jamais bloquante) */}
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                              {(() => {
+                                // Lié à un passager du devis : le passeport est déjà choisi, pas de liste
+                                const fiche = fichesDevis.find((f) => f.id === p.passeportPieceId);
+                                return fiche ? (
+                                  <span className="inline-flex items-center gap-1 rounded bg-indigo-50 px-1.5 py-0.5 text-2xs font-medium text-indigo-800">
+                                    Passeport du devis : {nomFiche(fiche)}{fiche.numeroPasseport ? ` · ${fiche.numeroPasseport}` : ''}
+                                  </span>
+                                ) : null;
+                              })()}
+                              {passeportsExistants.length > 0 && !fichesDevis.some((f) => f.id === p.passeportPieceId) && (
+                                <select
+                                  value={p.passeportPieceId ?? ''}
+                                  onChange={(e) => majPasseportPassager(p.infoId, { passeportPieceId: e.target.value || null })}
+                                  aria-label={`Passeport de ${p.nomComplet}`}
+                                  className="h-7 max-w-[180px] rounded-md border border-slate-200 bg-white px-1.5 text-2xs text-slate-700"
+                                >
+                                  <option value="">Passeport : aucun</option>
+                                  {passeportsExistants.map((pc) => (
+                                    <option key={pc.id} value={pc.id}
+                                      disabled={selectedPassagers.some((q) => q.infoId !== p.infoId && q.passeportPieceId === pc.id)}>
+                                      {pieceAFiche(pc) ? nomFiche(pc) : pc.nomOriginal}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                              {(() => {
+                                const piece = passeportsExistants.find((pc) => pc.id === p.passeportPieceId);
+                                return piece ? (
+                                  <a href={urlFichier(piece.chemin)} target="_blank" rel="noreferrer"
+                                    className="text-2xs font-medium text-blue-700 hover:underline">Ouvrir</a>
+                                ) : null;
+                              })()}
+                              <label className="inline-flex cursor-pointer items-center gap-1 text-2xs text-slate-600">
+                                <input type="checkbox" checked={!!p.passeportVerifie}
+                                  onChange={(e) => majPasseportPassager(p.infoId, { passeportVerifie: e.target.checked })}
+                                  className="h-3.5 w-3.5 accent-emerald-600" />
+                                Passeport vérifié
+                              </label>
+                            </div>
                           </div>
                           <button
                             type="button"
@@ -897,6 +1256,19 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       placeholder="RES-2026-002"
                       className={inputCls}
                     />
+                    {ligne?.billetLigneRetourId && (
+                      <p className="mt-1 text-2xs text-sky-700">Aller-retour : le retour est confirmé avec ce même n° de réservation.</p>
+                    )}
+                  </div>
+                  <div>
+                    <Label>Échéance de la réservation</Label>
+                    <input
+                      type="datetime-local"
+                      value={formData.dateEcheanceReservation}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, dateEcheanceReservation: e.target.value }))}
+                      className={inputCls}
+                    />
+                    <p className="mt-1 text-2xs text-slate-500">Date limite d'émission fixée par la compagnie (facultative).</p>
                   </div>
                   {groupe ? (
                     <div className="sm:col-span-2">
@@ -933,22 +1305,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
 
                 <div className="mt-5 grid gap-5 border-t border-slate-100 pt-5 md:grid-cols-2">
                   <div>
-                    <Label required={preuvesObligatoires} hint={preuvesObligatoires ? undefined : 'optionnel'}>
-                      Preuve d'acceptation du client
-                    </Label>
-                    <p className="mb-2 text-xs text-slate-500">WhatsApp, e-mail, bon signé…</p>
-                    <ChampPreuve
-                      libelleErreur="La preuve d'acceptation du client"
-                      placeholder="Choisir la preuve du client"
-                      file={preuveAcceptationClient}
-                      onChange={(f) => { setPreuveAcceptationClient(f); setPreuvesManquantes(false); }}
-                      existant={estModification ? ligne?.preuveAcceptationClient : null}
-                      onErreur={(m) => toast.error(m)}
-                      enErreur={preuvesManquantes && preuvesObligatoires && !preuveAcceptationClient}
-                    />
-                  </div>
-                  <div>
-                    <Label required={preuvesObligatoires} hint={preuvesObligatoires ? undefined : 'optionnel'}>
+                    <Label hint="facultatif">
                       Capture du n° de réservation
                     </Label>
                     <p className="mb-2 text-xs text-slate-500">Écran de la plateforme de la compagnie</p>
@@ -956,11 +1313,22 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       libelleErreur="La capture du n° de réservation"
                       placeholder="Choisir la capture"
                       file={preuveResa}
-                      onChange={(f) => { setPreuveResa(f); setPreuvesManquantes(false); }}
+                      onChange={setPreuveResa}
                       existant={estModification ? ligne?.preuveResa : null}
                       onErreur={(m) => toast.error(m)}
-                      enErreur={preuvesManquantes && preuvesObligatoires && !preuveResa}
+                      enErreur={false}
                     />
+                  </div>
+                  <div className="md:col-span-2">
+                    <Label hint="optionnel">Passeports</Label>
+                    <p className="mb-2 text-xs text-slate-500">
+                      PNG, JPG, WEBP ou PDF, 5 Mo. Les mêmes que dans l’onglet Devis.
+                      {fichesDevis.length > 0 && ` Les passeports avec une fiche passager (${fichesDevis.length}) sont dans « Passagers du devis » ci-dessus.`}
+                    </p>
+                    {/* Sans les passeports déjà affichés avec leur fiche (« Passagers du devis ») : pas de doublon */}
+                    <ChampPasseports prospectionLigneId={ligne?.prospectionLigne?.id ?? ligne?.prospectionLigneId}
+                      existants={passeportsExistants.filter((pc) => !pieceAFiche(pc))} onExistantsChange={setPasseportsExistants}
+                      fichiers={passeports} onChange={setPasseports} />
                   </div>
                 </div>
               </Section>
@@ -1123,6 +1491,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 </p>
               </div>
               <div className="space-y-5 px-5 py-4">
+                {credit && (
+                  <ApercuCreditLigne etat={credit.etat} montant={montantCredit} precedentes={credit.precedentes} contexte="confirmation" />
+                )}
                 {groupe ? (
                   <div>
                     <SousTitre couleur="#7c3aed" point="bg-violet-600">Package {groupe.libelle}</SousTitre>
@@ -1193,7 +1564,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
               <button
                 type="button"
                 onClick={handleShowConfirmation}
-                disabled={!isFormValid || loading}
+                disabled={!isFormValid || loading || creditBloque}
+                title={creditBloque ? 'Limite de crédit dépassée' : undefined}
                 className={btnPrimaireCls}
               >
                 <FiCheck size={15} />
@@ -1228,6 +1600,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                 <Detail label="Devise">{formData.devise}</Detail>
                 <Detail label={groupe ? 'Taux figé du package' : 'Taux de change'}>{formData.resaTauxEchange.toLocaleString('fr-FR')} Ar</Detail>
                 <Detail label="Passagers">{nombrePassagers}</Detail>
+                {formData.dateEcheanceReservation && (
+                  <Detail label="Échéance">
+                    {new Date(formData.dateEcheanceReservation).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}
+                  </Detail>
+                )}
               </dl>
 
               <div>
@@ -1279,16 +1656,26 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
               </div>
               )}
 
-              {(preuveAcceptationClient || preuveResa) && (
-                <div className="space-y-0.5 text-sm text-slate-600">
-                  {preuveAcceptationClient && (
-                    <p>Acceptation client : <span className="font-medium text-slate-900">{preuveAcceptationClient.name}</span></p>
-                  )}
-                  {preuveResa && (
-                    <p>Capture n° résa : <span className="font-medium text-slate-900">{preuveResa.name}</span></p>
-                  )}
-                </div>
+              {preuveResa && (
+                <p className="text-sm text-slate-600">Capture n° résa : <span className="font-medium text-slate-900">{preuveResa.name}</span></p>
               )}
+
+              <div className="rounded-md border border-slate-200 p-3">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
+                  <input type="checkbox" checked={rappelActif} onChange={(e) => setRappelActif(e.target.checked)} className="h-4 w-4 accent-amber-600" />
+                  Programmer un rappel
+                  <span className="text-xs font-normal text-slate-500">· dans « Rappels et Tâches », pour cette ligne</span>
+                </label>
+                {rappelActif && (
+                  <div className="mt-3">
+                    <ChampsRappel valeur={rappel} onChange={setRappel}
+                      aideMoment={formData.dateEcheanceReservation
+                        ? `Échéance le ${new Date(formData.dateEcheanceReservation).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}`
+                        : undefined} />
+                    <p className="mt-2 text-2xs text-slate-500">Créé seulement si la réservation est bien confirmée.</p>
+                  </div>
+                )}
+              </div>
 
               <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                 <FiAlertTriangle className="mt-0.5 shrink-0" size={16} />
@@ -1307,6 +1694,26 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
             </footer>
           </div>
         </div>
+      )}
+
+      {choixClientOuvert && dossierActif && (
+        <ChoisirClientFactureModal
+          dossier={dossierActif}
+          raison="Le dossier n’a pas encore de client facturé. Une fois choisi, les passagers se prennent parmi ses bénéficiaires."
+          onFermer={() => setChoixClientOuvert(false)}
+          onChoisi={() => { setChoixClientOuvert(false); setCurrentBeneficiaireId(''); setCurrentInfoId(''); }}
+        />
+      )}
+
+      {identiteOuverte && currentBeneficiaire && (
+        <NouvelleIdentiteModal
+          beneficiaireId={currentBeneficiaireId}
+          beneficiaireLibelle={currentBeneficiaire.clientBeneficiaire.libelle}
+          passeportsDevis={passeportsExistants}
+          pieceInitialeId={ficheActiveId}
+          onFermer={() => setIdentiteOuverte(false)}
+          onCreee={ajouterIdentiteCreee}
+        />
       )}
     </div>
   );

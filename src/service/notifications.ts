@@ -102,14 +102,14 @@ export function clientFactureDeNotification(n: AppNotification): string | null {
   return n.entityType === 'CLIENT_FACTURE' && n.entityId ? n.entityId : null;
 }
 
-// La page Billet est routée sur le devisId (comme dans Devis.tsx). Le backend ne fournit pas d'URL
-// volontairement : null = ancienne notification, pas de lien.
+// Refonte ticketing : la page d'une réservation est routée sur l'id de la réservation (billet entête).
+// Le backend ne fournit pas d'URL volontairement : null = pas de lien (anciennes notifications par devis).
 export function lienNotification(n: AppNotification): string | null {
   // Demande d'hôtel : ouvrir la demande (page des demandes, demande sélectionnée)
   if (n.entityType === 'DemandeHotel' && n.entityId) return lienDemandeHotel(n.entityId);
-  if (n.module === 'BILLET' && n.data?.devisId) {
-    const { devisId, prospectionEnteteId } = n.data;
-    return `/dossiers-communs/ticketing/pages/billet/${devisId}?prospectionEnteteId=${prospectionEnteteId}`;
+  if (n.module === 'BILLET') {
+    const id = n.data?.billetEnteteId ?? (/billet/i.test(n.entityType ?? '') ? n.entityId : null);
+    if (id) return `/dossiers-communs/ticketing/pages/billet/${id}`;
   }
   return null;
 }

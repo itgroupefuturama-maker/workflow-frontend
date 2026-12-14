@@ -7,6 +7,8 @@ import { fetchClientFactureById } from "../../../../app/back_office/clientFactur
 import { fetchClientBeneficiaireInfos } from "../../../../app/portail_client/clientBeneficiaireInfosSlice";
 import BeneficiaireInfosModal from "../../../../components/modals/BeneficiaireInfosModal";
 import { formatStatut } from '../../../../utils/statut';
+import { lienWhatsappSaisi } from '../../../../utils/whatsapp';
+import { estClientTemporaire } from '../../../../app/front_office/clientTemporaire';
 
 export default function DossierCommunDetail() {
   const navigate = useNavigate();
@@ -35,7 +37,7 @@ export default function DossierCommunDetail() {
   } = useSelector((state: RootState) => state.clientBeneficiaireInfos);
 
   useEffect(() => {
-    if (clientFactureId) {
+    if (clientFactureId && !estClientTemporaire(clientFactureId)) {
       dispatch(fetchClientFactureById(clientFactureId));
     }
   }, [clientFactureId, dispatch]);
@@ -188,7 +190,7 @@ export default function DossierCommunDetail() {
                       </p>
                       {dossier.whatsapp && (
                         <a 
-                          href={`https://wa.me/${dossier.whatsapp}`}
+                          href={lienWhatsappSaisi(dossier.whatsapp) ?? undefined}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium hover:bg-emerald-100 transition-colors"

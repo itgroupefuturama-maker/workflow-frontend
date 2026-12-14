@@ -6,6 +6,10 @@ export type Devise = {
   id: string;
   devise: string;
   status: string;
+  /** Taux par défaut : Ar pour 1 unité, propose dans les saisies (modifiable) — 2026-12-14_TAUX_CHANGE_PAR_DEFAUT */
+  tauxParDefaut?: number | string | null;
+  tauxMisAJourLe?: string | null;
+  tauxMisAJourPar?: { id: string; nom?: string | null; prenom?: string | null } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -16,8 +20,8 @@ type DeviseState = {
   error: string | null;
 };
 
-type CreateDevisePayload = { devise: string };
-type UpdateDevisePayload = { id: string; devise: string; status: string };
+type CreateDevisePayload = { devise: string; tauxParDefaut?: number | null };
+type UpdateDevisePayload = { id: string; devise: string; status: string; tauxParDefaut?: number | null };
 
 const initialState: DeviseState = {
   items: [],

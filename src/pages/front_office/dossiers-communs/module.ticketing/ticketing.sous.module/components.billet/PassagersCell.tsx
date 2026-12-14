@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { BilletEntete, BilletLigne } from '../../../../../../app/front_office/billetSlice';
 import { formatStatut } from '../../../../../../utils/statut';
 import { AlertTriangle, ChevronDown, Clock, FileText, IdCard } from 'lucide-react';
@@ -184,7 +185,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
       </div>
 
       {/* ── Dialogue de confirmation Reporter ── */}
-      {billetAReporter && (
+      {billetAReporter && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
           onClick={() => setBilletAReporter(null)}
@@ -250,7 +251,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
             </div>
           </div>
         </div>
-      )}
+      , document.body)}
 
     </>
   );

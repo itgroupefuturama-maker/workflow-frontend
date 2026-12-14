@@ -1,6 +1,7 @@
 // Billet retour (2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md) : saisie, contrôles et éligibilité d'une ligne aller.
 import type { ProspectionLigne, RetourPayload } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { venteEnVigueur } from '../../../../../components/modals/commissionEntete';
+import { useEffect, useRef } from 'react';
 import { validerDatesVol } from './datesVol';
 
 /** Valeurs saisies (dates au format datetime-local) */
@@ -11,10 +12,38 @@ export interface SaisieRetour {
   avion: string;
   dureeVol: string;
   dureeEscale: string;
+  // Aéroports du retour : repris de l'aller inversé, modifiables (même ville, autre aéroport ou terminal)
+  aeroportDepartId: string;
+  aeroportDepart: string;
+  terminalDepart: string;
+  aeroportArriveeId: string;
+  aeroportArrivee: string;
+  terminalArrivee: string;
 }
 
 export const saisieRetourVide = (): SaisieRetour => ({
   dateHeureDepart: '', dateHeureArrive: '', numeroVol: '', avion: '', dureeVol: '', dureeEscale: '',
+  aeroportDepartId: '', aeroportDepart: '', terminalDepart: '', aeroportArriveeId: '', aeroportArrivee: '', terminalArrivee: '',
+});
+
+/** Champs d'aéroport de l'aller (ligne ou saisie) */
+export interface AeroportsAller {
+  aeroportDepartId?: string | null;
+  aeroportDepart?: string | null;
+  terminalDepart?: string | null;
+  aeroportArriveeId?: string | null;
+  aeroportArrivee?: string | null;
+  terminalArrivee?: string | null;
+}
+
+/** Aéroports du retour = ceux de l'aller inversés (le départ du retour est l'arrivée de l'aller) */
+export const aeroportsRetourDepuisAller = (a: AeroportsAller | null | undefined) => ({
+  aeroportDepartId: a?.aeroportArriveeId ?? '',
+  aeroportDepart: a?.aeroportArrivee ?? '',
+  terminalDepart: a?.terminalArrivee ?? '',
+  aeroportArriveeId: a?.aeroportDepartId ?? '',
+  aeroportArrivee: a?.aeroportDepart ?? '',
+  terminalArrivee: a?.terminalDepart ?? '',
 });
 
 /** ISO → « AAAA-MM-JJTHH:mm » en heure locale (valeur d'un champ datetime-local) */
@@ -48,6 +77,13 @@ export const versPayloadRetour = (s: SaisieRetour): RetourPayload => ({
   avion: s.avion.trim(),
   dureeVol: s.dureeVol.trim(),
   dureeEscale: s.dureeEscale.trim(),
+  // Aéroports : envoyés s'ils sont renseignés (absents = le serveur inverse ceux de l'aller)
+  ...(s.aeroportDepartId || s.aeroportDepart.trim() || s.terminalDepart.trim() ? {
+    aeroportDepartId: s.aeroportDepartId || null, aeroportDepart: s.aeroportDepart.trim() || null, terminalDepart: s.terminalDepart.trim() || null,
+  } : {}),
+  ...(s.aeroportArriveeId || s.aeroportArrivee.trim() || s.terminalArrivee.trim() ? {
+    aeroportArriveeId: s.aeroportArriveeId || null, aeroportArrivee: s.aeroportArrivee.trim() || null, terminalArrivee: s.terminalArrivee.trim() || null,
+  } : {}),
 });
 
 /** Raison pour laquelle une ligne ne peut pas recevoir de retour (null = possible) */
@@ -60,3 +96,33 @@ export function raisonSansRetour(l: ProspectionLigne): string | null {
   return null;
 }
 
+
+/**
+ * Durées et aéroports du retour repris de l'aller (même trajet en sens inverse) : chaque champ suit l'aller tant
+ * que l'agent ne l'a pas changé sur le retour (champ vide ou égal à la dernière valeur reprise).
+ */
+export function useDureesRetourSuiventAller(
+  aller: ({ dureeVol?: string | null; dureeEscale?: string | null } & AeroportsAller) | null | undefined,
+  retour: SaisieRetour | null | undefined,
+  setRetour: (maj: (r: SaisieRetour) => SaisieRetour) => void,
+) {
+  const valeurs: Partial<Record<keyof SaisieRetour, string>> = {
+    dureeVol: aller?.dureeVol ?? '',
+    dureeEscale: aller?.dureeEscale ?? '',
+    ...aeroportsRetourDepuisAller(aller),
+  };
+  const reprises = useRef<Partial<Record<keyof SaisieRetour, string>>>({});
+  const cle = JSON.stringify(valeurs);
+  useEffect(() => {
+    if (!retour) return;
+    const maj: Partial<SaisieRetour> = {};
+    (Object.keys(valeurs) as (keyof SaisieRetour)[]).forEach((champ) => {
+      const valeurAller = valeurs[champ] ?? '';
+      const actuelle = retour[champ] ?? '';
+      if ((actuelle === '' || actuelle === (reprises.current[champ] ?? '')) && actuelle !== valeurAller) maj[champ] = valeurAller;
+      reprises.current[champ] = valeurAller;
+    });
+    if (Object.keys(maj).length) setRetour((r) => ({ ...r, ...maj }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle, !!retour]);
+}

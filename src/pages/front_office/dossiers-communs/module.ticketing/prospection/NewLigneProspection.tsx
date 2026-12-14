@@ -3,10 +3,15 @@ import { controlerDatesVol, minArrivee } from './datesVol';
 import { FiSave, FiX } from "react-icons/fi";
 import type { ItineraireCascade } from "../../../../../hooks/useItineraireCascade";
 
-import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../utils/format';
+import { fmtAriary, fmtCredit, fmtDevise, fmtNombre } from '../../../../../utils/format';
+import { libelleTypeVol } from './conditionsLigne';
+import { ChampAeroportTerminal, ChampEscale } from './AeroportsLigne';
 import { calculerPrixLigne } from './calculPrixLigne';
 import type { CreditEtat } from '../../../../../components/clientPanel/credit/credit';
 import { ApercuCreditLigne } from '../../../../../components/clientPanel/credit/IndicateursCredit';
+import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
+import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
+import AideTauxParDefaut from '../../../../../components/tauxChange/AideTauxParDefaut';
 interface NewLineRowProps {
   newLine: any;
   commissionPct: number;
@@ -39,6 +44,8 @@ function NewLineRow({
   handleCancelNewLine,
   onSearchTrigger,
 }: NewLineRowProps) {
+  // Taux proposé par devise : paramètre « Devises et taux » (2026-12-14_TAUX_CHANGE_PAR_DEFAUT)
+  const taux = useTauxParDefaut();
   const inputClassName = "w-full min-w-[120px] px-3 py-2 border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-white";
   const numberInputClassName = "w-full min-w-[140px] px-3 py-2 border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm text-right font-medium bg-white";
   const dureeNumberClassName = "w-14 px-2 py-2 border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm text-right bg-white";
@@ -97,6 +104,14 @@ function NewLineRow({
           className={numberInputClassName + " text-emerald-700"}
           placeholder="1"
         />
+      </td>
+      {/* Type vol, crédit, commission : saisis dans la bande « Compagnie et commission » au-dessus */}
+      <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{libelleTypeVol(newLine.conditions?.typeVol)}</td>
+      <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{fmtCredit(newLine.conditions?.credit)}</td>
+      <td className="px-4 py-3 text-sm whitespace-nowrap">
+        {newLine.conditions?.commissionAppliquer?.trim()
+          ? <span className="font-semibold text-indigo-700">{newLine.conditions.commissionAppliquer} %</span>
+          : <span className="text-xs text-slate-400" title="Proposée par la grille dès que le prix est saisi (voir sous la ligne)">Après le prix</span>}
       </td>
       <td className="px-4 py-3 relative" ref={numeroVolCellRef}>
         <input
@@ -192,10 +207,7 @@ function NewLineRow({
           }}
           className={inputClassName}
         >
-          <option value="ECONOMIE">Économie</option>
-          <option value="BUSINESS">Business</option>
-          <option value="PREMIUM">Premium</option>
-          <option value="PREMIERE">Première</option>
+          {OPTIONS_CLASSE_VOL.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
       </td>
 
@@ -341,6 +353,11 @@ function NewLineRow({
       </td>
 
       <td className="px-4 py-3">
+        <ChampEscale id={newLine.aeroportEscaleId ?? ''} texte={newLine.aeroportEscale ?? ''} inputCls={`${inputClassName} mb-1`}
+          onChange={(v) => {
+            updateNewLineField('aeroportEscaleId', v.id); updateNewLineField('aeroportEscale', v.texte);
+            if (!v.id) updateNewLineField('dureeEscale', '');
+          }} />
         <div className="flex items-center gap-1">
           <input
             type="text" inputMode="numeric" maxLength={2}
@@ -361,37 +378,34 @@ function NewLineRow({
         </div>
       </td>
 
-      {/* Aéroport Départ — saisie */}
-      <td className="px-4 py-3">
-        <input
-          type="text"
-          value={newLine.aeroportDepart}
-          onChange={(e) => updateNewLineField('aeroportDepart', e.target.value)}
-          className={inputClassName}
-          placeholder="ex: CDG"
-        />
+      {/* Aéroport Départ + terminal : aéroports de la ville de départ (paramètre), sinon saisie libre */}
+      <td className="px-4 py-3 align-top">
+        <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
+          id={newLine.aeroportDepartId ?? ''} texte={newLine.aeroportDepart ?? ''} terminal={newLine.terminalDepart ?? ''}
+          onChange={(v) => { updateNewLineField('aeroportDepartId', v.id); updateNewLineField('aeroportDepart', v.texte); updateNewLineField('terminalDepart', v.terminal); }}
+          inputCls={inputClassName} placeholder="ex: TNR" />
       </td>
 
-      {/* Aéroport Arrivée — saisie */}
-      <td className="px-4 py-3">
-        <input
-          type="text"
-          value={newLine.aeroportArrivee}
-          onChange={(e) => updateNewLineField('aeroportArrivee', e.target.value)}
-          className={inputClassName}
-          placeholder="ex: JFK"
-        />
+      {/* Aéroport Arrivée + terminal */}
+      <td className="px-4 py-3 align-top">
+        <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
+          id={newLine.aeroportArriveeId ?? ''} texte={newLine.aeroportArrivee ?? ''} terminal={newLine.terminalArrivee ?? ''}
+          onChange={(v) => { updateNewLineField('aeroportArriveeId', v.id); updateNewLineField('aeroportArrivee', v.texte); updateNewLineField('terminalArrivee', v.terminal); }}
+          inputCls={inputClassName} placeholder="ex: CDG" />
       </td>
 
       <td className="px-4 py-3">
         <select
           value={newLine.devise}
-          onChange={(e) => updateNewLineField('devise', e.target.value)}
+          onChange={(e) => {
+            updateNewLineField('devise', e.target.value);
+            // Nouvelle devise : son taux paramétré est proposé
+            const t = taux.parametre(e.target.value);
+            if (t) updateNewLineField('tauxEchange', t);
+          }}
           className={inputClassName}
         >
-          <option value="EUR">EUR</option>
-          <option value="USD">USD</option>
-          <option value="MGA">MGA</option>
+          {taux.codes.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </td>
 
@@ -402,8 +416,9 @@ function NewLineRow({
           value={newLine.tauxEchange}
           onChange={(e) => updateNewLineField('tauxEchange', Number(e.target.value))}
           className={numberInputClassName}
-          placeholder="4900"
+          placeholder={String(taux.propose(newLine.devise))}
         />
+        <AideTauxParDefaut devise={newLine.devise} taux={newLine.tauxEchange} onReprendre={(t) => updateNewLineField('tauxEchange', t)} className="whitespace-nowrap" />
       </td>
 
       {/* PU Billet Cie Devise — saisie */}

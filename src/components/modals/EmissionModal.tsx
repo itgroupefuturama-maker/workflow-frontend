@@ -3,14 +3,39 @@ import React, { useState, useEffect } from 'react';
 import { FiX } from 'react-icons/fi';
 import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { ChampPreuve, MiniaturePreuve } from '../ui/Preuve';
-import { telechargerPreuve } from '../ui/preuveFichier';
+import { ChampPreuve } from '../ui/Preuve';
 import { Download } from 'lucide-react';
-import type { BilletEntete, BilletLigne } from '../../app/front_office/billetSlice';
+import type { BilletEntete } from '../../app/front_office/billetSlice';
 import { useBilletPassagerPdf } from '../../pages/front_office/dossiers-communs/module.pdf/pdf.generation/hooks/usePdfGenerator';
 import FenetreBilletPdf from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/FenetreBilletPdf';
 import { buildBilletData, collectExigences } from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/billetPassagerPdf';
 import { groupeDeLigne } from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/packageLigne';
+import { apercuAchat, type PrixUnitaires } from '../../pages/front_office/dossiers-communs/module.ticketing/ticketing.sous.module/components.billet/utils/prixAchatEmission';
+import { useTauxParDefaut } from '../../app/front_office/tauxChange/useTauxParDefaut';
+import AideTauxParDefaut from '../tauxChange/AideTauxParDefaut';
+
+type CleAchat = keyof PrixUnitaires;
+const POSTES_ACHAT: { cle: CleAchat; libelle: string; resa: string; emission: string }[] = [
+  { cle: 'billet', libelle: 'Billet', resa: 'puResaBilletCompagnieDevise', emission: 'puEmissionBilletCompagnieDevise' },
+  { cle: 'service', libelle: 'Service', resa: 'puResaServiceCompagnieDevise', emission: 'puEmissionServiceCompagnieDevise' },
+  { cle: 'penalite', libelle: 'Pénalité', resa: 'puResaPenaliteCompagnieDevise', emission: 'puEmissionPenaliteCompagnieDevise' },
+];
+/** Prix d'achat unitaires de la confirmation */
+const achatResaDe = (l: any): PrixUnitaires => ({
+  billet: Number(l?.puResaBilletCompagnieDevise) || 0,
+  service: Number(l?.puResaServiceCompagnieDevise) || 0,
+  penalite: Number(l?.puResaPenaliteCompagnieDevise) || 0,
+});
+/** Saisie initiale : prix déjà saisis à un achat précédent, sinon ceux de la confirmation */
+const achatInitial = (l: any): Record<CleAchat, number | ''> => {
+  const r = achatResaDe(l);
+  const v = (e: unknown, d: number) => (e === null || e === undefined || e === '' ? d : Number(e));
+  return {
+    billet: v(l?.puEmissionBilletCompagnieDevise, r.billet),
+    service: v(l?.puEmissionServiceCompagnieDevise, r.service),
+    penalite: v(l?.puEmissionPenaliteCompagnieDevise, r.penalite),
+  };
+};
 
 interface PassagerEmission {
   billetId: string;           // ID du billet (de la table billet)
@@ -33,8 +58,6 @@ interface EmissionModalProps {
   loading?: boolean;
   /** Billet (en-tête) : nécessaire pour générer le billet agence (PDF) */
   billetEntete?: BilletEntete | null;
-  /** Retour d'un aller-retour : ligne billet de l'aller (taux et preuve d'achat repris) */
-  ligneAller?: BilletLigne | null;
 }
 
 // Formatage des montants (séparateur de milliers, "—" si vide)
@@ -45,11 +68,16 @@ const fmt = (value: any, suffix = '') => {
   return suffix ? `${txt} ${suffix}` : txt;
 };
 
-// Correction (ligne déjà CLOTURER) : on repart du taux saisi ; ligne de package : taux figé du package
+// Ligne de package : taux figé du package. Correction (ligne déjà CLOTURER) : on repart du taux saisi.
+// Achat : taux du jour, celui du paramètre « Devises et taux » (2026-12-14_TAUX_CHANGE_PAR_DEFAUT), car la
+// compagnie facture au taux du jour d'achat ; sinon le taux déjà saisi, puis celui de la confirmation.
 const tauxInitial = (
-  l: { emissionTauxChange?: number | null; resaTauxEchange?: number | null } | null | undefined,
+  l: { statut?: string | null; emissionTauxChange?: number | null; resaTauxEchange?: number | null } | null | undefined,
   tauxPackage: number | null,
-) => tauxPackage || l?.emissionTauxChange || l?.resaTauxEchange || 4850;
+  tauxDuJour: number | null,
+) => tauxPackage
+  || (l?.statut === 'CLOTURER' ? l?.emissionTauxChange : null)
+  || tauxDuJour || l?.emissionTauxChange || l?.resaTauxEchange || 4850;
 
 const EmissionModal: React.FC<EmissionModalProps> = ({
   isOpen,
@@ -58,33 +86,35 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
   ligne,
   loading = false,
   billetEntete,
-  ligneAller,
 }) => {
-  // Retour d'un aller-retour : prix compris dans l'aller ; taux et preuve d'achat de l'aller, pas de saisie
-  const estRetour = !!ligne?.billetLigneAllerId && !!ligneAller;
-  const tauxAller = estRetour ? Number(ligneAller.emissionTauxChange) || Number(ligneAller.resaTauxEchange) || null : null;
-  const [preparation, setPreparation] = useState(false);
-  // La preuve de l'aller n'a pas pu être téléchargée : l'agent la joint à la main
-  const [preuveAllerIntrouvable, setPreuveAllerIntrouvable] = useState(false);
-  const repriseAller = estRetour && !ligne?.preuveAchat && !preuveAllerIntrouvable;
+  // Retour d'un aller-retour : pas de fenêtre à lui, il est acheté avec l'aller (mêmes numéros, e-billets et
+  // preuve d'achat) — 2026-12-11_ALLER_RETOUR_UN_BILLET_REPONSE.
   // Billet agence (PDF) : aperçu, ou génération jointe comme e-billet du passager
   const { preview: apercuPdf, generateFile, loading: pdfLoading } = useBilletPassagerPdf();
   const [pdfPassager, setPdfPassager] = useState<number | null>(null);
   // Ligne de package (FRONTEND_PROMPT_PACKAGE_BILLET_LOT4.md §2) : émise au taux figé du package,
   // le taux envoyé est ignoré par le backend ; on envoie quand même celui du package.
   const groupePackage = groupeDeLigne(ligne, billetEntete);
-  const tauxPackage = groupePackage ? Number(groupePackage.tauxEchange) || null : (tauxAller ?? null);
-  const [tauxChange, setTauxChange] = useState<number | ''>(tauxInitial(ligne, tauxPackage));
+  const tauxPackage = groupePackage ? Number(groupePackage.tauxEchange) || null : null;
+  const tauxDuJour = useTauxParDefaut().parametre(ligne?.devise);
+  const [tauxChange, setTauxChange] = useState<number | ''>(() => tauxInitial(ligne, tauxPackage, tauxDuJour));
   const [passagers, setPassagers] = useState<PassagerEmission[]>([]);
   // Justificatif du paiement à la compagnie (un par ligne)
   const [preuveAchat, setPreuveAchat] = useState<File | null>(null);
   // Correction : ligne déjà émise → tous les fichiers sont facultatifs (l'existant est gardé)
   const estCorrection = ligne?.statut === 'CLOTURER';
+  // Prix d'achat saisi (2026-12-11_PASSAGERS_DEVIS_ET_PRIX_ACHAT_REPONSE §2) : vente figée, la commission absorbe
+  // l'écart. Pas en correction de numéros (prix du 1er achat gardé) ni sur un package (prix figés).
+  const saisiePrix = !estCorrection && !groupePackage;
+  const [achat, setAchat] = useState<Record<CleAchat, number | ''>>(() => achatInitial(ligne));
+  const [perteConfirmee, setPerteConfirmee] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !ligne?.billet?.length) return;
 
-    setTauxChange(tauxInitial(ligne, tauxPackage));
+    setTauxChange(tauxInitial(ligne, tauxPackage, tauxDuJour));
+    setAchat(achatInitial(ligne));
+    setPerteConfirmee(false);
     setPreuveAchat(null);
     setPassagers(
       ligne.billet.map((b: any) => {
@@ -102,7 +132,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     );
     // Plus de retéléchargement des anciens e-billets : grâce à nouveauPjBillet, seuls les fichiers
     // remplacés sont envoyés (FRONTEND_PROMPT_PJ_BILLET_ET_PREUVE_ACHAT.md)
-  }, [isOpen, ligne, tauxPackage]);
+  }, [isOpen, ligne, tauxPackage, tauxDuJour]);
 
   // Fermeture avec la touche Échap
   useEffect(() => {
@@ -114,6 +144,17 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, loading, onClose]);
 
+  const nombreAchat = Number(ligne?.prospectionLigne?.nombre) || ligne?.billet?.length || 0;
+  const apercu = saisiePrix ? apercuAchat({
+    achatResa: achatResaDe(ligne),
+    tauxResa: Number(ligne?.resaTauxEchange) || 0,
+    commissionResaAriary: Number(ligne?.resaCommissionEnAriary) || 0,
+    commissionResaDevise: Number(ligne?.resaCommissionEnDevise) || 0,
+    achat: { billet: Number(achat.billet) || 0, service: Number(achat.service) || 0, penalite: Number(achat.penalite) || 0 },
+    tauxEmission: Number(tauxChange) || 0,
+    nombre: nombreAchat,
+  }) : null;
+
   const updatePassager = (index: number, patch: Partial<PassagerEmission>) => {
     setPassagers(prev => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
@@ -122,9 +163,9 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     setPassagers(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || preparation) return;
+    if (loading) return;
 
     if (passagers.length === 0) {
       toast.warning('Aucun passager à émettre');
@@ -148,27 +189,28 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
         toast.warning(`L'e-billet de ${sansEbillet.nomComplet} est obligatoire`);
         return;
       }
-      if (!preuveAchat && !ligne?.preuveAchat && !(repriseAller && ligneAller?.preuveAchat)) {
+      if (!preuveAchat && !ligne?.preuveAchat) {
         toast.warning("La preuve d'achat est obligatoire");
         return;
       }
     }
 
-    // Retour : la preuve d'achat est celle de l'aller, renvoyée telle quelle
-    let preuveAchatEnvoyee = preuveAchat;
-    if (repriseAller && !preuveAchat && ligneAller?.preuveAchat) {
-      setPreparation(true);
-      try {
-        preuveAchatEnvoyee = await telechargerPreuve(ligneAller.preuveAchat);
-      } catch (err) {
-        console.error("Preuve d'achat de l'aller introuvable :", ligneAller.preuveAchat, err);
-        setPreuveAllerIntrouvable(true);
-        toast.error("La preuve d'achat de l'aller est introuvable sur le serveur : joignez-la ci-dessous.", "Preuve d'achat");
+    if (saisiePrix) {
+      if (POSTES_ACHAT.some(({ cle }) => achat[cle] === '' || Number(achat[cle]) < 0)) {
+        toast.warning("Saisissez les prix d'achat (0 si aucun)");
         return;
-      } finally {
-        setPreparation(false);
+      }
+      if (!(Number(achat.billet) > 0)) {
+        toast.warning("Le prix d'achat du billet est obligatoire");
+        return;
+      }
+      if (apercu?.perte && !perteConfirmee) {
+        toast.warning("Achat à perte : cochez la confirmation sous les prix d'achat pour continuer.", 'Achat à perte');
+        return;
       }
     }
+
+    const preuveAchatEnvoyee = preuveAchat;
 
     const data = {
       emissionTauxChange: Number(tauxChange),
@@ -180,6 +222,12 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
       // Uniquement les nouveaux e-billets, dans l'ordre des passagers marqués nouveauPjBillet
       pjBillets: passagers.filter(p => p.pjBillet).map(p => p.pjBillet as File),
       preuveAchat: preuveAchatEnvoyee,
+      ...(saisiePrix ? {
+        puEmissionBilletCompagnieDevise: Number(achat.billet),
+        puEmissionServiceCompagnieDevise: Number(achat.service),
+        puEmissionPenaliteCompagnieDevise: Number(achat.penalite),
+        ...(apercu?.perte ? { achatAPerteConfirme: true } : {}),
+      } : {}),
     };
 
     onSubmit(data);
@@ -216,10 +264,6 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
 
   // Package avec prix total : les prix client des lignes sont « Inclus »
   const inclus = !!groupePackage?.avecTotal;
-  // Retour : tous les prix (compagnie et client) sont compris dans l'aller
-  const inclusRetour = (
-    <span className="text-xs font-medium text-sky-700" title={`Compris dans le prix de l'aller ${ligneAller?.referenceLine ?? ''}`}>Inclus</span>
-  );
   const tarifRows = [
     {
       label: 'Billet',
@@ -324,7 +368,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
                             i % 2 === 0 ? 'border-l border-slate-200' : ''
                           }`}
                         >
-                          {estRetour ? inclusRetour : inclus && i >= 2 ? <span className="text-xs font-medium text-violet-700">Inclus</span> : v}
+                          {inclus && i >= 2 ? <span className="text-xs font-medium text-violet-700">Inclus</span> : v}
                         </td>
                       ))}
                     </tr>
@@ -334,17 +378,8 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </div>
           </section>
 
-          {/* Taux de change (figé pour une ligne de package ; celui de l'aller pour un retour) */}
-          {estRetour ? (
-            <section className="rounded-md border border-sky-200 bg-sky-50/50 px-4 py-3">
-              <p className="text-sm font-medium text-slate-800">
-                Retour de {ligneAller.referenceLine} : taux de l'aller <span className="tabular-nums">{fmt(tauxAller, 'Ar')}</span>
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Prix compris dans l'aller. Taux et preuve d'achat repris de l'aller : saisissez seulement les numéros de billet et les e-billets.
-              </p>
-            </section>
-          ) : groupePackage ? (
+          {/* Taux de change (figé pour une ligne de package) */}
+          {groupePackage ? (
             <section className="rounded-md border border-violet-200 bg-violet-50/50 px-4 py-3">
               <p className="text-sm font-medium text-slate-800">
                 Taux figé du package : <span className="tabular-nums">{fmt(tauxPackage, 'Ar')}</span>
@@ -376,19 +411,77 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
               </span>
             </div>
             <p className="mt-1.5 text-xs text-slate-500">Valeur d'une unité de devise en Ariary.</p>
+            {!groupePackage && ligne?.statut !== 'CLOTURER' && (
+              <AideTauxParDefaut devise={ligne?.devise} taux={tauxChange} onReprendre={(t) => setTauxChange(t)} />
+            )}
           </section>
           )}
 
-          {/* Preuve d'achat (une pour la ligne) — retour : celle de l'aller */}
-          {repriseAller ? (
+          {/* Prix d'achat réel : la vente au client ne change plus, la commission absorbe l'écart */}
+          {saisiePrix && apercu && (
             <section>
-              <h3 className="mb-1 text-sm font-semibold text-slate-900">Preuve d'achat</h3>
-              <div className="flex items-center gap-3 text-xs text-slate-500">
-                {ligneAller.preuveAchat && <MiniaturePreuve chemin={ligneAller.preuveAchat} libelle="Preuve d'achat de l'aller" taille="sm" />}
-                <span>Celle de l'aller {ligneAller.referenceLine}, reprise automatiquement.</span>
+              <h3 className="mb-1 text-sm font-semibold text-slate-900">
+                Prix d'achat compagnie <span className="text-red-500">*</span>
+              </h3>
+              <p className="mb-3 text-xs text-slate-500">
+                Prix unitaires payés à la compagnie, en {ligne?.devise || 'devise'}. La vente au client reste celle de la confirmation :
+                si l'achat monte, la commission baisse ; s'il baisse, elle monte.
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {POSTES_ACHAT.map(({ cle, libelle, resa }) => {
+                  const ref = Number(ligne?.[resa]) || 0;
+                  const change = achat[cle] !== '' && Number(achat[cle]) !== ref;
+                  return (
+                    <div key={cle}>
+                      <label htmlFor={`achat-${cle}`} className="mb-1.5 block text-xs font-medium text-slate-600">
+                        {libelle} {cle === 'billet' && <span className="text-red-500">*</span>}
+                      </label>
+                      <input id={`achat-${cle}`} type="number" min="0" step="0.01" value={achat[cle]}
+                        onChange={(e) => { setAchat((a) => ({ ...a, [cle]: e.target.value === '' ? '' : Number(e.target.value) })); setPerteConfirmee(false); }}
+                        className={`${inputClass} tabular-nums ${change ? 'border-amber-400 bg-amber-50/40' : ''}`} />
+                      <p className="mt-1 text-2xs text-slate-500">Confirmation : {fmt(ref)} {ligne?.devise || ''}</p>
+                    </div>
+                  );
+                })}
               </div>
+              <dl className="mt-3 grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 sm:grid-cols-4">
+                <div>
+                  <dt className="text-2xs text-slate-500">Achat ({nombreAchat} pax)</dt>
+                  <dd className="tabular-nums text-sm font-semibold text-slate-900">{fmt(Math.round(apercu.achatAriary), 'Ar')}</dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-slate-500">Commission confirmée</dt>
+                  <dd className="tabular-nums text-sm font-semibold text-slate-700">{fmt(Math.round(apercu.commissionResaAriary), 'Ar')}</dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-slate-500">Commission à l'achat</dt>
+                  <dd className={`tabular-nums text-sm font-semibold ${apercu.perte ? 'text-red-600' : 'text-emerald-700'}`}>
+                    {fmt(Math.round(apercu.commissionAriary), 'Ar')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-slate-500">Écart</dt>
+                  <dd className={`tabular-nums text-sm font-semibold ${apercu.ecartAriary < 0 ? 'text-red-600' : apercu.ecartAriary > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {apercu.ecartAriary > 0 ? '+' : ''}{fmt(Math.round(apercu.ecartAriary), 'Ar')}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-1.5 text-2xs text-slate-500">Aperçu : le serveur fait le calcul définitif (vente et taxe de la confirmation).</p>
+              {apercu.perte && (
+                <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
+                  <input type="checkbox" checked={perteConfirmee} onChange={(e) => setPerteConfirmee(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-red-600" />
+                  <span>
+                    <strong>Achat à perte de {fmt(Math.abs(Math.round(apercu.commissionAriary)), 'Ar')}</strong> : le prix d'achat dépasse la vente au client.
+                    Je confirme l'achat (noté dans l'historique de la commission).
+                  </span>
+                </label>
+              )}
             </section>
-          ) : (
+          )}
+
+          {/* Preuve d'achat (une pour la ligne) */}
+          {(
           <section>
             <h3 className="mb-1 text-sm font-semibold text-slate-900">
               Preuve d'achat {!estCorrection && <span className="text-red-500">*</span>}
@@ -419,6 +512,11 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
                 </span>
               )}
             </div>
+            {ligne?.billetLigneRetourId && (
+              <p className="mb-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                Aller-retour : un seul billet. Le retour reçoit les mêmes numéros de billet, e-billets et preuve d’achat.
+              </p>
+            )}
 
             {passagers.length === 0 ? (
               <div className="rounded-md border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">
@@ -527,7 +625,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={passagers.length === 0 || loading || preparation}
+              disabled={passagers.length === 0 || loading}
               className="inline-flex h-9 items-center gap-2 rounded-md bg-blue-600 px-4 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading && (

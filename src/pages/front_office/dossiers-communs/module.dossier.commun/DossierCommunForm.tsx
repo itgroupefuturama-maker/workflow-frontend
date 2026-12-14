@@ -1,7 +1,7 @@
-import { FiArrowLeft, FiCheck, FiChevronDown, FiSearch, FiX } from "react-icons/fi";
+import { FiArrowLeft } from "react-icons/fi";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { RootState, AppDispatch } from "../../../../app/store";
 import { createDossierCommun, resetCreateStatus } from "../../../../app/front_office/dossierCommunSlice";
@@ -11,6 +11,7 @@ import Card from "../../../../components/ui/Card";
 import { toast } from "../../../../components/Toast/toast";
 import { creationBloqueeParCredit, useCreditClient } from "../../../../components/clientPanel/credit/credit";
 import AlerteCreditCreation from "../../../../components/clientPanel/credit/AlerteCreditCreation";
+import ClientFactureSelect from "../../../../components/ClientFactureSelect";
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -57,135 +58,6 @@ const Field = ({
   </div>
 );
 
-/* ---------- Sélecteur de client facturé avec recherche ---------- */
-
-interface ClientOption {
-  id: string;
-  code: string;
-  libelle: string;
-  statut?: string;
-}
-
-const ClientSelect = ({
-  clients,
-  value,
-  onChange,
-}: {
-  clients: ClientOption[];
-  value: string | null;
-  onChange: (id: string | null) => void;
-}) => {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-
-  const selected = clients.find((c) => c.id === value) ?? null;
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter(
-      (c) => c.libelle?.toLowerCase().includes(q) || c.code?.toLowerCase().includes(q)
-    );
-  }, [clients, query]);
-
-  useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, []);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        id="client-facture"
-        onClick={() => setOpen((o) => !o)}
-        className={`${inputClass} flex items-center justify-between text-left`}
-      >
-        {selected ? (
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="font-medium truncate">{selected.libelle}</span>
-            {selected.code && <span className="text-xs text-slate-400 shrink-0">{selected.code}</span>}
-          </span>
-        ) : (
-          <span className="text-slate-400">Sélectionner un client facturé…</span>
-        )}
-        <span className="flex items-center gap-1 shrink-0 ml-2">
-          {selected && (
-            <span
-              role="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange(null);
-              }}
-              className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-              aria-label="Effacer"
-            >
-              <FiX size={14} />
-            </span>
-          )}
-          <FiChevronDown className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
-        </span>
-      </button>
-
-      {open && (
-        <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
-          <div className="p-2 border-b border-slate-100">
-            <div className="relative">
-              <FiSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher par nom ou code…"
-                className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-          </div>
-          <ul className="max-h-64 overflow-y-auto py-1">
-            {filtered.length === 0 && (
-              <li className="px-3 py-3 text-sm text-slate-400 text-center">Aucun client trouvé</li>
-            )}
-            {filtered.map((c) => {
-              const isSelected = c.id === value;
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChange(c.id);
-                      setOpen(false);
-                      setQuery("");
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left transition-colors ${
-                      isSelected ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="font-medium truncate">{c.libelle}</span>
-                      {c.code && <span className="text-xs text-slate-400 shrink-0">{c.code}</span>}
-                      {c.statut === "INACTIF" && (
-                        <span className="text-2xs uppercase font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                          Inactif
-                        </span>
-                      )}
-                    </span>
-                    {isSelected && <FiCheck size={14} className="shrink-0" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-};
-
 /* ---------- Page ---------- */
 
 export default function DossierCommunForm() {
@@ -198,10 +70,12 @@ export default function DossierCommunForm() {
   // Arrivée depuis le panneau Fiche client (« Formulaire complet ») : client et dernier
   // contact préremplis via le state de navigation — l'agent peut les changer.
   const prefill = useLocation().state as {
-    clientFactureId?: string; contactPrincipal?: string | null; whatsapp?: string | null;
+    clientFactureId?: string; contactPrincipal?: string | null; whatsapp?: string | null; sansClient?: boolean;
   } | null;
 
   const [clientFactureId, setClientFactureId] = useState<string | null>(prefill?.clientFactureId ?? null);
+  // Client pas encore connu : dossier rattaché à « Client à définir », le vrai client se choisit avant l'envoi à Odoo
+  const [sansClient, setSansClient] = useState(!!prefill?.sansClient);
   const [referenceTravelPlaner, setReferenceTravelPlaner] = useState("");
   const [description, setDescription] = useState("");
   const [contactPrincipal, setContactPrincipal] = useState(prefill?.contactPrincipal ?? "");
@@ -238,21 +112,21 @@ export default function DossierCommunForm() {
 
   const activeCount = Object.keys(colabs).length;
   const missingResponsable = Object.values(colabs).some((u) => !u);
-  const clientError = submitted && !clientFactureId;
+  const clientError = submitted && !clientFactureId && !sansClient;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
 
-    if (!clientFactureId) {
-      toast.error("Veuillez sélectionner un client facturé.");
+    if (!clientFactureId && !sansClient) {
+      toast.error("Sélectionnez un client facturé, ou cochez « Client pas encore connu ».");
       return;
     }
     if (missingResponsable) {
       toast.error("Chaque module activé doit avoir un responsable.");
       return;
     }
-    if (bloqueParCredit) {
+    if (!sansClient && bloqueParCredit) {
       toast.error("La limite de crédit de ce client est atteinte.", "Dossier non créé");
       return;
     }
@@ -264,7 +138,7 @@ export default function DossierCommunForm() {
           description: description.trim() || undefined,
           contactPrincipal: contactPrincipal.trim() || undefined,
           whatsapp: whatsapp.trim() || undefined,
-          clientFactureId,
+          clientFactureId: sansClient ? undefined : clientFactureId ?? undefined,
           colabs: Object.entries(colabs).map(([moduleId, userId]) => ({ moduleId, userId })),
         })
       ).unwrap();
@@ -301,12 +175,24 @@ export default function DossierCommunForm() {
             title="Client facturé"
             description="Le client à qui seront facturées les prestations de ce dossier."
           >
-            <Field label="Client facturé" required htmlFor="client-facture">
-              <div className={clientError ? "[&>div>button]:border-red-400" : ""}>
-                <ClientSelect clients={clients} value={clientFactureId} onChange={setClientFactureId} />
-              </div>
+            <Field label="Client facturé" required={!sansClient} htmlFor="client-facture">
+              {sansClient ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Le dossier sera créé avec « Client à définir ». Le vrai client facturé sera demandé au plus tard à
+                  l'envoi à Odoo ; prospection, devis et confirmation des lignes restent possibles d'ici là.
+                </p>
+              ) : (
+                <div className={clientError ? "[&>div>button]:border-red-400" : ""}>
+                  <ClientFactureSelect clients={clients} value={clientFactureId} onChange={setClientFactureId} />
+                </div>
+              )}
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={sansClient}
+                  onChange={(e) => { setSansClient(e.target.checked); if (e.target.checked) setClientFactureId(null); }} />
+                Client pas encore connu
+              </label>
               {clientError && <p className="mt-1.5 text-xs text-red-600">Ce champ est obligatoire.</p>}
-              {clientFactureId && (
+              {clientFactureId && !sansClient && (
                 <div className="mt-3">
                   <AlerteCreditCreation etat={credit} />
                 </div>

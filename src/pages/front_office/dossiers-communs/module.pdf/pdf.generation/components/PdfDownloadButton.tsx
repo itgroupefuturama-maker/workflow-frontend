@@ -1,8 +1,8 @@
 import type { DevisListItem } from '../types/devis.types';
-import type { PdfDesignId, PdfAudience } from '../types/pdf-design.types';
-import { PDF_DESIGNS } from '../config/pdf-designs';
+import type { PdfAudience } from '../types/pdf-design.types';
+import type { VarianteDevisPdf } from '../generators/devis.generator';
 import { useDevisPdf } from '../hooks/usePdfGenerator';
-import { FiDownload, FiChevronDown, FiUsers, FiBarChart2, FiEye } from 'react-icons/fi';
+import { FiDownload, FiChevronDown, FiUsers, FiBarChart2, FiEye, FiImage, FiCopy } from 'react-icons/fi';
 import { useState, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -11,10 +11,20 @@ interface Props {
   filename?: string;
 }
 
-const MENU_WIDTH = 256; // w-64
+const MENU_WIDTH = 288; // w-72
+
+const SECTIONS: { audience: PdfAudience; titre: string; Icone: typeof FiUsers }[] = [
+  { audience: 'client', titre: 'Version client', Icone: FiUsers },
+  { audience: 'direction', titre: 'Version direction', Icone: FiBarChart2 },
+];
+
+const VARIANTES: { id: VarianteDevisPdf; libelle: string; aide: string }[] = [
+  { id: 'simple', libelle: 'Simple', aide: 'Trajet, services et prix par compagnie' },
+  { id: 'detaillee', libelle: 'Détaillée', aide: 'Itinéraire complet, tableaux et conditions' },
+];
 
 export const PdfDownloadButton: React.FC<Props> = ({ data, filename }) => {
-  const { generate, preview, loading } = useDevisPdf();
+  const { generate, preview, image, loading } = useDevisPdf();
   const [open, setOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; visibility: 'visible' | 'hidden' }>({
     top: 0,
@@ -24,13 +34,18 @@ export const PdfDownloadButton: React.FC<Props> = ({ data, filename }) => {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const handleGenerate = (audience: PdfAudience, designId?: PdfDesignId) => {
-    generate(data, designId, audience, filename);
+  const handleGenerate = (audience: PdfAudience, variante: VarianteDevisPdf) => {
+    generate(data, audience, variante, filename);
     setOpen(false);
   };
 
-  const handlePreview = (audience: PdfAudience, designId?: PdfDesignId) => {
-    preview(data, designId, audience);
+  const handleImage = (audience: PdfAudience, variante: VarianteDevisPdf, action: 'telecharger' | 'copier') => {
+    void image(data, audience, variante, action, filename);
+    setOpen(false);
+  };
+
+  const handlePreview = (audience: PdfAudience, variante: VarianteDevisPdf) => {
+    preview(data, audience, variante);
     setOpen(false);
   };
 
@@ -68,7 +83,8 @@ export const PdfDownloadButton: React.FC<Props> = ({ data, filename }) => {
 
         {/* Action principale : client, design par défaut */}
         <button
-          onClick={() => handleGenerate('client')}
+          onClick={() => handleGenerate('client', 'simple')}
+          title="PDF client, version simple (trajet, services, prix par compagnie)"
           disabled={loading}
           className="flex items-center gap-2 px-4 py-2 bg-white text-slate-700
             text-xs font-medium hover:bg-slate-50 disabled:opacity-50 transition-colors"
@@ -81,11 +97,11 @@ export const PdfDownloadButton: React.FC<Props> = ({ data, filename }) => {
 
         {/* Bouton direction rapide */}
         <button
-          onClick={() => handleGenerate('direction')}
+          onClick={() => handleGenerate('direction', 'detaillee')}
           disabled={loading}
           className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 text-slate-500
             text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors"
-          title="PDF Direction (usage interne)"
+          title="PDF direction, version détaillée (usage interne)"
         >
           <FiBarChart2 size={12} />
           Direction
@@ -111,88 +127,49 @@ export const PdfDownloadButton: React.FC<Props> = ({ data, filename }) => {
             ref={menuRef}
             style={{ position: 'fixed', top: menuStyle.top, left: menuStyle.left, visibility: menuStyle.visibility }}
             className="z-50 bg-white border border-slate-200
-            rounded-xl shadow-lg overflow-hidden w-64">
+            rounded-xl shadow-lg overflow-hidden w-72">
 
-            {/* Section Client */}
-            <div className="px-3 pt-3 pb-1 flex items-center gap-2">
-              <FiUsers size={11} className="text-slate-400" />
-              <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                Version client
-              </span>
-            </div>
-            {Object.values(PDF_DESIGNS).map(d => (
-              <div
-                key={`client-${d.id}`}
-                className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 transition-colors"
-              >
-                <div className="w-4 h-4 rounded flex-shrink-0" style={{ background: d.preview }} />
-                <span className="text-xs text-slate-700 flex-1">{d.label}</span>
-
-                {/* Voir */}
-                <button
-                  onClick={() => handlePreview('client', d.id as PdfDesignId)}
-                  disabled={loading}
-                  title="Aperçu dans un nouvel onglet"
-                  className="p-1 rounded hover:bg-slate-200 text-slate-400
-                    hover:text-slate-600 disabled:opacity-50 transition-colors"
-                >
-                  <FiEye size={13} />
-                </button>
-
-                {/* Télécharger */}
-                <button
-                  onClick={() => handleGenerate('client', d.id as PdfDesignId)}
-                  disabled={loading}
-                  title="Télécharger"
-                  className="p-1 rounded hover:bg-slate-200 text-slate-400
-                    hover:text-slate-600 disabled:opacity-50 transition-colors"
-                >
-                  <FiDownload size={13} />
-                </button>
+            {SECTIONS.map((sec, i) => (
+              <div key={sec.audience}>
+                {i > 0 && <div className="mx-3 my-1 border-t border-slate-100" />}
+                <div className="px-3 pt-3 pb-1 flex items-center gap-2">
+                  <sec.Icone size={11} className="text-slate-400" />
+                  <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">{sec.titre}</span>
+                </div>
+                {VARIANTES.map((v) => (
+                  <div key={`${sec.audience}-${v.id}`} className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 transition-colors">
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-xs text-slate-700">{v.libelle}</span>
+                      <span className="block truncate text-2xs text-slate-400">{v.aide}</span>
+                    </span>
+                    <button onClick={() => handlePreview(sec.audience, v.id)} disabled={loading}
+                      title="Aperçu dans un nouvel onglet" aria-label={`Aperçu ${sec.titre} ${v.libelle}`}
+                      className="p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-600 disabled:opacity-50 transition-colors">
+                      <FiEye size={13} />
+                    </button>
+                    <button onClick={() => handleGenerate(sec.audience, v.id)} disabled={loading}
+                      title="Télécharger le PDF" aria-label={`Télécharger ${sec.titre} ${v.libelle} en PDF`}
+                      className="p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-600 disabled:opacity-50 transition-colors">
+                      <FiDownload size={13} />
+                    </button>
+                    <button onClick={() => handleImage(sec.audience, v.id, 'telecharger')} disabled={loading}
+                      title="Télécharger en image (PNG)" aria-label={`Télécharger ${sec.titre} ${v.libelle} en image`}
+                      className="p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-600 disabled:opacity-50 transition-colors">
+                      <FiImage size={13} />
+                    </button>
+                    <button onClick={() => handleImage(sec.audience, v.id, 'copier')} disabled={loading}
+                      title="Copier l'image (à coller dans WhatsApp ou un e-mail)" aria-label={`Copier ${sec.titre} ${v.libelle} en image`}
+                      className="p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-600 disabled:opacity-50 transition-colors">
+                      <FiCopy size={13} />
+                    </button>
+                  </div>
+                ))}
               </div>
             ))}
 
-            <div className="mx-3 my-1 border-t border-slate-100" />
-
-            {/* Section Direction */}
-            <div className="px-3 pt-1 pb-1 flex items-center gap-2">
-              <FiBarChart2 size={11} className="text-slate-400" />
-              <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                Version direction
-              </span>
-            </div>
-            {Object.values(PDF_DESIGNS).map(d => (
-              <div
-                key={`dir-${d.id}`}
-                className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 transition-colors"
-              >
-                <div className="w-4 h-4 rounded flex-shrink-0" style={{ background: d.preview }} />
-                <span className="text-xs text-slate-700 flex-1">{d.label}</span>
-
-                {/* Voir */}
-                <button
-                  onClick={() => handlePreview('direction', d.id as PdfDesignId)}
-                  disabled={loading}
-                  title="Aperçu dans un nouvel onglet"
-                  className="p-1 rounded hover:bg-slate-200 text-slate-400
-                    hover:text-slate-600 disabled:opacity-50 transition-colors"
-                >
-                  <FiEye size={13} />
-                </button>
-
-                {/* Télécharger */}
-                <button
-                  onClick={() => handleGenerate('direction', d.id as PdfDesignId)}
-                  disabled={loading}
-                  title="Télécharger"
-                  className="p-1 rounded hover:bg-slate-200 text-slate-400
-                    hover:text-slate-600 disabled:opacity-50 transition-colors"
-                >
-                  <FiDownload size={13} />
-                </button>
-              </div>
-            ))}
-
+            <p className="px-3 pb-2 text-2xs text-slate-400">
+              <FiEye size={10} className="inline" /> aperçu · <FiDownload size={10} className="inline" /> PDF · <FiImage size={10} className="inline" /> image · <FiCopy size={10} className="inline" /> copier l'image
+            </p>
             <div className="px-3 py-2 bg-amber-50 border-t border-amber-100">
               <p className="text-xs text-amber-700">
                 La version direction inclut les commissions et marges.

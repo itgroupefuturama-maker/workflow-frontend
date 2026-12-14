@@ -1,6 +1,7 @@
 // src/app/front_office/parametre_ticketing/itineraireSlice.ts
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from '../../../service/Axios';
+import type { AeroportResume } from './aeroportApi';
 
 export interface ItineraireRef {
   id: string;
@@ -29,6 +30,14 @@ export interface Itineraire {
   statut: 'ACTIF' | 'INACTIF';
   createdAt: string;
   updatedAt: string;
+  /** Valeurs par défaut des lignes (2026-12-10_ITINERAIRE_AEROPORTS_ESCALE_REPONSE §2) : « 11h30 » */
+  dureeVol?: string | null;
+  aeroportEscaleId?: string | null;
+  dureeEscale?: string | null;
+  aeroportEscale?: AeroportResume | null;
+  /** Aéroports actifs des villes de départ et d'arrivée, triés par code */
+  aeroportsDepart?: AeroportResume[];
+  aeroportsArrivee?: AeroportResume[];
 }
 
 export interface ItineraireMeta {
@@ -56,6 +65,10 @@ export interface ItinerairePayload {
   statut?: 'ACTIF' | 'INACTIF';
   /** Création uniquement : crée aussi l'itinéraire retour (Ville arrivée - Ville départ) */
   avecRetour?: boolean;
+  /** "" ou null vident le champ */
+  dureeVol?: string | null;
+  aeroportEscaleId?: string | null;
+  dureeEscale?: string | null;
 }
 
 /** Réponse de POST /itineraire : l'aller + le retour (null s'il n'a pas été demandé ou existait déjà) */
@@ -135,7 +148,8 @@ export const updateItineraire = createAsyncThunk<
   { rejectValue: string }
 >('itineraire/updateItineraire', async ({ id, ...payload }, { rejectWithValue }) => {
   try {
-    const response = await axios.put(`/itineraire/${id}`, payload);
+    // PATCH : les champs absents ne changent pas (ex. bascule de statut seule)
+    const response = await axios.patch(`/itineraire/${id}`, payload);
     return response.data.data as Itineraire;
   } catch (err: any) {
     return rejectWithValue(err.response?.data?.message || "Erreur lors de la modification de l'itinéraire");

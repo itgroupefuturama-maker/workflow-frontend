@@ -10,6 +10,7 @@ import {
 } from '../../../app/portail_client/clientBeneficiaireInfosSlice';
 import type { AppDispatch, RootState } from '../../../app/store';
 import { urlFichier } from '../../../service/env';
+import { SEXES_FICHE } from '../../../app/front_office/fichePasseport';
 import {
   FiArrowLeft, FiUpload, FiLoader, FiFileText,
   FiEdit2, FiX, FiUser, FiCheck, FiPhone, FiCalendar, FiClock,
@@ -89,6 +90,7 @@ export default function ClientBeneficiaireInfosForm() {
   const [dateDelivranceDoc, setDateDelivranceDoc] = useState('');
   const [dateValiditeDoc,   setDateValiditeDoc]   = useState('');
   const [dateNaissance,     setDateNaissance]     = useState('');
+  const [sexe,              setSexe]              = useState('');
   const [whatsapp,          setWhatsapp]          = useState('');
   const [tel,               setTel]               = useState('');
   const [document,          setDocument]          = useState<File | null>(null);
@@ -110,6 +112,7 @@ export default function ClientBeneficiaireInfosForm() {
     setDateDelivranceDoc(editingInfo.dateDelivranceDoc.split('T')[0]);
     setDateValiditeDoc(editingInfo.dateValiditeDoc.split('T')[0]);
     setDateNaissance(editingInfo.dateNaissance?.split('T')[0] ?? '');
+    setSexe(editingInfo.sexe ?? '');
     setWhatsapp(editingInfo.whatsapp ?? '');
     setTel(editingInfo.tel ?? '');
     setDocument(null);
@@ -130,6 +133,7 @@ export default function ClientBeneficiaireInfosForm() {
       dateDelivranceDoc: toISO(dateDelivranceDoc),
       dateValiditeDoc:   toISO(dateValiditeDoc),
       dateNaissance:     dateNaissance ? toISO(dateNaissance) : undefined,
+      sexe,      // '' : effacé à la modification, non envoyé à la création
       whatsapp:  whatsapp || undefined,
       tel:       tel      || undefined,
       document:  document || undefined,
@@ -169,6 +173,7 @@ export default function ClientBeneficiaireInfosForm() {
     setIsSubmitting(false);
     setDocument(null);
     setDateNaissance('');
+    setSexe('');
   };
 
   const handleEdit = (info: ClientBeneficiaireInfo) => {
@@ -295,6 +300,12 @@ export default function ClientBeneficiaireInfosForm() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Field label="Date de naissance">
                 <input type="date" className={inputCls} value={dateNaissance} onChange={e => setDateNaissance(e.target.value)} />
+              </Field>
+              <Field label="Sexe">
+                <select className={inputCls} value={sexe} onChange={e => setSexe(e.target.value)}>
+                  <option value="">—</option>
+                  {SEXES_FICHE.map((x) => <option key={x.code} value={x.code}>{x.libelle}</option>)}
+                </select>
               </Field>
             </div>
           </div>

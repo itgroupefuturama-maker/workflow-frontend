@@ -1,517 +1,114 @@
+// Ticketing d'un dossier — refonte (2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md) :
+// 4 étapes, chacune son onglet : Prospection → Devis → Réservation → Émission (+ Fiche client).
+// Plus d'en-têtes de prospection : les lignes portent leur compagnie, leur crédit et leur commission.
 import { useEffect, useState } from 'react';
-import { FiPlus, FiClock, FiActivity, FiArrowRight, FiHash, FiRefreshCw } from 'react-icons/fi';
-import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import TabContainer from '../../../../../../layouts/TabContainer';
 import type { RootState } from '../../../../../../app/store';
-import { useDispatch, useSelector } from 'react-redux';
-import { fetchBilletsByDossierCommun, majStatutBilletListe, type BilletEntete } from '../../../../../../app/front_office/billetSlice';
-import { onBilletStatut } from '../../../../../../service/notifications';
 import DossierActifCard from '../../../../../../components/CarteDossierActif/DossierActifCard';
 import EnTeteDossier from '../../../../../../components/ui/EnTeteDossier';
-import { billetListeItems, prospectionListeItems } from '../components.billet/utils/ticketingHeaderItems';
-import { CLASSES_TON, libelleDossier, texteResumeLignes } from '../components.billet/utils/billetStatuts';
 import SuiviTabSection from '../../../module.suivi/SuiviTabSection';
-import { BoutonConsoliderFacture, SuiviConsolidations } from './ConsolidationFacture';
 import BeneficiaireListPage from '../../../module.client.beneficiaire/BeneficiaireListPageForClientFacture';
-import { useAuthorization } from '../../../../../../hooks/useAuthorization';
-import SkeletonTableRows from '../../../../../../components/ui/SkeletonTableRows';
-import Button from '../../../../../../components/ui/Button';
-import { formatStatut } from '../../../../../../utils/statut';
-import { fmtCredit } from '../../../../../../utils/format';
+import ProspectionDossier from '../../prospection/Prospection';
+import DevisDossier from '../Devis';
+import ReservationsListe from './ReservationsListe';
+import LignesEmises from './LignesEmises';
+import { ongletTicketingItems } from '../components.billet/utils/ticketingHeaderItems';
 
-const MODULE = 'ticketing';
-
-interface PrestationContext {
-  prestationId: string;
-  entetes: any[];
-  loadingEntetes: boolean;
-  errorEntetes: string | null;
-  openCreateModal: () => void;
-  openEditModal: (entete: any) => void;
-}
+const ONGLETS = ['prospection', 'devis', 'reservation', 'emission', 'beneficiaire'];
+/** Anciens liens : « billet » = liste des billets, devenue l'onglet Réservation */
+const normaliser = (t?: string | null) => (t === 'billet' ? 'reservation' : t && ONGLETS.includes(t) ? t : null);
 
 export default function PageView() {
-  const dispatch = useDispatch();
   const location = useLocation();
   const navigate = useNavigate();
-  const { canManage } = useAuthorization();
-  const canManageTicketing = canManage(MODULE);
 
-  const dossierId = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId?.id);
-  const clientFactureId = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId?.clientfacture?.id);
-  
-  const { prestationId, entetes, loadingEntetes, errorEntetes, openCreateModal, openEditModal } =
-    useOutletContext<PrestationContext>();
+  const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
+  const dossierId = dossierActif?.id ?? '';
+  const clientFactureId = dossierActif?.clientfacture?.id;
+  const prestationId = dossierActif?.dossierCommunColab
+    ?.find((colab) => colab.module?.nom?.toLowerCase() === 'ticketing')
+    ?.prestation?.[0]?.id || '';
 
-  const { list: billetsStore, loadingList, errorList, listDossierId, listFetchedAt } =
-    useSelector((state: RootState) => state.billet);
-
-  // ── Stratégie de données des billets ─────────────────────────────────────
-  // 1. Affichage immédiat de la liste déjà en mémoire pour ce dossier (pas d'écran de chargement au retour sur l'onglet).
-  // 2. Mise à jour silencieuse en arrière-plan si la liste a plus de BILLETS_TTL_MS.
-  // 3. Temps réel : les changements de statut Odoo (socket 'billet:statut') mettent la ligne à jour sans appel API.
-  const billetsDuDossier = !!dossierId && listDossierId === dossierId;
-  const billets = billetsDuDossier ? billetsStore : [];
-  const loadingBillets = loadingList && !billetsDuDossier;      // squelette seulement au tout premier chargement
-  const errorBillets = billetsDuDossier ? null : errorList;     // une erreur de rafraîchissement n'efface pas la liste
-
-  // L'onglet actif est reflété dans l'URL (?onglet=billet) : un rechargement ou un lien partagé
-  // rouvre le bon onglet. `location.state.targetTab` reste pris en charge pour les liens existants.
-  const ONGLETS = ['prospection', 'billet', 'beneficiaire'];
+  // L'onglet actif est reflété dans l'URL (?onglet=devis) : un rechargement ou un lien partagé rouvre le bon onglet.
+  // `location.state.targetTab` (menu, fil d'Ariane) reste pris en charge.
   const [searchParams, setSearchParams] = useSearchParams();
-  const ongletUrl = searchParams.get('onglet');
   const [activeTab, setActiveTab] = useState(() =>
-    (location.state?.targetTab as string | undefined) ??
-    (ongletUrl && ONGLETS.includes(ongletUrl) ? ongletUrl : 'prospection')
-  );
+    normaliser(location.state?.targetTab as string | undefined) ?? normaliser(searchParams.get('onglet')) ?? 'prospection');
 
   useEffect(() => {
     if (searchParams.get('onglet') === activeTab) return;
     const next = new URLSearchParams(searchParams);
     next.set('onglet', activeTab);
-    // replace + conservation du state : pas d'entrée d'historique en plus, Sidebar garde l'onglet actif
-    setSearchParams(next, { replace: true, state: location.state });
+    // replace : pas d'entrée d'historique en plus. targetTab suit l'onglet affiché, sinon le menu
+    // garderait l'ancien onglet actif (ex. Devis après « Voir la réservation »).
+    setSearchParams(next, { replace: true, state: { ...(location.state ?? {}), targetTab: activeTab } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  const [sortEntetes, setSortEntetes] = useState<'desc' | 'asc'>('desc');
-  const [sortBillets, setSortBillets] = useState<'desc' | 'asc'>('desc');
-  // Consolidation de la facture : lignes à envoyer au prochain clic, et rechargement du suivi après un envoi
-  const aConsolider = billets.reduce((t, b) => t + (b.statut === 'ANNULER' ? 0 : (b.consolidation?.aEnvoyer ?? 0)), 0);
-  const [versionConsolidation, setVersionConsolidation] = useState(0);
-
-
-  const BILLETS_TTL_MS = 30_000;
-
-  const actualiserBillets = () => {
-    if (dossierId) dispatch(fetchBilletsByDossierCommun(dossierId) as any);
-  };
-
+  // Navigation par le menu (Sidebar) : state.targetTab
   useEffect(() => {
-    if (!dossierId || activeTab !== 'billet') return;
-    const recente = billetsDuDossier && listFetchedAt !== null && Date.now() - listFetchedAt < BILLETS_TTL_MS;
-    if (!recente) dispatch(fetchBilletsByDossierCommun(dossierId) as any);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dossierId, activeTab, dispatch]);
-
-  // Temps réel : statut d'un billet modifié par Odoo → mise à jour immédiate de la ligne,
-  // puis resynchronisation discrète pour récupérer les autres champs (dates, compteurs…).
-  useEffect(() => {
-    if (!dossierId || activeTab !== 'billet') return;
-    return onBilletStatut((e) => {
-      dispatch(majStatutBilletListe({ billetEnteteId: e.billetEnteteId, nouveauStatut: e.nouveauStatut }));
-      dispatch(fetchBilletsByDossierCommun(dossierId) as any);
-    });
-  }, [dossierId, activeTab, dispatch]);
-
-  useEffect(() => {
-    if (location.state?.targetTab) {
-      const timer = setTimeout(() => setActiveTab(location.state.targetTab), 0);
+    const cible = normaliser(location.state?.targetTab as string | undefined);
+    if (cible) {
+      const timer = setTimeout(() => setActiveTab(cible), 0);
       return () => clearTimeout(timer);
     }
   }, [location.state?.targetTab]);
 
-  const tabs: { id: string; label: string }[] = [
-    // { id: 'prospection', label: 'Listes des entête prospection' },
-    // { id: 'billet',      label: 'Listes des billets'            },
-    // { id: 'beneficiaire', label: 'Listes des bénéficiaires' },
-  ];
-
-  const [activeTabSousSection, setActiveTabSousSection] = useState('lignes');
-
-  // Statut du billet (badge d'origine), affiché au-dessus de l'état Odoo
-  const statutBadge = (statut: string) => {
-    const map: Record<string, string> = {
-      CREER:                 'bg-amber-100 text-amber-700 border-amber-200',
-      BC_CLIENT_A_APPROUVER: 'bg-violet-100 text-violet-700 border-violet-200',
-    };
-    return map[statut] ?? 'bg-slate-100 text-slate-600 border-slate-200';
+  /** Change d'onglet et met à jour le menu (state.targetTab) */
+  const allerA = (onglet: string) => {
+    setActiveTab(onglet);
+    navigate(`${location.pathname}?onglet=${onglet}`, { replace: true, state: { targetTab: onglet } });
+  };
+  // Devis transformé ou « Voir la réservation » : onglet Réservation, la réservation ouverte (« Gérer ») dans la liste
+  const ouvrirReservation = (billetEnteteId: string) => {
+    setActiveTab('reservation');
+    navigate(`${location.pathname}?onglet=reservation&reservation=${encodeURIComponent(billetEnteteId)}`,
+      { replace: true, state: { targetTab: 'reservation' } });
   };
 
+  const [sousOnglet, setSousOnglet] = useState<'liste' | 'suivi'>('liste');
+
+  // Réservation / Émission : liste + sous-onglet Suivi
+  const pageListe = (titre: string, contenu: React.ReactNode) => (
+    <div className="flex h-full min-h-0 overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
+        <EnTeteDossier
+          etapes={ongletTicketingItems(titre)}
+          onglets={[{ id: 'liste', label: titre }, { id: 'suivi', label: 'Suivi' }]}
+          ongletActif={sousOnglet}
+          onOngletChange={(id) => setSousOnglet(id as 'liste' | 'suivi')}
+          infos={<DossierActifCard />}
+        />
+        <div className="flex-1 min-h-0 overflow-y-auto pt-3">
+          {sousOnglet === 'liste' ? contenu : <SuiviTabSection prestationId={prestationId} moduleName="ticketing" />}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      <TabContainer tabs={tabs} activeTab={activeTab} setActiveTab={setActiveTab} >
-
-        {/* ══════════════════════════════════════════
-            ONGLET PROSPECTION
-        ══════════════════════════════════════════ */}
+      <TabContainer tabs={[]} activeTab={activeTab} setActiveTab={allerA}>
         {activeTab === 'prospection' ? (
-          <div className="flex h-full min-h-0 overflow-hidden">
-            {/* ── Colonne principale ── */}
-            <div className="flex-1 min-w-0 flex flex-col min-h-0">
-              <EnTeteDossier
-                etapes={prospectionListeItems()}
-                onglets={[
-                  { id: 'lignes', label: 'Benchmarking', compteur: entetes.length },
-                  { id: 'suivi', label: 'Suivi' },
-                ]}
-                ongletActif={activeTabSousSection}
-                onOngletChange={setActiveTabSousSection}
-                actions={
-                  <>
-                    <button type="button" onClick={() => setSortEntetes(o => o === 'desc' ? 'asc' : 'desc')} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900">
-                      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-                        className={`transition-transform duration-200 ${sortEntetes === 'asc' ? 'rotate-180' : ''}`}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9M3 12h5m10-4v12m0 0l-4-4m4 4l4-4" />
-                      </svg>
-                      {sortEntetes === 'desc' ? 'Plus récent' : 'Plus ancien'}
-                    </button>
-                    {canManageTicketing && (
-                      <Button variant="primary" icon={<FiPlus size={15} />} onClick={openCreateModal}>
-                        Ajouter un en-tête
-                      </Button>
-                    )}
-                  </>
-                }
-                infos={<DossierActifCard />}
-              />
-
-              <div className="flex-1 min-h-0 overflow-y-auto pt-3">
-                {/* ── États de chargement ── */}
-                {activeTabSousSection === 'lignes' && (
-                  <div className="bg-white space-y-4 overflow-hidden">
-                    {loadingEntetes ? (
-                      <div className="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full divide-y divide-slate-100">
-                            <thead>
-                              <tr className="bg-slate-200">
-                                {['N° En-tête', 'Type Vol', 'Compagnie', 'Crédit', 'Comm. proposée', 'Comm. appliquée', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50">
-                              <SkeletonTableRows columns={8} />
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : errorEntetes ? (
-                      <div className="text-center py-8 text-red-600 bg-red-50 rounded-xl border border-red-100 text-sm">
-                        {errorEntetes}
-                      </div>
-                    ) : entetes.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-16 bg-white rounded-2xl border-2 border-dashed border-slate-200">
-                        <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mb-3">
-                          <FiClock className="text-slate-300" size={28} />
-                        </div>
-                        <p className="text-base font-semibold text-slate-500 mb-1">Aucun en-tête de prospection</p>
-                        <p className="text-sm text-slate-400 mb-4">Cliquez sur le bouton ci-dessus pour commencer.</p>
-                        {canManageTicketing && (
-                          <Button variant="primary" icon={<FiPlus size={15} />} onClick={openCreateModal}>
-                            Ajouter un en-tête
-                          </Button>
-                        )}
-                      </div>
-                    ) : (
-                      /* ── Tableau entêtes ── */
-                      <div className="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full divide-y divide-slate-100">
-                            <thead>
-                              <tr className="bg-slate-200">
-                                {['N° En-tête', 'Type Vol', 'Compagnie', 'Crédit', 'Comm. proposée', 'Comm. appliquée', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50">
-                              {[...entetes]
-                                .sort((a, b) => {
-                                  const dateA = new Date(a.createdAt).getTime();
-                                  const dateB = new Date(b.createdAt).getTime();
-                                  return sortEntetes === 'desc' ? dateB - dateA : dateA - dateB;
-                                })
-                                .map((entete) => (
-                                <tr key={entete.id} className="hover:bg-amber-50/30 transition-colors group">
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-800">
-                                      <FiHash size={12} className="text-slate-400" />
-                                      {entete.numeroEntete}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <span className="text-xs font-medium bg-slate-100 text-slate-600 px-2 py-1 rounded-md">
-                                      {entete.typeVol}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-sm text-slate-600">
-                                    {entete.fournisseur?.libelle || entete.fournisseurId}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-sm text-slate-600">
-                                    {fmtCredit(entete.credit)}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <span className="text-sm font-semibold text-slate-700">{entete.commissionPropose}
-                                      <span className="text-xs text-slate-400 font-normal"> %</span>
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <span className="text-sm font-bold text-indigo-600">{entete.commissionAppliquer}
-                                      <span className="text-xs text-indigo-400 font-normal"> %</span>
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-400 font-medium">
-                                    {new Date(entete.createdAt).toLocaleDateString('fr-FR')}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <div className="flex items-center gap-1">
-                                      {canManageTicketing && (
-                                        <button
-                                          onClick={() => openEditModal(entete)}
-                                          className="px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors"
-                                        >
-                                          Modifier
-                                        </button>
-                                      )}
-                                      <button
-                                        onClick={() => navigate(`/dossiers-communs/ticketing/pages/prospection/${entete.id}`)}
-                                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors"
-                                      >
-                                        Détail <FiArrowRight size={11} />
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {/* ── Onglet Suivi ── */}
-                {activeTabSousSection === 'suivi' && (
-                  <SuiviTabSection
-                    prestationId={prestationId}
-                    moduleName="ticketing"
-                  />
-                )}
-              </div>
-            </div>
-          </div>
-
-        ) : activeTab === 'billet' ? (
-          <div className="flex h-full min-h-0 overflow-hidden">
-            {/* ── Colonne principale ── */}
-            <div className="flex-1 min-w-0 flex flex-col min-h-0">
-              {/* ── Header fixe — ne scrolle PAS ── */}
-              <EnTeteDossier
-                etapes={billetListeItems()}
-                onglets={[
-                  { id: 'lignes', label: 'Liste des billets', compteur: billets.length },
-                  { id: 'suivi', label: 'Suivi' },
-                ]}
-                ongletActif={activeTabSousSection}
-                onOngletChange={setActiveTabSousSection}
-                actions={
-                  <>
-                    <button type="button" onClick={() => setSortBillets(o => o === 'desc' ? 'asc' : 'desc')} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900">
-                      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-                        className={`transition-transform duration-200 ${sortBillets === 'asc' ? 'rotate-180' : ''}`}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9M3 12h5m10-4v12m0 0l-4-4m4 4l4-4" />
-                      </svg>
-                      {sortBillets === 'desc' ? 'Plus récent' : 'Plus ancien'}
-                    </button>
-                    {activeTabSousSection === 'lignes' && billetsDuDossier && (
-                      <button type="button" onClick={actualiserBillets} disabled={loadingList} title="Recharger la liste des billets"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60">
-                        <FiRefreshCw size={12} className={loadingList ? 'animate-spin' : ''} aria-hidden="true" />
-                        {loadingList ? 'Actualisation…' : 'Actualiser'}
-                      </button>
-                    )}
-                    {activeTabSousSection === 'lignes' && billetsDuDossier && dossierId && (
-                      <BoutonConsoliderFacture
-                        dossierCommunId={dossierId}
-                        aEnvoyer={aConsolider}
-                        onConsolide={() => { actualiserBillets(); setVersionConsolidation((n) => n + 1); }}
-                      />
-                    )}
-                  </>
-                }
-                infos={<DossierActifCard />}
-              />
-
-              <div className="flex-1 min-h-0 overflow-y-auto pt-3">
-                {activeTabSousSection === 'lignes' && (
-                  <div className="bg-white space-y-4 overflow-hidden">
-                    {loadingBillets ? (
-                      <div className="bg-white rounded-br-xl rounded-xl shadow-sm border border-slate-300 overflow-hidden">
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full divide-y divide-slate-100">
-                            <thead>
-                              <tr className="bg-slate-200">
-                                {['N° Billet', 'N° Devis', 'N° En-tête', 'Compagnie', 'N° Ligne billet', 'Statut', 'Comm. appl.', 'Nb lignes', 'Consolidation', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50">
-                              <SkeletonTableRows columns={11} />
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : errorBillets ? (
-                      <div className="text-center py-8 text-red-600 bg-red-50 rounded-xl border border-red-100 text-sm">
-                        {errorBillets}
-                      </div>
-                    ) : billets.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-16 bg-white rounded-2xl border-2 border-dashed border-slate-200">
-                        <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mb-3">
-                          <FiActivity className="text-slate-300" size={28} />
-                        </div>
-                        <p className="text-base font-semibold text-slate-500 mb-1">Aucun billet pour ce dossier</p>
-                        <p className="text-sm text-slate-400">Les billets apparaîtront ici une fois générés.</p>
-                      </div>
-                    ) : (
-                      /* ── Tableau billets ── */
-                      <div className="bg-white rounded-br-xl rounded-xl shadow-sm border border-slate-300 overflow-hidden">
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full divide-y divide-slate-100">
-                            <thead>
-                              <tr className="bg-slate-200">
-                                {['N° Billet', 'N° Devis', 'N° En-tête', 'Compagnie', 'N° Ligne billet', 'Statut', 'Comm. appl.', 'Nb lignes', 'Consolidation', 'Créé le', 'Actions'].map(h => (
-                                  <th key={h} className="px-5 py-3.5 text-left text-2xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50">
-                              {[...billets]
-                                .sort((a, b) => {
-                                  const dateA = new Date(a.createdAt).getTime();
-                                  const dateB = new Date(b.createdAt).getTime();
-                                  return sortBillets === 'desc' ? dateB - dateA : dateA - dateB;
-                                })
-                                .map((billet: BilletEntete) => (
-                                <tr
-                                  key={billet.id}
-                                  className="hover:bg-emerald-50/30 transition-colors cursor-pointer group"
-                                  onClick={() => navigate(`/dossiers-communs/ticketing/pages/billet/${billet.devisId}?prospectionEnteteId=${billet.prospectionEnteteId}`)}
-                                >
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-800">
-                                      <FiHash size={12} className="text-slate-400" />
-                                      {billet.numeroBillet}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-sm text-slate-500">
-                                    {billet.devis?.reference || '—'}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-sm text-slate-500">
-                                    {billet.prospectionEntete?.numeroEntete || '—'}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-sm font-medium text-slate-700" title={billet.prospectionEntete?.fournisseur?.code}>
-                                    {billet.prospectionEntete?.fournisseur?.libelle || '—'}
-                                  </td>
-                                  <td className="px-5 py-3.5 text-xs font-mono text-slate-600">
-                                    {billet.numerosDosRef?.length ? (
-                                      <div className="flex max-w-[260px] flex-wrap gap-1" title={billet.numerosDosRef.join(', ')}>
-                                        {billet.numerosDosRef.map((ref) => (
-                                          <span key={ref} className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold">{ref}</span>
-                                        ))}
-                                      </div>
-                                    ) : '—'}
-                                  </td>
-                                  {/* Statut du billet, puis la même lecture que le détail : statut × etatOdoo et résumé des lignes */}
-                                  <td className="px-5 py-3.5">
-                                    {(() => {
-                                      const etat = libelleDossier(billet);
-                                      const resume = texteResumeLignes(billet.resumeLignes);
-                                      return (
-                                        <div className="flex flex-col items-start gap-1">
-                                          <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-2xs font-semibold uppercase ${statutBadge(billet.statut)}`}>
-                                            <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />
-                                            {formatStatut(billet.statut)}
-                                          </span>
-                                          <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-2xs font-semibold ${CLASSES_TON[etat.ton]}`}>
-                                            <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />
-                                            {etat.texte}
-                                            {billet.etatOdoo === 'REJETE' && <span className="font-medium">· À corriger</span>}
-                                          </span>
-                                          {resume && <span className="max-w-[260px] text-2xs leading-snug text-slate-500">{resume}</span>}
-                                        </div>
-                                      );
-                                    })()}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap">
-                                    <span className="text-sm font-bold text-indigo-600">{billet.commissionAppliquer}
-                                      <span className="text-xs text-indigo-400 font-normal"> %</span>
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-center">
-                                    <span className="inline-flex items-center justify-center w-6 h-6 bg-slate-100 text-slate-600 text-xs font-bold rounded-full">
-                                      {billet.billetLigne?.length || 0}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-xs">
-                                    {billet.consolidation && (billet.consolidation.envoyees > 0 || billet.consolidation.aEnvoyer > 0) ? (
-                                      <span className="flex flex-col gap-0.5">
-                                        {billet.consolidation.envoyees > 0 && <span className="font-semibold text-emerald-700">{billet.consolidation.envoyees} consolidée{billet.consolidation.envoyees > 1 ? 's' : ''}</span>}
-                                        {billet.consolidation.aEnvoyer > 0 && <span className="font-semibold text-indigo-600">{billet.consolidation.aEnvoyer} à consolider</span>}
-                                      </span>
-                                    ) : <span className="text-slate-400">—</span>}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-400 font-medium">
-                                    {new Date(billet.createdAt).toLocaleDateString('fr-FR')}
-                                  </td>
-                                  <td className="px-5 py-3.5 whitespace-nowrap text-center">
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        navigate(`/dossiers-communs/ticketing/pages/billet/${billet.devisId}?prospectionEnteteId=${billet.prospectionEnteteId}`);
-                                      }}
-                                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors"
-                                    >
-                                      Voir <FiArrowRight size={11} />
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-                    {dossierId && billetsDuDossier && (
-                      <SuiviConsolidations dossierCommunId={dossierId} version={versionConsolidation} />
-                    )}
-                  </div>
-                )}
-                {/* ── Onglet Suivi ── */}
-                {activeTabSousSection === 'suivi' && (
-                  <SuiviTabSection
-                    prestationId={prestationId}
-                    moduleName="ticketing"
-                  />
-                )}
-              </div>
-            </div>
-          </div>
+          <ProspectionDossier onDevisCree={() => allerA('devis')} />
+        ) : activeTab === 'devis' ? (
+          <DevisDossier onVoirReservation={ouvrirReservation} />
+        ) : activeTab === 'reservation' ? (
+          pageListe('Réservations', <ReservationsListe key={searchParams.get('reservation') ?? ''} dossierCommunId={dossierId}
+            reservationAOuvrir={searchParams.get('reservation')} onVoirEmission={() => allerA('emission')} />)
+        ) : activeTab === 'emission' ? (
+          pageListe('Émission', <LignesEmises dossierCommunId={dossierId} />)
         ) : (
           <div>
             {clientFactureId ? (
-              <>
-                <BeneficiaireListPage clientFactureId={clientFactureId} />
-              </>
+              <BeneficiaireListPage clientFactureId={clientFactureId} />
             ) : (
-              <div className="text-center py-8 text-slate-400 text-sm">
-                Aucun client facturé sélectionné.
-              </div>
+              <div className="py-8 text-center text-sm text-slate-400">Aucun client facturé sélectionné.</div>
             )}
           </div>
-      )}
+        )}
       </TabContainer>
     </div>
   );

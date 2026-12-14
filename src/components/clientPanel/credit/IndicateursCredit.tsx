@@ -7,10 +7,13 @@ import { FiAlertOctagon, FiAlertTriangle, FiCheckCircle, FiCloudOff, FiCreditCar
 import { fmtMontantCredit, ilYa, projeterCredit, type CreditClient, type CreditEtat, type ProjectionCredit } from './credit';
 
 /** Calcul détaillé, en clair (infobulles et encadré de saisie) */
-function lignesCalcul(p: ProjectionCredit) {
+function lignesCalcul(p: ProjectionCredit, precedentes = 0) {
   const fmt = (v: number | null) => fmtMontantCredit(v, p.devise);
   return [
-    { label: 'Le client doit déjà', valeur: fmt(p.encoursActuel) },
+    precedentes > 0
+      ? { label: 'Le client doit déjà (Odoo)', valeur: fmt(p.encoursActuel - precedentes) }
+      : { label: 'Le client doit déjà', valeur: fmt(p.encoursActuel) },
+    ...(precedentes > 0 ? [{ label: 'Lignes précédentes pas encore vendues', valeur: `+ ${fmt(precedentes)}` }] : []),
     { label: 'Cette ligne', valeur: `+ ${fmt(p.montant)}` },
     { label: 'Total après la ligne', valeur: fmt(p.encoursApres), fort: true },
     { label: 'Limite de crédit autorisée', valeur: fmt(p.limite) },
@@ -101,13 +104,21 @@ export function BadgeCreditLigne({ credit, montant }: { credit: CreditClient | n
 
 /** Pendant la saisie d'une ligne : calcul détaillé. Une ligne qui dépasse la limite reste enregistrable ;
  *  elle est bloquée à la transformation du devis. */
-export function ApercuCreditLigne({ etat, montant, compact = false }: { etat: CreditEtat; montant: number; compact?: boolean }) {
+export function ApercuCreditLigne({ etat, montant, compact = false, precedentes = 0, contexte = 'devis' }: {
+  etat: CreditEtat;
+  montant: number;
+  compact?: boolean;
+  /** Confirmation d'une ligne de réservation : lignes précédentes pas encore vendues, ajoutées à l'encours */
+  precedentes?: number;
+  /** 'confirmation' : la ligne ne peut pas être confirmée si la limite est dépassée */
+  contexte?: 'devis' | 'confirmation';
+}) {
   const { credit, indisponible, loading } = etat;
   if (!credit) {
     if (loading) return <p className="text-2xs text-slate-400">Vérification de la limite de crédit…</p>;
     return indisponible ? <p className="cursor-help text-2xs text-slate-400" title={indisponible}>Limite de crédit non vérifiée</p> : null;
   }
-  const p = projeterCredit(credit, montant);
+  const p = projeterCredit(precedentes > 0 ? { ...credit, encours: credit.encours + precedentes } : credit, montant);
   if (p.niveau === 'sansLimite') return null;
 
   // Saisie dans le tableau : message court, calcul complet au survol
@@ -133,7 +144,7 @@ export function ApercuCreditLigne({ etat, montant, compact = false }: { etat: Cr
     <div role={p.niveau === 'depasse' ? 'alert' : undefined} className={`rounded-lg border px-3 py-2 text-xs ${config.cls}`}>
       <p className="flex items-center gap-1.5 font-semibold">{config.icone}{config.titre}</p>
       <dl className="mt-1.5 grid grid-cols-[auto_auto] justify-start gap-x-6 gap-y-0.5">
-        {lignesCalcul(p).map((l) => (
+        {lignesCalcul(p, precedentes).map((l) => (
           <div key={l.label} className="contents">
             <dt className={l.fort ? 'font-semibold' : 'opacity-80'}>{l.label}</dt>
             <dd className={`text-right tabular-nums ${l.fort ? 'font-semibold' : ''}`}>{l.valeur}</dd>
@@ -141,10 +152,16 @@ export function ApercuCreditLigne({ etat, montant, compact = false }: { etat: Cr
         ))}
       </dl>
       {p.niveau === 'depasse' && credit.laisserPasser && (
-        <p className="mt-1.5 font-semibold text-violet-800">🎫 Odoo a accordé un laisser-passer à ce client : le devis pourra être transformé en billet malgré le dépassement.</p>
+        <p className="mt-1.5 font-semibold text-violet-800">
+          🎫 Odoo a accordé un laisser-passer à ce client : {contexte === 'confirmation' ? 'la ligne peut être confirmée' : 'le devis pourra être transformé en billet'} malgré le dépassement.
+        </p>
       )}
       {p.niveau === 'depasse' && !credit.laisserPasser && (
-        <p className="mt-1.5 opacity-80">La ligne peut être enregistrée, mais le devis ne pourra pas être transformé en billet tant que le client n'a pas réglé ses factures ou que sa limite n'est pas relevée dans Odoo.</p>
+        <p className="mt-1.5 opacity-80">
+          {contexte === 'confirmation'
+            ? "La ligne ne peut pas être confirmée tant que le client n'a pas réglé ses factures ou que sa limite n'est pas relevée dans Odoo. Baisser le prix peut suffire."
+            : "La ligne peut être enregistrée, mais le devis ne pourra pas être transformé en billet tant que le client n'a pas réglé ses factures ou que sa limite n'est pas relevée dans Odoo."}
+        </p>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PDF_DESIGNS } from '../config/pdf-designs';
-import { generateDevisPdf } from '../generators/devis.generator';
+import { generateDevisPdf, type VarianteDevisPdf } from '../generators/devis.generator';
 import { generateAttestationPdf } from '../generators/attestation.generator';
 import type { BilletStyleId, PdfAudience, PdfDesignId } from '../types/pdf-design.types';
 import type {DevisListItem } from '../types/devis.types';
@@ -16,6 +16,8 @@ import { generatePassagerPdf, type PassagerPdfFilters } from '../generators/pass
 import { generateBilletPassagerPdf, type BilletPassagerData } from '../generators/billet-passager.generator';
 import { BILLET_STYLES } from '../config/billet-styles';
 import { agence, imagesAgence } from '../../../../../../app/parametresAgence';
+import { toast } from '../../../../../../components/Toast/toast';
+import { copierImage, copieImagePossible, pdfVersPng, telechargerBlob } from '../lib/pdf-image';
 
 // ─── Config globale ──────────────────────────────────────────────────
 // Logo, cachet et design par défaut : Paramètres de l'application (en base, communs à tous les postes).
@@ -32,37 +34,40 @@ export function usePdfConfig() {
 }
 
 // ─── Hooks spécialisés ───────────────────────────────────────────────
+// Devis et réservation : plus de choix de design (Classique / AL Bouraq), mais une version simple ou détaillée.
+// Le design reste fixe en attendant la refonte graphique.
 export const useDevisPdf = () => {
   const [loading, setLoading] = useState(false);
   const config = usePdfConfig();
 
+  const creer = (data: DevisListItem, audience: PdfAudience, variante: VarianteDevisPdf) =>
+    generateDevisPdf(data, PDF_DESIGNS.classique, audience, config.getLogo(), config.getStamp(), undefined, {
+      returnDoc: true,
+      variante,
+    });
+
   const generate = (
     data: DevisListItem,
-    designId?: PdfDesignId,
     audience: PdfAudience = 'client',
-    filename?: string
+    variante: VarianteDevisPdf = 'detaillee',
+    filename?: string,
   ) => {
     setLoading(true);
     try {
-      const d = PDF_DESIGNS[designId ?? config.getDefaultDesign()];
-      generateDevisPdf(data, d, audience, config.getLogo(), config.getStamp(), filename);
+      const doc = creer(data, audience, variante);
+      const base = (filename ?? `${data.reference}.pdf`).replace(/\.pdf$/i, '');
+      doc?.save(`${base}${audience === 'direction' ? '_direction' : ''}${variante === 'simple' ? '_simple' : ''}.pdf`);
     } finally {
       setLoading(false);
     }
   };
 
-  const preview = (
-    data: DevisListItem,
-    designId?: PdfDesignId,
-    audience: PdfAudience = 'client'
-  ) => {
+  const preview = (data: DevisListItem, audience: PdfAudience = 'client', variante: VarianteDevisPdf = 'detaillee') => {
     setLoading(true);
     try {
-      const d = PDF_DESIGNS[designId ?? config.getDefaultDesign()];
-      const doc = generateDevisPdf(data, d, audience, config.getLogo(), config.getStamp(), undefined, { returnDoc: true });
+      const doc = creer(data, audience, variante);
       if (doc) {
-        const blob = doc.output('blob');
-        const url = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(doc.output('blob'));
         window.open(url, '_blank');
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       }
@@ -71,7 +76,44 @@ export const useDevisPdf = () => {
     }
   };
 
-  return { generate, preview, loading };
+  /** Image PNG (toutes les pages dans une seule image) : téléchargée ou copiée pour WhatsApp / e-mail */
+  const image = async (
+    data: DevisListItem,
+    audience: PdfAudience,
+    variante: VarianteDevisPdf,
+    action: 'telecharger' | 'copier',
+    filename?: string,
+    /** Pas de message « Image copiée » (l'appelant affiche le sien) */
+    silencieux = false,
+  ): Promise<'copiee' | 'telechargee' | null> => {
+    const base = `${(filename ?? `${data.reference}.pdf`).replace(/\.pdf$/i, '')}${audience === 'direction' ? '_direction' : ''}${variante === 'simple' ? '_simple' : ''}`;
+    setLoading(true);
+    try {
+      const doc = creer(data, audience, variante);
+      if (!doc) return null;
+      const png = pdfVersPng(doc);
+      if (action === 'copier' && copieImagePossible()) {
+        try {
+          await copierImage(png);
+          if (!silencieux) toast.success('Image copiée : collez-la (Ctrl+V) dans WhatsApp ou un e-mail');
+          return 'copiee';
+        } catch {
+          toast.info('Copie refusée par le navigateur : l’image est téléchargée à la place');
+        }
+      } else if (action === 'copier') {
+        toast.info('Copie impossible sur cette adresse (http) : l’image est téléchargée à la place');
+      }
+      telechargerBlob(await png, `${base}.png`);
+      return 'telechargee';
+    } catch {
+      toast.error('L’image n’a pas pu être générée', 'Image');
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return { generate, preview, image, loading };
 };
 
 // Dans hooks/usePdfGenerator.ts — remplacer useAttestationPdf

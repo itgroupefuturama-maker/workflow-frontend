@@ -7,7 +7,7 @@ import type { ProspectionLigne } from '../../../../../app/front_office/prospecti
 import { toast } from '../../../../../components/Toast/toast';
 import { fmtAriary } from '../../../../../utils/format';
 import ChampsRetour from './ChampsRetour';
-import { raisonSansRetour, saisieRetourVide, validerSaisieRetour, versPayloadRetour, type SaisieRetour } from './retour';
+import { raisonSansRetour, saisieRetourVide, useDureesRetourSuiventAller, validerSaisieRetour, versPayloadRetour, type SaisieRetour } from './retour';
 import type { RetourPayload } from '../../../../../app/front_office/prospectionsLignesSlice';
 
 // Même affichage que le tableau des lignes (Prospection.tsx, formatDateISO) : date et heure telles qu'enregistrées
@@ -38,6 +38,8 @@ export default function BilletRetourModal({ ouvert, onFermer, lignes, onCreer }:
     [lignes],
   );
   const aller = candidates.find((l) => l.id === allerId) ?? null;
+  // Durées et aéroports (inversés) repris de l'aller choisi, modifiables
+  useDureesRetourSuiventAller(aller, ouvert ? saisie : null, (maj) => setSaisie((r) => maj(r)));
 
   useEffect(() => {
     if (!ouvert) return;
@@ -129,8 +131,8 @@ export default function BilletRetourModal({ ouvert, onFermer, lignes, onCreer }:
             trajet={{
               villeDepart: aller.destinationVoyage?.ville,
               villeArrivee: aller.departVoyage?.ville,
-              aeroportDepart: aller.aeroportArrivee,
-              aeroportArrivee: aller.aeroportDepart,
+              villeDepartId: aller.destinationId,
+              villeArriveeId: aller.departId,
             }} />
           <p className="mt-3 text-xs text-slate-500">
             Prix aller-retour : <span className="font-semibold tabular-nums text-slate-700">{fmtAriary(totalClient(aller), true)}</span> (celui de {aller.numeroDosRef}).

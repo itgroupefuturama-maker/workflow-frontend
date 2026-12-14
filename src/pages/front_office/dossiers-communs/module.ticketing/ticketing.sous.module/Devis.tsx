@@ -1,22 +1,26 @@
 import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FiCheck, FiCheckCircle, FiChevronDown, FiChevronRight, FiEye, FiMoreVertical, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
-import { useNavigate, useParams } from 'react-router-dom';
+import { FiCheckCircle, FiChevronDown, FiChevronRight, FiEye, FiMoreVertical, FiRefreshCw, FiSearch, FiSend, FiX } from 'react-icons/fi';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { useDispatch, useSelector } from 'react-redux';
-import { approuverDirectionDevis, fetchDevisByEntete, updateApprouverDevisStatut, updateValidateDevisStatut, type Ligne, type Entete } from '../../../../../app/front_office/devisSlice';
+import { fetchDevisByDossier, updateApprouverDevisStatut, type Devis as DevisType, type Ligne } from '../../../../../app/front_office/devisSlice';
 import { annulerDevis } from '../../../../../app/front_office/devisSlice';
-import { Repeat } from 'lucide-react';
+import { Bell, Building2, Repeat, UserPlus } from 'lucide-react';
+import RappelRapideModal from '../../../../../components/rappel/RappelRapideModal';
+import PasseportsLigneModal from '../prospection/PasseportsLigneModal';
+import ChampPnrLigne from '../prospection/ChampPnrLigne';
+import type { PiecePasseport } from '../../../../../app/front_office/prospectionsLignesSlice';
+import { nomFiche, pieceAFiche } from '../../../../../app/front_office/fichePasseport';
 import axios from '../../../../../service/Axios';
 import EnTeteDossier from '../../../../../components/ui/EnTeteDossier';
-import TabContainer from '../../../../../layouts/TabContainer';
+import DossierActifCard from '../../../../../components/CarteDossierActif/DossierActifCard';
 import AnnulationDevisModal from '../../../../../components/modals/AnnulationDevisModal';
 import ConfirmDialog from '../../../../../components/ConfirmDialog';
 import { urlFichier } from '../../../../../service/env';
-import { devisListeItems } from './components.billet/utils/ticketingHeaderItems';
+import { ongletTicketingItems } from './components.billet/utils/ticketingHeaderItems';
 import { PdfDownloadButton } from '../../module.pdf/pdf.generation/components/PdfDownloadButton';
+import EnvoiDocumentModal from './SousMenuPrestation/EnvoiDocumentModal';
 import type { DevisListItem } from '../../module.pdf/pdf.generation/types/devis.types';
-import Button from '../../../../../components/ui/Button';
 import { toast } from '../../../../../components/Toast/toast';
 import SkeletonTableRows from '../../../../../components/ui/SkeletonTableRows';
 import { useAuthorization } from '../../../../../hooks/useAuthorization';
@@ -24,8 +28,64 @@ import { useAuthorization } from '../../../../../hooks/useAuthorization';
 import { fmtAriary, fmtDevise } from '../../../../../utils/format';
 import { fmtPctCommission, type LigneArticle, type PackageGroupeResume } from '../../../../../app/front_office/packageTypes';
 import { TITRE_COMMISSION_INCLUSE } from '../prospection/CommissionPackage';
-import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
-import { BadgeCreditLigne, PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
+import { useCreditClient } from '../../../../../components/clientPanel/credit/credit';
+import { PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
+import { libelleClasse } from '../../../../../app/front_office/classeVol';
+
+/** Lignes d'un devis (refonte : `prospectionLigne`, sinon l'instantané `data.lignes`) */
+const lignesDuDevis = (d: DevisType): Ligne[] => (d.prospectionLigne?.length ? d.prospectionLigne : d.data?.lignes ?? []);
+
+/** Compagnies d'un devis : `compagnies` du serveur, sinon regroupement des lignes par compagnie */
+const compagniesDuDevis = (d: DevisType) => {
+  if (d.compagnies?.length) return d.compagnies;
+  const parId = new Map<string, { fournisseur: { id: string; code: string; libelle: string }; lignes: Ligne[]; sousTotal: number }>();
+  lignesDuDevis(d).forEach((l) => {
+    const f = l.fournisseur ?? d.data?.entete?.fournisseur ?? { id: 'inconnue', code: '', libelle: 'Compagnie' };
+    const c = parId.get(f.id) ?? { fournisseur: f, lignes: [], sousTotal: 0 };
+    c.lignes.push(l);
+    parId.set(f.id, c);
+  });
+  return [...parId.values()];
+};
+
+/**
+ * Le générateur PDF du front lit un en-tête (une compagnie) : on lui donne un en-tête de synthèse
+ * (compagnies réunies, commission des lignes) et toutes les lignes du devis.
+ */
+const devisPourPdf = (d: DevisType, lignes: Ligne[], compagnies: ReturnType<typeof compagniesDuDevis>): DevisListItem => {
+  const premiere = lignes.find((l) => !l.ligneAllerId) ?? lignes[0];
+  const pcts = lignes.filter((l) => l.commissionAppliquer != null).map((l) => Number(l.commissionAppliquer));
+  const entete = {
+    ...(d.data?.entete ?? {}),
+    id: d.id,
+    credit: premiere?.credit ?? d.data?.entete?.credit ?? '',
+    typeVol: premiere?.typeVol ?? d.data?.entete?.typeVol ?? '',
+    numeroEntete: d.reference,
+    commissionPropose: String(premiere?.commissionPropose ?? ''),
+    commissionAppliquer: String(pcts.length ? Math.max(...pcts) : ''),
+    preuveClient: d.preuveClient ?? '',
+    prestation: d.prestation ?? d.data?.entete?.prestation ?? { id: '', numeroDos: '', status: '' },
+    fournisseur: {
+      id: compagnies[0]?.fournisseur.id ?? '',
+      code: compagnies.map((c) => c.fournisseur.code).filter(Boolean).join(' / '),
+      libelle: compagnies.map((c) => c.fournisseur.libelle).join(' / ') || '—',
+    },
+  };
+  return {
+    ...d,
+    prospectionEntete: entete,
+    data: { ...(d.data ?? { dateCreation: d.createdAt, totalGeneral: d.totalGeneral }), entete, lignes },
+  } as unknown as DevisListItem;
+};
+
+/** % appliqués des lignes : « 7 % » ou « 7 % à 9 % » */
+const plageCommission = (lignes: Ligne[]) => {
+  const pcts = lignes.filter((l) => !l.ligneAllerId && !l.packageGroupeId && l.commissionAppliquer != null).map((l) => Number(l.commissionAppliquer));
+  if (!pcts.length) return null;
+  const min = Math.min(...pcts);
+  const max = Math.max(...pcts);
+  return min === max ? `${min} %` : `${min} % à ${max} %`;
+};
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
 const MODULE = 'ticketing';
@@ -35,7 +95,7 @@ const MODULE = 'ticketing';
 /* ------------------------------------------------------------------ */
 const STATUT_CONFIG: Record<string, { label: string; className: string }> = {
   CREER:               { label: 'Créé',        className: 'bg-slate-100 text-slate-600 ring-slate-200' },
-  DEVIS_A_APPROUVER:   { label: 'À approuver', className: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  DEVIS_A_APPROUVER:   { label: 'Envoyé au client', className: 'bg-sky-50 text-sky-700 ring-sky-200' },
   DEVIS_APPROUVE:      { label: 'Approuvé',    className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   ANNULER:             { label: 'Annulé',      className: 'bg-red-50 text-red-700 ring-red-200' },
 };
@@ -68,16 +128,12 @@ function getPrimaryAction(
   statut: string,
   transformeEnBilletAt: string | null | undefined,
   handlers: {
-    onEnvoyerDirection: () => void;
     onEnvoyerClient: () => void;
-    onApprouverClient: () => void;
     onTransformer: () => void;
     onVoirBillets: () => void;
   },
   loadingFlags: { client: boolean; transformer: boolean },
   canManage: boolean,
-  /** Calcul en clair si la transformation dépasserait la limite de crédit du client ; null sinon */
-  blocageCredit: string | null = null,
 ): PrimaryAction {
   switch (statut) {
     case 'CREER':
@@ -91,39 +147,24 @@ function getPrimaryAction(
         variant: 'envoyer',
         loading: loadingFlags.client,
       };
+    // Refonte : plus d'approbation ; un devis envoyé au client se transforme directement en réservation
     case 'DEVIS_A_APPROUVER':
-      if (!canManage) return null;
-      return {
-        label: 'Approuver / Client',
-        icon: <FiCheck size={14} />,
-        onClick: handlers.onApprouverClient,
-        variant: 'approuver',
-      };
     case 'DEVIS_APPROUVE':
       // Un devis déjà transformé reste bloqué en UI (même si la relation backend est 1-N) —
       // évite de créer plusieurs billets par erreur pour le même devis.
       if (transformeEnBilletAt) {
         // Lecture seule : disponible même sans privilège Gestion.
         return {
-          label: 'Voir les billets',
+          label: 'Voir la réservation',
           icon: <FiEye size={14} />,
           onClick: handlers.onVoirBillets,
           variant: 'voir',
         };
       }
       if (!canManage) return null;
-      if (blocageCredit) {
-        return {
-          label: 'Limite de crédit dépassée',
-          icon: <FiX size={14} />,
-          onClick: () => {},
-          variant: 'bloque',
-          disabled: true,
-          title: blocageCredit,
-        };
-      }
+      // Limite de crédit : contrôlée à la confirmation de la réservation (plus à la transformation)
       return {
-        label: 'Transformer / Billet',
+        label: 'Réserver',
         icon: <FiRefreshCw size={14} />,
         onClick: handlers.onTransformer,
         variant: 'transformer',
@@ -303,20 +344,28 @@ function ArticlesPackageDevis({ groupes, articles }: { groupes: PackageGroupeRes
   );
 }
 
-export default function Devis () {
+/**
+ * Onglet Devis du dossier (refonte : 2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md §2).
+ * Un devis peut regrouper plusieurs compagnies ; il devient UNE réservation une fois approuvé.
+ */
+export default function Devis ({ onVoirReservation }: {
+  /** Après la transformation, ou « Voir la réservation » : ouvrir la réservation */
+  onVoirReservation?: (billetEnteteId: string) => void;
+}) {
 
-  const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { canManage } = useAuthorization();
-  // Articles des packages de l'entête chargée : secours si le devis n'a pas son instantané lignesArticle
+  // Articles des packages de la prestation chargée : secours si le devis n'a pas son instantané lignesArticle
   const lignesArticleEntete = useSelector((state: RootState) => state.prospectionsLignes.lignesArticle);
   const canManageTicketing = canManage(MODULE);
 
-  const { enteteId } = useParams<{ enteteId: string }>();
-
   const { items: devisList, loading, error } = useSelector((state: RootState) => state.devis);
-  // Limite de crédit Odoo du client facturé : la transformation en billet est refusée si elle la dépasse
+  // Limite de crédit Odoo du client facturé (rappel ; le contrôle se fait à la confirmation de la réservation)
   const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
+  const dossierCommunId = dossierActif?.id ?? '';
+  const prestationTicketing = dossierActif?.dossierCommunColab
+    ?.find((c) => c.module?.nom?.toLowerCase() === 'ticketing')?.prestation?.[0]?.id || '';
+  const recharger = () => { if (dossierCommunId) dispatch(fetchDevisByDossier(dossierCommunId)); };
   const credit = useCreditClient(dossierActif?.clientfacture?.id ?? null);
   const [openDevisId, setOpenDevisId] = useState<string | null>(null);
   const [statutFiltre, setStatutFiltre] = useState('');
@@ -325,11 +374,16 @@ export default function Devis () {
     (!statutFiltre || d.statut === statutFiltre)
     && (!recherche.trim() || (d.reference ?? '').toLowerCase().includes(recherche.trim().toLowerCase())));
 
+  const [lignePasseports, setLignePasseports] = useState<{ id: string; numeroDosRef: string; nombre?: number | null; dateDepart?: string | null } | null>(null);
+  // Passeports à jour (avec fiches) lus par la fenêtre Passagers, par ligne : le compteur ne dépend pas du
+  // rechargement des devis (dont les lignes peuvent être une copie figée)
+  const [passeportsLus, setPasseportsLus] = useState<Record<string, PiecePasseport[]>>({});
+  // Rappel rapide d'une ligne (« Rappels et Tâches »)
+  const [rappelLigne, setRappelLigne] = useState<{ prestationId: string; ligne: Ligne } | null>(null);
   const [showAnnulationModal, setShowAnnulationModal] = useState(false);
   const [selectedDevisForCancel, setSelectedDevisForCancel] = useState<any | null>(null);
   const [annulationLoading, setAnnulationLoading] = useState(false);
 
-  const [directionLoading, setDirectionLoading] = useState<{ [key: string]: boolean }>({});
   const [clientLoading, setClientLoading] = useState<{ [key: string]: boolean }>({});
   const [transformerLoading, setTransformerLoading] = useState<{ [key: string]: boolean }>({});
 
@@ -344,133 +398,60 @@ export default function Devis () {
     run: () => void;
   } | null>(null);
 
+  // Envoi du devis au client (WhatsApp, PDF, image) ; `renvoi` : le statut est déjà « envoyé », rien à enregistrer
+  const [envoiDevis, setEnvoiDevis] = useState<{ id: string; reference: string; document: DevisListItem; renvoi: boolean } | null>(null);
+
   const isPendingLoading = pendingAction
-    ? !!clientLoading[pendingAction.devisId] || !!transformerLoading[pendingAction.devisId] || !!directionLoading[pendingAction.devisId]
+    ? !!clientLoading[pendingAction.devisId] || !!transformerLoading[pendingAction.devisId]
     : false;
 
   const handleConfirmPending = () => {
     pendingAction?.run();
   };
 
-  const tabs: { id: string; label: string }[] = [
-    // { id: 'prospection', label: 'Listes des entête prospection' },
-    // { id: 'billet', label: 'Listes des billets' }
-  ];
-
-  const [showValidateModal, setShowValidateModal] = useState(false);
-  const [pendingValidateId, setPendingValidateId] = useState<string | null>(null);
-  const [preuveClient, setPreuveClient] = useState<File | null>(null);
-  const [preuveClientPreview, setPreuveClientPreview] = useState<string | null>(null);
-  const [validateLoading, setValidateLoading] = useState(false);
-
-  const [activeTab, setActiveTab] = useState('prospection');
-
-  const handleTabChange = (id: string) => {
-    if (id === 'billet') {
-      // On remonte au parent (PageView) en passant le state pour l'onglet
-      navigate(`/dossiers-communs/ticketing/pages`, { 
-        state: { targetTab: 'billet' }
-      });
-    } else {
-      setActiveTab(id);
-    }
-  };
 
   useEffect(() => {
-    if (enteteId) {
-      dispatch(fetchDevisByEntete(enteteId));
-    }
-  }, [enteteId, dispatch]);
+    recharger();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dossierCommunId]);
+
+  // Le devis le plus récent s'ouvre d'office : ses lignes (passagers, PNR) sont visibles sans clic
+  const devisOuvertAuto = useRef(false);
+  useEffect(() => {
+    if (devisOuvertAuto.current || devisList.length === 0) return;
+    devisOuvertAuto.current = true;
+    const plusRecent = [...devisList].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0];
+    if (plusRecent) setOpenDevisId((o) => o ?? plusRecent.id);
+  }, [devisList]);
 
   const toggleDevis = (devisId: string) => {
     setOpenDevisId(openDevisId === devisId ? null : devisId);
   };
 
-  const handleAsAapprouved = async (billetId: string) => {
-    if (!enteteId) return;
-
-    setClientLoading((prev) => ({ ...prev, [billetId]: true }));
+  /** Enregistre l'envoi du devis (CREER → DEVIS_A_APPROUVER) après la production du document */
+  const enregistrerEnvoiDevis = async (devisId: string) => {
+    setClientLoading((prev) => ({ ...prev, [devisId]: true }));
     try {
-      await dispatch(updateApprouverDevisStatut({ enteteId: billetId })).unwrap();
-      dispatch(fetchDevisByEntete(enteteId));
-      setPendingAction(null);
-    } catch (err: any) {
-      toast.error('Erreur lors du changement de statut');
+      await dispatch(updateApprouverDevisStatut({ enteteId: devisId })).unwrap();
+      toast.success('Devis marqué « envoyé au client ». Vous pouvez maintenant le réserver.');
+      recharger();
+      return true;
+    } catch {
+      toast.error("Le document est prêt, mais l'envoi n'a pas été enregistré : réessayez.", 'Envoi du devis');
+      return false;
     } finally {
-      setClientLoading((prev) => ({ ...prev, [billetId]: false }));
+      setClientLoading((prev) => ({ ...prev, [devisId]: false }));
     }
   };
 
-  const handleAsValidate = (billetId: string) => {
-    setPendingValidateId(billetId);
-    setPreuveClient(null);
-    setPreuveClientPreview(null);
-    setShowValidateModal(true);
-  };
 
-  const handleConfirmValidate = async () => {
-    if (!pendingValidateId || !enteteId) return;
-    setValidateLoading(true);
-    try {
-      await dispatch(
-        updateValidateDevisStatut({ enteteId: pendingValidateId, preuveClient })
-      ).unwrap();
-      dispatch(fetchDevisByEntete(enteteId));
-      setShowValidateModal(false);
-      setPendingValidateId(null);
-      setPreuveClient(null);
-      setPreuveClientPreview(null);
-    } catch (err: any) {
-      toast.error('Erreur lors du changement de statut');
-    } finally {
-      setValidateLoading(false);
-    }
-  };
 
-  const handleApprouverDirection = async (devisId: string, reference: string) => {
-    if (!enteteId) return;
 
-    setDirectionLoading((prev) => ({ ...prev, [devisId]: true }));
-    try {
-      const payload = {
-        client: "CLIENT EXAMPLE SAS",
-        facture: `FACT-${new Date().getFullYear()}-${reference.split('-')[2] || 'XXXX'}`,
-      };
-      const result = await dispatch(
-        approuverDirectionDevis({ devisId, client: payload.client, facture: payload.facture })
-      ).unwrap();
-
-      const filepath = result?.data?.filepath;
-      if (filepath) {
-        const pdfUrl = urlFichier(filepath);
-        window.open(pdfUrl, '_blank');
-        dispatch(fetchDevisByEntete(enteteId));
-        setPendingAction(null);
-      } else {
-        throw new Error('Chemin du PDF non reçu');
-      }
-    } catch (err: any) {
-      console.error('Erreur approuver direction :', err);
-      toast.error('Erreur : ' + (err.message || 'Impossible de générer le PDF commission'));
-    } finally {
-      setDirectionLoading((prev) => ({ ...prev, [devisId]: false }));
-    }
-  };
-
-  if (!enteteId) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] p-8 text-center text-red-600">
-        ID de l'en-tête manquant dans l'URL
-      </div>
-    );
-  }
 
   return (
-    <div className="h-full flex flex-col min-h-0">
-      <TabContainer tabs={tabs} activeTab={activeTab} setActiveTab={handleTabChange}>
         <div className="flex h-full min-h-0 overflow-hidden">
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
-            <EnTeteDossier etapes={devisListeItems(enteteId)} actions={<PastilleCredit etat={credit} />} />
+            <EnTeteDossier etapes={ongletTicketingItems('Devis')} actions={<PastilleCredit etat={credit} />} infos={<DossierActifCard />} />
 
             {error && (
               <div className="mt-3 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
@@ -490,8 +471,8 @@ export default function Devis () {
                       <div className="mt-3 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <h2 className="text-base font-semibold text-slate-900">Devis de l'en-tête</h2>
-                            <p className="text-xs text-slate-500">Envoi au client, approbation, puis transformation en billet.</p>
+                            <h2 className="text-base font-semibold text-slate-900">Devis du dossier</h2>
+                            <p className="text-xs text-slate-500">Envoi au client, approbation, puis transformation en réservation (une par devis).</p>
                           </div>
                           <div className="relative w-64">
                             <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -523,22 +504,21 @@ export default function Devis () {
                           <th className="w-8"></th>
                           <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Référence</th>
                           <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Créé le</th>
-                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Compagnie</th>
-                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Type de vol</th>
+                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Compagnies</th>
+                          <th className="px-4 py-3 text-left text-2xs font-semibold text-slate-500 whitespace-nowrap">Lignes</th>
                           <th className="px-4 py-3 text-right text-2xs font-semibold text-slate-500 whitespace-nowrap">Commission</th>
                           <th className="px-4 py-3 text-right text-2xs font-semibold text-slate-500 whitespace-nowrap">Total</th>
                           <th className="px-4 py-3 text-center text-2xs font-semibold text-slate-500 whitespace-nowrap">Statut</th>
-                          <th className="px-4 py-3 text-center text-2xs font-semibold text-slate-500 whitespace-nowrap">Preuve client</th>
                           <th className="px-4 py-3 text-right text-2xs font-semibold text-slate-500 whitespace-nowrap">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {loading ? (
-                          <SkeletonTableRows columns={10} />
+                          <SkeletonTableRows columns={9} />
                         ) : devisAffiches.length === 0 ? (
                           <tr>
-                            <td colSpan={10} className="py-12 text-center text-tableau text-slate-400">
-                              {devisList.length === 0 ? 'Aucun devis généré pour cet en-tête.' : 'Aucun devis ne correspond à ces filtres.'}
+                            <td colSpan={9} className="py-12 text-center text-tableau text-slate-400">
+                              {devisList.length === 0 ? 'Aucun devis : cochez des lignes dans l’onglet Prospection.' : 'Aucun devis ne correspond à ces filtres.'}
                               {devisList.length > 0 && (
                                 <button type="button" onClick={() => { setStatutFiltre(''); setRecherche(''); }}
                                   className="ml-2 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50">
@@ -548,9 +528,9 @@ export default function Devis () {
                             </td>
                           </tr>
                         ) : devisAffiches.map((devis) => {
-                          const entete: Partial<Entete> = devis.data?.entete || {};
-                          const prospectionEntete = devis.prospectionEntete || {};
-                          const lignes = devis.data?.lignes || [];
+                          const lignes = lignesDuDevis(devis);
+                          const compagnies = compagniesDuDevis(devis);
+                          const reservationId = devis.reservationId ?? devis.billetEnteteId ?? null;
                           const isOpen = openDevisId === devis.id;
                           // Packages du devis (lot 3 §5) : instantané du devis, sinon résumé des lignes / entête chargée
                           const groupesDevis: PackageGroupeResume[] = devis.data?.groupesPackage
@@ -561,47 +541,25 @@ export default function Devis () {
                             .filter((a) => a.statut !== 'ANNULE');
                           const groupeAvecTotal = (l: Ligne) => !!l.packageGroupeId
                             && !!(groupesDevis.find((g) => g.id === l.packageGroupeId) ?? l.packageGroupe)?.avecTotal;
-                          // Montant du devis : prix client TTC de ses lignes (même calcul que la prospection) + articles des packages
-                          const montantDevis = lignes.length
-                            ? lignes.reduce((t: number, l: Ligne) => t + montantClientLigne(l), 0)
-                              + articlesDevis.reduce((t, a) => t + (Number(a.montantVenteAriary) || 0), 0)
-                            : Number(devis.totalGeneral) || 0;
-                          const aTransformer = devis.statut === 'DEVIS_APPROUVE' && !devis.transformeEnBilletAt;
-                          const bloqueParCredit = aTransformer && ligneBloqueeParCredit(credit.credit, montantDevis);
-                          const blocageCredit = bloqueParCredit && credit.credit
-                            ? [
-                                'Transformation refusée : avec ce devis, le client dépasserait sa limite de crédit.',
-                                `Le client doit déjà : ${fmtAriary(credit.credit.encours)} Ar`,
-                                `Ce devis : + ${fmtAriary(montantDevis)} Ar`,
-                                `Total : ${fmtAriary(credit.credit.encours + montantDevis)} Ar`,
-                                `Limite de crédit autorisée : ${fmtAriary(credit.credit.limiteCredit ?? 0)} Ar`,
-                              ].join('\n')
-                            : null;
-
+                          // Réservation : une par devis approuvé, rien n'est envoyé à Odoo (§3.1)
                           const handleCreateBillet = async () => {
-                            if (bloqueParCredit) {
-                              setPendingAction(null);
-                              toast.error('Avec ce devis, le client dépasserait sa limite de crédit.', 'Transformation refusée');
-                              return;
-                            }
                             setTransformerLoading((prev) => ({ ...prev, [devis.id]: true }));
                             try {
-                              const payload = {
-                                devisId: devis.id,
-                                prospectionEnteteId: entete.id,
-                              };
-                              const response = await axios.post('/billet/entete', payload);
+                              const response = await axios.post('/billet/entete', { devisId: devis.id });
                               if (response.data?.success && response.data?.data?.id) {
                                 setPendingAction(null);
-                                navigate(`/dossiers-communs/ticketing/pages/billet/${devis.id}?prospectionEnteteId=${devis.data?.entete?.id}`);
+                                toast.success(`Réservation ${response.data.data.numeroBillet ?? ''} créée`.trim());
+                                recharger();
+                                onVoirReservation?.(response.data.data.id);
                               } else {
-                                toast.error(response.data?.message || 'Erreur lors de la création du billet');
+                                toast.error(response.data?.message || 'Erreur lors de la création de la réservation');
                               }
                             } catch (err: any) {
-                              console.error('Erreur création billet:', err);
-                              // 409 LIGNE_DEJA_EN_BILLET / DEVIS_DEJA_TRANSFORME : le message indique le billet concerné
-                              const msg = err.response?.data?.message || 'Erreur serveur';
-                              toast.error(`Échec création billet : ${msg}`);
+                              // 409 DEVIS_DEJA_RESERVE (data.billetEnteteId) / LIGNE_EMISE ; 400 devis non approuvé
+                              const corps = err.response?.data;
+                              setPendingAction(null);
+                              toast.error(corps?.message || 'Erreur serveur', 'Transformation refusée');
+                              if (corps?.code === 'DEVIS_DEJA_RESERVE' && corps?.data?.billetEnteteId) recharger();
                             } finally {
                               setTransformerLoading((prev) => ({ ...prev, [devis.id]: false }));
                             }
@@ -621,119 +579,100 @@ export default function Devis () {
                                 <td className="px-4 py-3 text-slate-500">
                                   {new Date(devis.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                                 </td>
-                                <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">{entete.fournisseur?.libelle || '—'}</td>
-                                <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                                  {({ LONG_COURRIER: 'Long courrier', NATIONAL: 'Vol national', REGIONAL: 'Vol régional' } as Record<string, string>)[entete.typeVol ?? ''] ?? entete.typeVol ?? '—'}
+                                <td className="px-4 py-3 text-slate-800">
+                                  <div className="flex max-w-[280px] flex-wrap gap-1">
+                                    {compagnies.length ? compagnies.map((c) => (
+                                      <span key={c.fournisseur.id} className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700" title={c.fournisseur.code}>
+                                        {c.fournisseur.libelle}
+                                      </span>
+                                    )) : '—'}
+                                  </div>
                                 </td>
+                                <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{lignes.length}</td>
                                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                                  <p className="font-medium text-slate-800">{entete.commissionAppliquer != null ? `${entete.commissionAppliquer} %` : '—'}</p>
+                                  <p className="font-medium text-slate-800">{plageCommission(lignes) ?? '—'}</p>
                                   {lignes.length > 0 && (
                                     <p className="text-2xs font-semibold text-emerald-700" title="Commission obtenue : somme des commissions des lignes du devis">
                                       {fmtAriary(lignes.reduce((t: number, l: Ligne) => t + (Number(l.commissionEnAriary) || 0), 0)
                                         + articlesDevis.reduce((t, a) => t + (Number(a.montantCommissionAriary) || 0), 0))} Ar
                                     </p>
                                   )}
-                                  {entete.commissionPropose != null && (
-                                    <p className="text-2xs text-slate-400">proposée {entete.commissionPropose} %</p>
-                                  )}
                                 </td>
                                 <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                                   {fmtAriary(devis.totalGeneral)} Ar
-                                  {aTransformer && <div><BadgeCreditLigne credit={credit.credit} montant={montantDevis} /></div>}
                                 </td>
                                 <td className="px-4 py-3 text-center">
                                   <StatusBadge statut={devis.statut} />
-                                </td>
-                                <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                                  {prospectionEntete?.preuveClient ? (
-                                    <a
-                                      href={urlFichier(prospectionEntete.preuveClient)}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center justify-center"
-                                    >
-                                      <img
-                                        src={urlFichier(prospectionEntete.preuveClient)}
-                                        alt="Preuve client"
-                                        className="h-9 w-14 object-cover rounded border border-slate-200 hover:opacity-80 transition-opacity"
-                                      />
-                                    </a>
-                                  ) : (
-                                    <span className="text-slate-300 text-xs">—</span>
-                                  )}
                                 </td>
                                 <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                                   <div className="flex items-center justify-end gap-1.5">
                                     <PrimaryActionButton
                                       action={getPrimaryAction(
                                         devis.statut,
-                                        devis.transformeEnBilletAt,
+                                        reservationId ?? devis.transformeEnBilletAt,
                                         {
-                                          onEnvoyerDirection: () => setPendingAction({
-                                            devisId: devis.id,
-                                            title: 'Envoyer à la direction',
-                                            message: `Envoyer le devis ${devis.reference} à la direction ? Cela générera le PDF commission.`,
-                                            confirmLabel: 'Envoyer',
-                                            tone: 'primary',
-                                            run: () => handleApprouverDirection(devis.id, devis.reference),
+                                          onEnvoyerClient: () => setEnvoiDevis({
+                                            id: devis.id, reference: devis.reference,
+                                            document: devisPourPdf(devis, lignes, compagnies), renvoi: false,
                                           }),
-                                          onEnvoyerClient: () => setPendingAction({
-                                            devisId: devis.id,
-                                            title: 'Envoyer au client',
-                                            message: `Envoyer le devis ${devis.reference} au client ?`,
-                                            confirmLabel: 'Envoyer',
-                                            tone: 'primary',
-                                            run: () => handleAsAapprouved(devis.id),
-                                          }),
-                                          onApprouverClient: () => handleAsValidate(devis.id),
                                           onTransformer: () => setPendingAction({
                                             devisId: devis.id,
-                                            title: 'Transformer en billet',
-                                            message: `Transformer le devis ${devis.reference} en billet ?`,
-                                            confirmLabel: 'Transformer',
+                                            title: 'Réserver',
+                                            message: `Réserver le devis ${devis.reference} ? Une seule réservation par devis ; rien n'est envoyé à Odoo à cette étape.`,
+                                            confirmLabel: 'Réserver',
                                             tone: 'primary',
                                             run: handleCreateBillet,
                                           }),
-                                          onVoirBillets: () => navigate(`/dossiers-communs/ticketing/pages/billet/${devis.id}?prospectionEnteteId=${devis.data?.entete?.id}`),
+                                          onVoirBillets: () => reservationId && onVoirReservation?.(reservationId),
                                         },
                                         { client: !!clientLoading[devis.id], transformer: !!transformerLoading[devis.id] },
                                         canManageTicketing,
-                                        blocageCredit,
                                       )}
                                     />
                                     <PdfDownloadButton
                                     // GET /devis/entete/:id (ce screen) garantit toujours `data` rempli,
                                     // contrairement à GET /devis (liste paginée globale) — d'où le non-null ici.
-                                    data={{ ...devis, data: devis.data! } as DevisListItem}
+                                    data={devisPourPdf(devis, lignes, compagnies)}
                                     filename={`${devis.reference}.pdf`}
                                   />
                                     <RowMenu
                                       onOpen={() => setOpenDevisId(devis.id)}
                                       items={[
                                         {
-                                          label: 'Envoyer à la direction',
-                                          icon: <FiCheck size={14} />,
-                                          disabled: devis.statut !== 'CREER' || !canManageTicketing || !!directionLoading[devis.id],
-                                          onClick: () => setPendingAction({
-                                            devisId: devis.id,
-                                            title: 'Envoyer à la direction',
-                                            message: `Envoyer le devis ${devis.reference} à la direction ? Cela générera le PDF commission.`,
-                                            confirmLabel: 'Envoyer',
-                                            tone: 'primary',
-                                            run: () => handleApprouverDirection(devis.id, devis.reference),
+                                          // Nouvel envoi du document (WhatsApp, PDF, image) : le statut ne change pas
+                                          label: 'Renvoyer au client',
+                                          icon: <FiSend size={14} />,
+                                          disabled: devis.statut === 'CREER' || devis.statut === 'ANNULER',
+                                          onClick: () => setEnvoiDevis({
+                                            id: devis.id, reference: devis.reference,
+                                            document: devisPourPdf(devis, lignes, compagnies), renvoi: true,
                                           }),
                                         },
                                         {
-                                          label: 'Voir les billets',
+                                          label: 'Voir la réservation',
                                           icon: <FiEye size={14} />,
-                                          disabled: !devis.transformeEnBilletAt,
-                                          onClick: () => navigate(`/dossiers-communs/ticketing/pages/billet/${devis.id}?prospectionEnteteId=${devis.data?.entete?.id}`),
+                                          disabled: !reservationId,
+                                          onClick: () => reservationId && onVoirReservation?.(reservationId),
+                                        },
+                                        {
+                                          // Possible seulement si toutes les lignes de la réservation existante sont annulées (sinon 409)
+                                          label: 'Nouvelle réservation',
+                                          icon: <FiRefreshCw size={14} />,
+                                          disabled: !reservationId || devis.statut === 'CREER' || devis.statut === 'ANNULER' || !canManageTicketing,
+                                          onClick: () => setPendingAction({
+                                            devisId: devis.id,
+                                            title: 'Nouvelle réservation',
+                                            message: `Refaire une réservation pour ${devis.reference} ? Possible seulement si toutes les lignes de la réservation actuelle sont annulées.`,
+                                            confirmLabel: 'Transformer',
+                                            tone: 'warning',
+                                            run: handleCreateBillet,
+                                          }),
                                         },
                                         {
                                           label: 'Annuler le devis',
                                           icon: <FiX size={14} />,
                                           danger: true,
-                                          disabled: devis.statut === 'ANNULER' || devis.statut === 'DEVIS_APPROUVE' || !canManageTicketing,
+                                          disabled: devis.statut === 'ANNULER' || !!reservationId || !canManageTicketing,
                                           onClick: () => {
                                             setSelectedDevisForCancel(devis);
                                             setShowAnnulationModal(true);
@@ -747,7 +686,7 @@ export default function Devis () {
 
                               {isOpen && (
                                 <tr className="bg-slate-50/60">
-                                  <td colSpan={10} className="px-4 pb-5 pt-1">
+                                  <td colSpan={9} className="px-4 pb-5 pt-1">
                                     {lignes.length > 0 ? (
                                       <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
                                         <table className="min-w-full text-xs">
@@ -760,10 +699,25 @@ export default function Devis () {
                                               <th className="px-3 py-2 text-right font-medium text-indigo-500 whitespace-nowrap">Tarif client</th>
                                               <th className="px-3 py-2 text-right font-medium text-emerald-700 whitespace-nowrap">Commission</th>
                                               <th className="px-3 py-2 text-left font-medium text-slate-400 whitespace-nowrap">Services & conditions</th>
+                                              <th className="px-3 py-2 text-left font-medium text-slate-400 whitespace-nowrap">Passagers · réservation</th>
                                             </tr>
                                           </thead>
                                           <tbody className="divide-y divide-slate-100">
-                                            {lignes.map((ligne: Ligne) => {
+                                            {compagnies.map((c) => (
+                                            <Fragment key={c.fournisseur.id}>
+                                            {compagnies.length > 0 && (
+                                              <tr className="bg-slate-100/70">
+                                                <td colSpan={8} className="px-3 py-1.5">
+                                                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                                                    <Building2 size={12} aria-hidden="true" /> {c.fournisseur.libelle}
+                                                    <span className="font-normal text-slate-500">· {c.lignes.length} ligne{c.lignes.length > 1 ? 's' : ''}</span>
+                                                    {plageCommission(c.lignes) && <span className="font-normal text-slate-500">· commission {plageCommission(c.lignes)}</span>}
+                                                    {Number(c.sousTotal) > 0 && <span className="font-normal text-slate-500">· sous-total {fmtAriary(c.sousTotal)} Ar</span>}
+                                                  </span>
+                                                </td>
+                                              </tr>
+                                            )}
+                                            {c.lignes.map((ligne: Ligne) => {
                                               // Aller-retour : le retour est compris dans le prix de l'aller (montants à 0)
                                               const estRetour = ligne.typeTrajet === 'RETOUR' || !!ligne.ligneAllerId;
                                               const refAller = estRetour ? lignes.find((x: Ligne) => x.id === ligne.ligneAllerId)?.numeroDosRef : undefined;
@@ -775,6 +729,13 @@ export default function Devis () {
                                                   <p className="font-medium text-indigo-600">{ligne.numeroVol || 'N/A'}</p>
                                                   <p className="text-slate-600 mt-0.5">{ligne.itineraire}</p>
                                                   <p className="text-slate-400 mt-1 text-2xs uppercase">Réf : {ligne.numeroDosRef || '—'}</p>
+                                                  {(devis.prestationId || devis.prestation?.id || prestationTicketing) && devis.statut !== 'ANNULER' && (
+                                                    <button type="button" title="Créer un rappel pour cette ligne"
+                                                      onClick={(e) => { e.stopPropagation(); setRappelLigne({ prestationId: devis.prestationId || devis.prestation?.id || prestationTicketing, ligne }); }}
+                                                      className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-800 hover:bg-amber-100">
+                                                      <Bell size={10} aria-hidden="true" /> Rappel
+                                                    </button>
+                                                  )}
                                                   {(estRetour || ligne.typeTrajet === 'ALLER_RETOUR') && (
                                                     <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800">
                                                       <Repeat size={10} aria-hidden="true" />
@@ -788,7 +749,7 @@ export default function Devis () {
                                                   )}
                                                   <p className="text-slate-600">{ligne.typePassager}</p>
                                                   <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-2xs font-medium">
-                                                    Classe {ligne.classe}
+                                                    Classe {libelleClasse(ligne.classe)}
                                                   </span>
                                                 </td>
                                                 <td className="px-3 py-2 text-slate-600">
@@ -832,9 +793,60 @@ export default function Devis () {
                                                       : <span className="text-slate-300 italic text-2xs">Aucun service</span>}
                                                   </div>
                                                 </td>
+                                                <td className="px-3 py-2 align-top">
+                                                  {/* Passagers (fiche + image du passeport) et PNR, ligne par ligne. Retour : ceux de l'aller
+                                                      (une seule réservation, le serveur range passeports et fiches sur l'aller). */}
+                                                  {(() => {
+                                                    // Ligne à jour (prospectionLigne du devis) : les lignes des compagnies peuvent venir de la
+                                                    // copie figée à la création du devis, sans les passeports ni fiches ajoutés depuis
+                                                    const source = (estRetour ? lignes.find((x: Ligne) => x.id === ligne.ligneAllerId) : lignes.find((x: Ligne) => x.id === ligne.id)) ?? ligne;
+                                                    const pieces = passeportsLus[source.id] ?? source.passeports ?? [];
+                                                    const nombre = Number(source.nombre) || 0;
+                                                    const renseignes = pieces.filter(pieceAFiche).length;
+                                                    if (estRetour) {
+                                                      return <p className="text-2xs italic text-slate-500">PNR et passagers de l'aller{source.numeroReservation ? ` · ${source.numeroReservation}` : ''}</p>;
+                                                    }
+                                                    // PNR et passagers seulement une fois le devis envoyé au client (pas avant, ni sur un devis annulé)
+                                                    if (devis.statut === 'CREER' || devis.statut === 'ANNULER') {
+                                                      return (
+                                                        <p className="max-w-[200px] text-2xs italic text-slate-400">
+                                                          {devis.statut === 'CREER' ? 'Après l’envoi du devis au client' : '—'}
+                                                        </p>
+                                                      );
+                                                    }
+                                                    return (
+                                                      <div className="flex min-w-[190px] flex-col items-start gap-1.5">
+                                                        <ChampPnrLigne ligneId={source.id} valeur={source.numeroReservation} onEnregistre={recharger} />
+                                                        {pieces.length > 0 && (
+                                                          <ul className="max-w-[220px] space-y-0.5">
+                                                            {pieces.map((pc) => (
+                                                              <li key={pc.id} className="flex items-center gap-1 truncate text-2xs">
+                                                                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${pieceAFiche(pc) ? 'bg-emerald-500' : 'bg-amber-400'}`} aria-hidden="true" />
+                                                                <a href={urlFichier(pc.chemin)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                                                                  className={`truncate hover:underline ${pieceAFiche(pc) ? 'font-medium text-slate-800' : 'text-amber-700'}`}
+                                                                  title={pc.nomOriginal}>{pieceAFiche(pc) ? nomFiche(pc) : `${pc.nomOriginal} (fiche à remplir)`}</a>
+                                                              </li>
+                                                            ))}
+                                                          </ul>
+                                                        )}
+                                                        <button type="button" onClick={(e) => { e.stopPropagation(); setLignePasseports({ id: source.id, numeroDosRef: source.numeroDosRef, nombre: source.nombre, dateDepart: source.dateHeureDepart }); }}
+                                                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-2xs font-semibold ${
+                                                            nombre > 0 && renseignes >= nombre
+                                                              ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                              : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>
+                                                          <UserPlus size={11} aria-hidden="true" />
+                                                          {pieces.length ? 'Passagers' : '+ Passager'}
+                                                          {nombre > 0 && <span className="tabular-nums opacity-80">· {renseignes}/{nombre}</span>}
+                                                        </button>
+                                                      </div>
+                                                    );
+                                                  })()}
+                                                </td>
                                               </tr>
                                               );
                                             })}
+                                            </Fragment>
+                                            ))}
                                           </tbody>
                                           {lignes.length > 1 && (() => {
                                             const somme = (f: (l: Ligne) => number) => lignes.reduce((t: number, l: Ligne) => t + (Number(f(l)) || 0), 0);
@@ -854,7 +866,7 @@ export default function Devis () {
                                                     <p className="text-emerald-700">{fmtAriary(somme((l) => l.commissionEnAriary))} Ar</p>
                                                     {dev && <p className="text-2xs font-normal text-slate-400">{fmtDevise(somme((l) => l.commissionEnDevise))} {dev}</p>}
                                                   </td>
-                                                  <td />
+                                                  <td colSpan={2} />
                                                 </tr>
                                               </tfoot>
                                             );
@@ -877,6 +889,37 @@ export default function Devis () {
                     </table>
                   </div>
               </div>
+            )}
+
+            {rappelLigne && (() => {
+              const l = rappelLigne.ligne;
+              const depart = l.dateHeureDepart ? new Date(l.dateHeureDepart).toLocaleDateString('fr-FR', { dateStyle: 'medium' }) : '';
+              const vol = [l.numeroVol, l.itineraire, depart && `le ${depart}`].filter(Boolean).join(' ');
+              return createPortal(
+                <RappelRapideModal prestationId={rappelLigne.prestationId} prospectionLigneId={l.ligneAllerId || l.id}
+                  objetDefaut={`Relancer le client : ${vol}`} sousTitre={`Ligne ${l.numeroDosRef || ''} · ${vol}`}
+                  onFermer={() => setRappelLigne(null)} />,
+                document.body,
+              );
+            })()}
+
+            <PasseportsLigneModal ligne={lignePasseports} onFermer={() => setLignePasseports(null)}
+              onModifie={(p) => { if (lignePasseports) setPasseportsLus((m) => ({ ...m, [lignePasseports.id]: p })); }} />
+
+            {envoiDevis && createPortal(
+              <EnvoiDocumentModal
+                titre={`${envoiDevis.renvoi ? 'Renvoyer' : 'Envoyer'} le devis ${envoiDevis.reference} au client`}
+                sousTitre={envoiDevis.renvoi ? 'Nouvel envoi du document ; le statut du devis ne change pas' : 'Le devis passera « Envoyé au client »'}
+                document={envoiDevis.document}
+                nomFichier={`${envoiDevis.reference}.pdf`}
+                messageDefaut={`Bonjour, voici votre devis ${envoiDevis.reference}.`}
+                enregistrer={envoiDevis.renvoi ? undefined : () => enregistrerEnvoiDevis(envoiDevis.id)}
+                note={`L’envoi au client se fait hors de l’application (WhatsApp, e-mail). Ce bouton produit le document${
+                  envoiDevis.renvoi ? '.' : ' et passe le devis « Envoyé au client ».'}`}
+                onFermer={() => setEnvoiDevis(null)}
+                onTermine={() => setEnvoiDevis(null)}
+              />,
+              document.body,
             )}
 
             <ConfirmDialog
@@ -902,7 +945,7 @@ export default function Devis () {
                   setAnnulationLoading(true);
                   try {
                     await dispatch(annulerDevis({ devisId: selectedDevisForCancel.id, payload: data })).unwrap();
-                    if (enteteId) dispatch(fetchDevisByEntete(enteteId));
+                    recharger();
                     setShowAnnulationModal(false);
                     setSelectedDevisForCancel(null);
                   } catch (err: any) {
@@ -911,124 +954,12 @@ export default function Devis () {
                     setAnnulationLoading(false);
                   }
                 }}
-                lignes={selectedDevisForCancel?.data?.lignes || []}
+                lignes={lignesDuDevis(selectedDevisForCancel)}
                 loading={annulationLoading}
               />
             )}
 
-            {showValidateModal && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
-                  <div className="border-b border-slate-200 px-5 py-4 flex items-center justify-between">
-                    <div>
-                      <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                        <FiCheck size={18} />
-                        Approuver le devis
-                      </h3>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Vous pouvez joindre une preuve d'accord client (optionnel)
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setShowValidateModal(false);
-                        setPendingValidateId(null);
-                        setPreuveClient(null);
-                        setPreuveClientPreview(null);
-                      }}
-                      className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-1.5 rounded transition-colors"
-                    >
-                      <FiX size={18} />
-                    </button>
-                  </div>
-
-                  <div className="p-6 space-y-4">
-                    <p className="text-sm text-gray-700">
-                      Confirmez-vous l'approbation du devis par le client ?
-                    </p>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-2">
-                        Preuve client <span className="text-gray-400 font-normal">(image optionnelle)</span>
-                      </label>
-                      <label className="cursor-pointer group block">
-                        <div className={`border-2 border-dashed rounded-lg p-5 text-center transition-colors ${
-                          preuveClient ? 'border-green-400 bg-green-50' : 'border-gray-300 hover:border-gray-400 bg-gray-50 hover:bg-white'
-                        }`}>
-                          <div className="flex flex-col items-center gap-2">
-                            {preuveClient ? (
-                              <FiCheckCircle size={28} className="text-green-500" />
-                            ) : (
-                              <svg className="w-7 h-7 text-gray-400 group-hover:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3 16.5V18a2.25 2.25 0 002.25 2.25h13.5A2.25 2.25 0 0021 18v-1.5" />
-                              </svg>
-                            )}
-                            <p className="text-sm font-medium text-gray-700">
-                              {preuveClient ? preuveClient.name : 'Cliquez pour choisir une image'}
-                            </p>
-                            <p className="text-xs text-gray-400">PNG, JPG, WEBP — max 5 Mo</p>
-                          </div>
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0] || null;
-                            setPreuveClient(file);
-                            setPreuveClientPreview(file ? URL.createObjectURL(file) : null);
-                          }}
-                        />
-                      </label>
-                    </div>
-
-                    {preuveClientPreview && (
-                      <div className="relative inline-block">
-                        <img
-                          src={preuveClientPreview}
-                          alt="Aperçu preuve client"
-                          className="w-full max-h-40 object-cover rounded-lg border border-gray-200 shadow-sm"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => { setPreuveClient(null); setPreuveClientPreview(null); }}
-                          className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 shadow"
-                        >
-                          <FiX size={12} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="border-t border-slate-100 bg-slate-50 px-5 py-3 flex justify-end gap-2">
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setShowValidateModal(false);
-                        setPendingValidateId(null);
-                        setPreuveClient(null);
-                        setPreuveClientPreview(null);
-                      }}
-                      disabled={validateLoading}
-                    >
-                      Annuler
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={handleConfirmValidate}
-                      disabled={validateLoading}
-                      icon={validateLoading
-                        ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        : <FiCheck size={16} />}
-                    >
-                      {validateLoading ? 'En cours...' : "Confirmer l'approbation"}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         </div>
-      </TabContainer>
-    </div>
   );
 }

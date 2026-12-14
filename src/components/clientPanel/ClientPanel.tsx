@@ -20,6 +20,7 @@ import axiosInstance from '../../service/Axios';
 import Skeleton from '../ui/Skeleton';
 import ClientSearch, { ChoixTypeRecherche } from './ClientSearch';
 import ClientFactureResume from './ClientFactureResume';
+import CreationRapideDossier from './CreationRapideDossier';
 import BeneficiaireResume from './BeneficiaireResume';
 import { useContexteDossier } from './useContexteDossier';
 import type { ClientNote, ClientType } from './notes/clientNotes';
@@ -32,6 +33,8 @@ export default function ClientPanel() {
   );
   // Type de client cherché dans la barre de recherche (facturé par défaut).
   const [typeRecherche, setTypeRecherche] = useState<ClientType>('FACTURE');
+  // Création d'un dossier sans client facturé (« Client à définir »), sans passer par la recherche
+  const [creationSansClient, setCreationSansClient] = useState(false);
   // Incrémenté par « Actualiser » sur une fiche bénéficiaire (elle recharge ses données au remontage).
   const [rechargeBenef, setRechargeBenef] = useState(0);
   // Incrémenté par « Actualiser » sur une fiche client facturé : crédit (Odoo) et onglets rechargés.
@@ -212,6 +215,14 @@ export default function ClientPanel() {
               type={typeRecherche}
               onSelect={(id) => dispatch(typeRecherche === 'FACTURE' ? selectPanelClientFacture(id) : selectPanelBeneficiaire(id))}
             />
+            {creationSansClient ? (
+              <CreationRapideDossier client={null} onFermer={() => setCreationSansClient(false)} />
+            ) : (
+              <button type="button" onClick={() => setCreationSansClient(true)}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900">
+                <FiFolder size={13} /> Nouveau dossier sans client
+              </button>
+            )}
           </div>
         ) : errorDetail ? (
           <div className="text-center py-10 flex flex-col items-center gap-3">

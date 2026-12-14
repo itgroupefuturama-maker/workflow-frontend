@@ -9,6 +9,8 @@ import type { RootState, AppDispatch } from '../../../app/store';
 import {FiFolder, FiSearch, FiRefreshCw, FiArrowLeft, FiCheck, FiChevronDown, FiChevronRight} from 'react-icons/fi';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import Pagination from '../../../components/Pagination';
+import { lienWhatsappSaisi } from '../../../utils/whatsapp';
+import { libelleClasse } from '../../../app/front_office/classeVol';
 
 const STATUT_OPTIONS = [
   { value: '', label: 'Tous les statuts' },
@@ -242,7 +244,7 @@ function DevisTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElement | nu
                                     title="Vol"
                                     fields={[
                                       { label: 'Avion', value: ligne.avion },
-                                      { label: 'Classe', value: ligne.classe },
+                                      { label: 'Classe', value: libelleClasse(ligne.classe) },
                                       { label: 'Type passager', value: ligne.typePassager },
                                       { label: 'Nombre', value: ligne.nombre },
                                       { label: 'Départ', value: fmtDate(ligne.dateHeureDepart, true) },
@@ -455,7 +457,7 @@ function BilletLigneTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElemen
                         <td className="px-6 py-4 font-medium text-indigo-600">{vol.numeroVol || '—'}</td>
                         <td className="px-6 py-4 text-slate-600">{vol.itineraire || '—'}</td>
                         <td className="px-6 py-4 text-slate-600">{fmtDate(vol.dateHeureDepart, true)}</td>
-                        <td className="px-6 py-4 text-slate-600">{vol.classe || '—'}</td>
+                        <td className="px-6 py-4 text-slate-600">{libelleClasse(vol.classe) || '—'}</td>
                         <td className="px-6 py-4 font-mono text-slate-700">{entete.numeroBillet || '—'}</td>
                         <td className="px-6 py-4 text-slate-600">
                           {passagers.length === 0
@@ -477,7 +479,7 @@ function BilletLigneTabSection({ toolbarTarget }: { toolbarTarget: HTMLDivElemen
                                   { label: 'N° vol', value: vol.numeroVol },
                                   { label: 'Avion', value: vol.avion },
                                   { label: 'Itinéraire', value: vol.itineraire },
-                                  { label: 'Classe', value: vol.classe },
+                                  { label: 'Classe', value: libelleClasse(vol.classe) },
                                   { label: 'Type passager', value: vol.typePassager },
                                   { label: 'Départ', value: fmtDate(vol.dateHeureDepart, true) },
                                   { label: 'Arrivée', value: fmtDate(vol.dateHeureArrive, true) },
@@ -998,7 +1000,7 @@ function ListeDossierByModule() {
                           <td className="px-4 py-3 whitespace-nowrap">
                             {dossier.whatsapp ? (
                               <a
-                                href={`https://wa.me/${dossier.whatsapp}`}
+                                href={lienWhatsappSaisi(dossier.whatsapp) ?? undefined}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}

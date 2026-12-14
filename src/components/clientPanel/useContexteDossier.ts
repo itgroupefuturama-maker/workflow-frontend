@@ -5,6 +5,7 @@
 import { useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../app/store';
+import { estClientTemporaire } from '../../app/front_office/clientTemporaire';
 
 const MODULES = ['ticketing', 'attestation', 'hotel', 'visa', 'assurance'] as const;
 const REGEX_MODULE = new RegExp(`^/dossiers-communs/(${MODULES.join('|')})(/|$)`);
@@ -21,7 +22,8 @@ export function useContexteDossier(): ContexteDossier | null {
   const { pathname } = useLocation();
   const dossier = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
   const m = pathname.match(REGEX_MODULE);
-  if (!m || !dossier?.clientfacture?.id) return null;
+  // « Client à définir » : pas de fiche client à ouvrir tant que le vrai client n'est pas choisi
+  if (!m || !dossier?.clientfacture?.id || estClientTemporaire(dossier.clientfacture)) return null;
   return {
     module: m[1] as ContexteDossier['module'],
     dossierId: dossier.id,

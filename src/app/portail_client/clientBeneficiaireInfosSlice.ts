@@ -26,6 +26,8 @@ export interface ClientBeneficiaireInfo {
   dateDelivranceCin?: string | null;
   dateValiditeCin?: string | null;
   dateNaissance?: string | null;
+  /** 'M' | 'F' | 'X' (2026-12-14_SEXE_DELIVRANCE_FICHE_PASSAGER) */
+  sexe?: string | null;
   whatsapp?: string | null;
   tel?: string | null;
   cin?: string | null;
@@ -120,16 +122,15 @@ export const createClientBeneficiaireInfos = createAsyncThunk<
     dateDelivranceCin?: string;
     dateValiditeCin?: string;
     dateNaissance?: string;
+    sexe?: string;
     whatsapp?: string;
     tel?: string;
     document?: File;
     cin?: File;
   },
-  { state: { auth: { token: string } } }
->('clientBeneficiaireInfos/create', async (payload, { getState, rejectWithValue }) => {
+  { rejectValue: string }
+>('clientBeneficiaireInfos/create', async (payload, { rejectWithValue }) => {
   try {
-    const { auth } = getState();
-    if (!auth.token) return rejectWithValue('Token manquant');
 
     const formData = new FormData();
     formData.append('clientbeneficiaireId', payload.clientbeneficiaireId);
@@ -143,6 +144,7 @@ export const createClientBeneficiaireInfos = createAsyncThunk<
     formData.append('dateDelivranceDoc', payload.dateDelivranceDoc);
     formData.append('dateValiditeDoc', payload.dateValiditeDoc);
     if (payload.dateNaissance) formData.append('dateNaissance', payload.dateNaissance);
+    if (payload.sexe) formData.append('sexe', payload.sexe);
     if (payload.dateDelivranceCin) formData.append('dateDelivranceCin', payload.dateDelivranceCin);
     if (payload.dateValiditeCin) formData.append('dateValiditeCin', payload.dateValiditeCin);
     if (payload.whatsapp) formData.append('whatsapp', payload.whatsapp);
@@ -152,7 +154,6 @@ export const createClientBeneficiaireInfos = createAsyncThunk<
 
     const response = await axiosInstance.post('/clientbeneficiaire-infos', formData, {
       headers: {
-        Authorization: `Bearer ${auth.token}`,
         'Content-Type': 'multipart/form-data', // ← Important, comme dans modeles
       },
     });
@@ -182,16 +183,15 @@ export const updateClientBeneficiaireInfo = createAsyncThunk<
     dateDelivranceCin?: string;
     dateValiditeCin?: string;
     dateNaissance?: string;
+    sexe?: string;
     whatsapp?: string;
     tel?: string;
     document?: File;  // Nouveau fichier ou undefined (pas de suppression pour l'instant)
     cin?: File;
   },
-  { state: { auth: { token: string } } }
->('clientBeneficiaireInfos/update', async (payload, { getState, rejectWithValue }) => {
+  { rejectValue: string }
+>('clientBeneficiaireInfos/update', async (payload, { rejectWithValue }) => {
   try {
-    const { auth } = getState();
-    if (!auth.token) return rejectWithValue('Token manquant');
 
     const formData = new FormData();
     formData.append('prenom', payload.prenom);
@@ -204,6 +204,8 @@ export const updateClientBeneficiaireInfo = createAsyncThunk<
     formData.append('dateDelivranceDoc', payload.dateDelivranceDoc);
     formData.append('dateValiditeDoc', payload.dateValiditeDoc);
     if (payload.dateNaissance) formData.append('dateNaissance', payload.dateNaissance);
+    // Absent = inchangé, vide = effacé (2026-12-14_SEXE_DELIVRANCE_FICHE_PASSAGER_REPONSE §2)
+    if (payload.sexe !== undefined) formData.append('sexe', payload.sexe);
     if (payload.dateDelivranceCin) formData.append('dateDelivranceCin', payload.dateDelivranceCin);
     if (payload.dateValiditeCin) formData.append('dateValiditeCin', payload.dateValiditeCin);
     if (payload.whatsapp) formData.append('whatsapp', payload.whatsapp);
@@ -213,7 +215,6 @@ export const updateClientBeneficiaireInfo = createAsyncThunk<
 
     const response = await axiosInstance.put(`/clientbeneficiaire-infos/${payload.id}`, formData, {
       headers: {
-        Authorization: `Bearer ${auth.token}`,
         'Content-Type': 'multipart/form-data',
       },
     });

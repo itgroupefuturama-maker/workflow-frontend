@@ -1,14 +1,20 @@
 // Saisie du billet retour (2026-12-08_BILLET_RETOUR_PROSPECTION_REPONSE.md).
-// Le retour reprend l'aller avec le trajet inversé : l'agent ne saisit que les dates, le n° de vol, l'avion et les durées.
+// Le retour reprend l'aller avec le trajet inversé : l'agent saisit les dates, le n° de vol, l'avion et les durées.
+// Les villes restent celles de l'aller inversées ; les aéroports et terminaux (repris de l'aller inversé) peuvent
+// changer, ex. retour par un autre terminal.
 // Son prix est celui de l'aller (prix aller-retour) : le retour est à 0 dans tous les totaux.
 import { ArrowRight } from 'lucide-react';
 import { controlerDatesVol, minArrivee } from './datesVol';
 import { versSaisieLocale, type SaisieRetour } from './retour';
+import { ChampAeroportTerminal, useAeroportsDeVille } from './AeroportsLigne';
 
 /** Trajet du retour, déjà inversé par rapport à l'aller */
 export interface TrajetRetour {
   villeDepart?: string | null;
   villeArrivee?: string | null;
+  /** Villes (DestinationVoyage) : aéroports proposés ; absentes = saisie libre */
+  villeDepartId?: string | null;
+  villeArriveeId?: string | null;
   aeroportDepart?: string | null;
   aeroportArrivee?: string | null;
 }
@@ -33,15 +39,15 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
   // ISO du backend → heure locale ; une valeur datetime-local (« AAAA-MM-JJTHH:mm ») est déjà au bon format
   const minDepart = finAller ? (finAller.length > 16 ? versSaisieLocale(finAller) : finAller) : undefined;
   const departTropTot = !!minDepart && !!value.dateHeureDepart && value.dateHeureDepart < minDepart;
+  const optionsDepart = useAeroportsDeVille(trajet.villeDepartId);
+  const optionsArrivee = useAeroportsDeVille(trajet.villeArriveeId);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
         <span className="font-medium">{trajet.villeDepart || '—'}</span>
-        {trajet.aeroportDepart && <span className="text-xs text-slate-400">({trajet.aeroportDepart})</span>}
         <ArrowRight size={14} className="text-slate-400" aria-hidden="true" />
         <span className="font-medium">{trajet.villeArrivee || '—'}</span>
-        {trajet.aeroportArrivee && <span className="text-xs text-slate-400">({trajet.aeroportArrivee})</span>}
         <span className="text-xs text-slate-400">· trajet inversé de l'aller ; classe, passagers et services repris de l'aller</span>
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
@@ -68,6 +74,18 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
           {ctrl.niveau !== 'ok' && (
             <p className={`mt-1 text-2xs ${ctrl.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>{ctrl.message}</p>
           )}
+        </div>
+        <div>
+          <label className={labelCls}>Aéroport départ retour</label>
+          <ChampAeroportTerminal key={`dep-${trajet.villeDepartId ?? ''}`} options={optionsDepart} inputCls={inputCls}
+            id={value.aeroportDepartId} texte={value.aeroportDepart} terminal={value.terminalDepart}
+            onChange={(a) => onChange({ ...value, aeroportDepartId: a.id, aeroportDepart: a.texte, terminalDepart: a.terminal })} />
+        </div>
+        <div>
+          <label className={labelCls}>Aéroport arrivée retour</label>
+          <ChampAeroportTerminal key={`arr-${trajet.villeArriveeId ?? ''}`} options={optionsArrivee} inputCls={inputCls}
+            id={value.aeroportArriveeId} texte={value.aeroportArrivee} terminal={value.terminalArrivee}
+            onChange={(a) => onChange({ ...value, aeroportArriveeId: a.id, aeroportArrivee: a.texte, terminalArrivee: a.terminal })} />
         </div>
         <div>
           <label className={labelCls}>Durée vol</label>
