@@ -38,6 +38,11 @@ const Utilisateur = () => {
   const [pseudo, setPseudo] = useState('');
   const [departement, setDepartement] = useState('');
   const [editStatus, setEditStatus] = useState('');
+  // Proposé comme responsable de dossier (2026-12-14_UTILISATEUR_RESPONSABLE_DOSSIER) ; décoché : profil et droits gardés
+  const [responsableDossier, setResponsableDossier] = useState(true);
+  const [responsableDossierInitial, setResponsableDossierInitial] = useState(true);
+  // Case affichée seulement si le serveur connaît le champ (backend à jour) : sinon le PATCH le refuserait
+  const [champResponsableConnu, setChampResponsableConnu] = useState(false);
   const [editingUserId, setEditingUserId] = useState('');
 
   // Assignation
@@ -82,6 +87,8 @@ const Utilisateur = () => {
     setIsSubmitting(true);
     const result = await dispatch(updateUser({
       id: editingUserId, email, nom, prenom, pseudo, departement, status: editStatus,
+      // Envoyé seulement s'il change (absent = inchangé côté serveur)
+      ...(responsableDossier !== responsableDossierInitial ? { responsableDossier } : {}),
     }));
     if (updateUser.fulfilled.match(result)) {
       setMessage({ text: 'Utilisateur mis à jour !', isError: false });
@@ -113,6 +120,9 @@ const Utilisateur = () => {
     setPseudo(user.pseudo);
     setDepartement(user.departement);
     setEditStatus(user.status);
+    setResponsableDossier(user.responsableDossier !== false);
+    setResponsableDossierInitial(user.responsableDossier !== false);
+    setChampResponsableConnu(typeof user.responsableDossier === 'boolean');
     setActiveModal('edit');
   };
 
@@ -127,6 +137,11 @@ const Utilisateur = () => {
           <div className="min-w-0">
             <p className="truncate font-medium text-slate-900">{u.prenom} {u.nom}</p>
             <p className="truncate text-xs text-slate-500">{u.email}{u.pseudo && <span className="text-slate-400"> · {u.pseudo}</span>}</p>
+            {u.responsableDossier === false && (
+              <span className="mt-0.5 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-600" title="Pas proposé comme responsable de dossier">
+                Non proposé comme responsable
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -249,6 +264,18 @@ const Utilisateur = () => {
                   <option value="INACTIF">Inactif</option>
                 </select>
               </ChampAdmin>
+            )}
+            {activeModal === 'edit' && champResponsableConnu && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 sm:col-span-2">
+                <input type="checkbox" checked={responsableDossier} onChange={(e) => setResponsableDossier(e.target.checked)} className="mt-0.5" />
+                <span>
+                  <span className="block text-sm font-medium text-slate-800">Peut être responsable de dossier</span>
+                  <span className="block text-xs text-slate-500">
+                    Décoché : le compte n’est plus proposé comme responsable (création de dossier, client facturé, demande d’hôtel).
+                    Son profil et ses droits ne changent pas ; les dossiers dont il est déjà responsable restent inchangés.
+                  </span>
+                </span>
+              </label>
             )}
           </div>
         )}

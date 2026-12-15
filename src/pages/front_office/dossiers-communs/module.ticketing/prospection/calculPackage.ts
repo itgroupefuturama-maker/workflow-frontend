@@ -115,7 +115,8 @@ export function prixAEnvoyer(a: ArticleSaisi): { prixAchat: number | null; commi
 
 /** Saisie d'un prix : '' → null (non renseigné), sinon nombre (0 accepté) */
 export const lirePrix = (v: string): number | null => {
-  const t = v.trim().replace(',', '.');
+  // Espaces de milliers acceptés (« 3 177 », « 1 250,50 »)
+  const t = v.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
   if (t === '') return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;

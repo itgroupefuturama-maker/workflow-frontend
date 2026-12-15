@@ -24,6 +24,8 @@ export interface User {
   dateActivation: string | null;
   dateDesactivation: string | null;
   status: string;
+  /** false : n'est pas proposé comme responsable de dossier (2026-12-14_UTILISATEUR_RESPONSABLE_DOSSIER) */
+  responsableDossier?: boolean;
   profileId: string | null;
   profile: Profile | null;
 }
@@ -108,7 +110,7 @@ export const createUser = createAsyncThunk<
 
 export const updateUser = createAsyncThunk<
   { success: boolean; data: User },
-  { id: string; email: string; nom: string; prenom: string; pseudo: string; departement: string; status: string },
+  { id: string; email: string; nom: string; prenom: string; pseudo: string; departement: string; status: string; responsableDossier?: boolean },
   { state: { auth: { token: string } } }
 >(
   'users/updateUser',
@@ -125,6 +127,7 @@ export const updateUser = createAsyncThunk<
         pseudo: payload.pseudo,
         departement: payload.departement,
         status: payload.status,
+        ...(payload.responsableDossier !== undefined ? { responsableDossier: payload.responsableDossier } : {}),
       }, {
         headers: {
           Authorization: `Bearer ${auth.token}`,

@@ -43,6 +43,8 @@ export interface UserAttribution {
     pseudo: string;
     departement: string;
     status: string;
+    /** false : n'est pas proposé comme responsable de dossier (2026-12-14_UTILISATEUR_RESPONSABLE_DOSSIER) */
+    responsableDossier?: boolean;
   };
 }
 

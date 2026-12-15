@@ -9,6 +9,7 @@ import {
 import axiosInstance from "../../../../service/Axios";
 import { fetchDossiersCommuns } from "../../../../app/front_office/dossierCommunSlice";
 import { formatStatut } from '../../../../utils/statut';
+import { peutEtreResponsable } from '../../../../utils/responsableDossier';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -58,6 +59,8 @@ export default function DossierCommunManage() {
           modulesMap.set(m.module.id, { module: m.module, users: new Map() });
         }
         prof.users?.forEach((u) => {
+          // Compte exclu des responsables : gardé seulement s'il l'est déjà sur ce dossier
+          if (!peutEtreResponsable(u.user) && !currentColabs.some((c) => c.userId === u.user.id)) return;
           modulesMap.get(m.module.id)!.users.set(u.user.id, u.user);
         });
       });

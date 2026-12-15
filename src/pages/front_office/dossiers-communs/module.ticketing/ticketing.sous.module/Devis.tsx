@@ -629,6 +629,18 @@ export default function Devis ({ onVoirReservation }: {
                                         canManageTicketing,
                                       )}
                                     />
+                                    {/* Nouvel envoi du document (WhatsApp, PDF, image) : le statut ne change pas */}
+                                    {devis.statut !== 'CREER' && devis.statut !== 'ANNULER' && (
+                                      <button type="button"
+                                        onClick={() => setEnvoiDevis({
+                                          id: devis.id, reference: devis.reference,
+                                          document: devisPourPdf(devis, lignes, compagnies), renvoi: true,
+                                        })}
+                                        title="Renvoyer le devis au client (le statut ne change pas)"
+                                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-sky-200 bg-sky-50 px-3 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-100">
+                                        <FiSend size={14} /> Renvoyer
+                                      </button>
+                                    )}
                                     <PdfDownloadButton
                                     // GET /devis/entete/:id (ce screen) garantit toujours `data` rempli,
                                     // contrairement à GET /devis (liste paginée globale) — d'où le non-null ici.
@@ -638,16 +650,6 @@ export default function Devis ({ onVoirReservation }: {
                                     <RowMenu
                                       onOpen={() => setOpenDevisId(devis.id)}
                                       items={[
-                                        {
-                                          // Nouvel envoi du document (WhatsApp, PDF, image) : le statut ne change pas
-                                          label: 'Renvoyer au client',
-                                          icon: <FiSend size={14} />,
-                                          disabled: devis.statut === 'CREER' || devis.statut === 'ANNULER',
-                                          onClick: () => setEnvoiDevis({
-                                            id: devis.id, reference: devis.reference,
-                                            document: devisPourPdf(devis, lignes, compagnies), renvoi: true,
-                                          }),
-                                        },
                                         {
                                           label: 'Voir la réservation',
                                           icon: <FiEye size={14} />,

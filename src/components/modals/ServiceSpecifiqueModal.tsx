@@ -15,16 +15,22 @@ interface ServiceSpecifiqueModalProps {
    * (« Nouveau service » → SERVICE, « Nouveau spécifique » → SPECIFIQUE). Il n'est plus modifiable dans la modal.
    */
   defaultType?: 'SERVICE' | 'SPECIFIQUE';
+  /** Ouverte par-dessus une autre modal (saisie d'une ligne) */
+  auDessus?: boolean;
+  /** Libellé proposé (ex. texte cherché dans la liste) */
+  libelleInitial?: string;
+  /** Appelé avec le service créé */
+  onCree?: (service: { id: string; libelle: string; type?: string | null }) => void;
 }
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
 const LIBELLE_TYPE = { SERVICE: 'Service', SPECIFIQUE: 'Spécifique' } as const;
 
-export default function ServiceSpecifiqueModal({ isOpen, onClose, typeService, defaultType = 'SERVICE' }: ServiceSpecifiqueModalProps) {
+export default function ServiceSpecifiqueModal({ isOpen, onClose, typeService, defaultType = 'SERVICE', auDessus, libelleInitial, onCree }: ServiceSpecifiqueModalProps) {
   const dispatch = useAppDispatch();
 
-  const [libelle, setLibelle] = useState('');
+  const [libelle, setLibelle] = useState(libelleInitial ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +41,7 @@ export default function ServiceSpecifiqueModal({ isOpen, onClose, typeService, d
     onClose();
   };
 
-  useEscapeKey(isOpen, fermer);
+  useEscapeKey(isOpen, fermer, !!auDessus);
 
   if (!isOpen) return null;
 
@@ -61,6 +67,7 @@ export default function ServiceSpecifiqueModal({ isOpen, onClose, typeService, d
     setSubmitting(false);
     if (createServiceSpecifique.fulfilled.match(resultAction)) {
       setLibelle('');
+      onCree?.(resultAction.payload);
       onClose();
     } else {
       setError(resultAction.payload as string);
@@ -68,7 +75,7 @@ export default function ServiceSpecifiqueModal({ isOpen, onClose, typeService, d
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={fermer}>
+    <div className={`fixed inset-0 ${auDessus ? 'z-[10000]' : 'z-50'} flex items-center justify-center bg-slate-900/40 p-4`} onClick={fermer}>
       <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>

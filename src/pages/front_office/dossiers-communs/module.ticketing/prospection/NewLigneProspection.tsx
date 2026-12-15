@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import NouvelleDeviseRapide from '../../../../../components/tauxChange/NouvelleDeviseRapide';
 import { controlerDatesVol, minArrivee } from './datesVol';
 import { FiSave, FiX } from "react-icons/fi";
 import type { ItineraireCascade } from "../../../../../hooks/useItineraireCascade";
@@ -6,6 +7,9 @@ import type { ItineraireCascade } from "../../../../../hooks/useItineraireCascad
 import { fmtAriary, fmtCredit, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { libelleTypeVol } from './conditionsLigne';
 import { ChampAeroportTerminal, ChampEscale } from './AeroportsLigne';
+import ChampsServicesLigne from '../../../../../components/ChampsServicesLigne';
+import NouvelItineraireBouton from '../../../../../components/NouvelItineraireBouton';
+import { CHOIX_DESACTIVE_CLS } from '../../../../../components/ItineraireCascadeFields';
 import { calculerPrixLigne } from './calculPrixLigne';
 import type { CreditEtat } from '../../../../../components/clientPanel/credit/credit';
 import { ApercuCreditLigne } from '../../../../../components/clientPanel/credit/IndicateursCredit';
@@ -20,7 +24,6 @@ interface NewLineRowProps {
   cascade: ItineraireCascade;
   servicesDisponibles: any[];
   updateNewLineField: (field: string, value: any) => void;
-  updateServiceValue: (index: number, value: string) => void;
   handleSaveNewLine: () => void;
   handleCancelNewLine: () => void;
   onSearchTrigger?: (params: {         // ← nouveau callback
@@ -39,7 +42,6 @@ function NewLineRow({
   cascade,
   servicesDisponibles,
   updateNewLineField,
-  updateServiceValue,
   handleSaveNewLine,
   handleCancelNewLine,
   onSearchTrigger,
@@ -261,7 +263,7 @@ function NewLineRow({
           <select
             value={cascade.villeDepartId}
             onChange={e => cascade.selectVilleDepart(e.target.value)}
-            className={inputClassName}
+            className={`${inputClassName} ${CHOIX_DESACTIVE_CLS}`}
             disabled={!cascade.paysDepartId}
             required
           >
@@ -273,7 +275,7 @@ function NewLineRow({
           {/* Liste vide : aucun itinéraire ACTIF n'existe (ou erreur de chargement) */}
           {!cascade.loading.paysDepart && cascade.paysDepartOptions.length === 0 && (
             <p className="max-w-[200px] whitespace-normal text-2xs leading-snug text-amber-700">
-              {cascade.erreurPaysDepart ? 'Pays non chargés. ' : 'Aucun itinéraire actif : créez-en dans Paramètres › Itinéraires. '}
+              {cascade.erreurPaysDepart ? 'Pays non chargés. ' : 'Aucun itinéraire actif : « + Nouvel itinéraire » dans la colonne Itinéraire. '}
               <button type="button" onClick={() => cascade.rechargerPaysDepart()} className="font-semibold underline">Recharger</button>
             </p>
           )}
@@ -286,7 +288,7 @@ function NewLineRow({
           <select
             value={cascade.paysArriveeId}
             onChange={e => cascade.selectPaysArrivee(e.target.value)}
-            className={inputClassName}
+            className={`${inputClassName} ${CHOIX_DESACTIVE_CLS}`}
             disabled={!cascade.villeDepartId}
             required
           >
@@ -298,7 +300,7 @@ function NewLineRow({
           <select
             value={cascade.itineraireId}
             onChange={e => cascade.selectItineraire(e.target.value)}
-            className={inputClassName}
+            className={`${inputClassName} ${CHOIX_DESACTIVE_CLS}`}
             disabled={!cascade.paysArriveeId}
             required
           >
@@ -318,6 +320,7 @@ function NewLineRow({
             <span className="text-slate-400">Sélectionnez un trajet complet</span>
           )}
         </div>
+        <NouvelItineraireBouton cascade={cascade} className="mt-1" />
       </td>
 
       {/* Durée Vol - readonly, calculé automatiquement */}
@@ -381,6 +384,8 @@ function NewLineRow({
       {/* Aéroport Départ + terminal : aéroports de la ville de départ (paramètre), sinon saisie libre */}
       <td className="px-4 py-3 align-top">
         <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
+                  desactive={!cascade.itineraireId} villeId={cascade.villeDepartId || null}
+                  villeNom={cascade.villeDepartOptions.find((x) => x.id === cascade.villeDepartId)?.ville}
           id={newLine.aeroportDepartId ?? ''} texte={newLine.aeroportDepart ?? ''} terminal={newLine.terminalDepart ?? ''}
           onChange={(v) => { updateNewLineField('aeroportDepartId', v.id); updateNewLineField('aeroportDepart', v.texte); updateNewLineField('terminalDepart', v.terminal); }}
           inputCls={inputClassName} placeholder="ex: TNR" />
@@ -389,6 +394,8 @@ function NewLineRow({
       {/* Aéroport Arrivée + terminal */}
       <td className="px-4 py-3 align-top">
         <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
+                  desactive={!cascade.itineraireId} villeId={cascade.selectedItineraire?.villeArriveeId ?? null}
+                  villeNom={cascade.selectedItineraire?.villeArrivee.ville}
           id={newLine.aeroportArriveeId ?? ''} texte={newLine.aeroportArrivee ?? ''} terminal={newLine.terminalArrivee ?? ''}
           onChange={(v) => { updateNewLineField('aeroportArriveeId', v.id); updateNewLineField('aeroportArrivee', v.texte); updateNewLineField('terminalArrivee', v.terminal); }}
           inputCls={inputClassName} placeholder="ex: CDG" />
@@ -407,6 +414,8 @@ function NewLineRow({
         >
           {taux.codes.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
+        <NouvelleDeviseRapide className="mt-1 whitespace-nowrap" disabled={newLine.isSaving}
+          onCree={(devise, t) => { updateNewLineField('devise', devise); if (t) updateNewLineField('tauxEchange', t); }} />
       </td>
 
       <td className="px-4 py-3">
@@ -653,51 +662,8 @@ function NewLineRow({
       </td> */}
 
       <td className="px-4 py-4">
-        {servicesDisponibles.length === 0 ? (
-          <div className="text-amber-600 py-2 text-sm">Aucun service</div>
-        ) : (
-          <div className="flex flex-row gap-3 text-sm">
-            {servicesDisponibles.map((svc, idx) => {
-              const current = newLine.serviceValues[idx];
-              if (!current) return null;
-
-              const isBoolean =
-                svc.type === 'SPECIFIQUE' || svc.type === 'SERVICE' &&
-                !svc.libelle.toLowerCase().includes('bagage') &&
-                !svc.libelle.toLowerCase().includes('siège') &&
-                !svc.libelle.toLowerCase().includes('supplément') ;
-
-
-              return (
-                <div key={svc.id} className="flex flex-col gap-1.5 p-3 bg-white rounded-lg border border-slate-200 shadow-sm">
-                  <label className="text-xs font-semibold text-slate-700">
-                    {svc.libelle}
-                    {/* <span className="ml-1 text-slate-400 font-normal">({svc.code})</span> */}
-                  </label>
-                  {isBoolean ? (
-                    <label className="inline-flex items-center">
-                      <input
-                        type="checkbox"
-                        checked={current.valeur === 'true'}
-                        onChange={(e) => updateServiceValue(idx, e.target.checked ? 'true' : 'false')}
-                        className="h-4 w-4 text-blue-600 border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
-                      />
-                      <span className="ml-2 text-sm text-slate-700">Activé</span>
-                    </label>
-                  ) : (
-                    <input
-                      type="text"
-                      value={current.valeur}
-                      onChange={(e) => updateServiceValue(idx, e.target.value)}
-                      placeholder={svc.libelle.includes('Bagage') ? 'ex: 23Kg' : 'valeur'}
-                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <ChampsServicesLigne compact services={servicesDisponibles} valeurs={newLine.serviceValues ?? []} disabled={newLine.isSaving}
+          onChange={(vals) => updateNewLineField('serviceValues', vals)} />
       </td>
 
       <td className="px-4 py-3">

@@ -49,7 +49,8 @@ export const conditionsDeLigne = (l: Pick<ProspectionLigne, 'fournisseurId' | 't
 });
 
 const nombreOuNull = (s: string): number | null => {
-  const t = s.trim().replace(',', '.');
+  // Espaces de milliers acceptés (« 3 177 », « 1 250,50 »)
+  const t = s.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
   if (t === '') return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;

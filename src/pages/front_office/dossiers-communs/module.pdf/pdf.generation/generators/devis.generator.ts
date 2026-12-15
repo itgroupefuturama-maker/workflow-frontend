@@ -615,6 +615,55 @@ const servicesTexte = (l: DevisLigne): string =>
     .filter(Boolean)
     .join(', ');
 
+// --- Conditions tarifaires (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE) ---
+const LIB_REMBOURSEMENT: Record<string, string> = {
+  NON_REMBOURSABLE: 'Non remboursable',
+  REMBOURSABLE_AVEC_PENALITE: 'Remboursable avec pénalité',
+};
+const LIB_MODIFICATION: Record<string, string> = {
+  MODIFIABLE: 'Modifiable',
+  MODIFIABLE_AVEC_PENALITE: 'Modifiable avec pénalité',
+  NON_MODIFIABLE: 'Non modifiable',
+};
+
+/** « Non remboursable · Modifiable avec pénalité · Bagage 2 PC · Billet perdu en cas de no show » ('' si rien) */
+const conditionsTarifaires = (l: DevisLigne): string => {
+  const v = num(l.franchiseBagageValeur);
+  return [
+    l.conditionRemboursement ? LIB_REMBOURSEMENT[l.conditionRemboursement] : '',
+    l.conditionModification ? LIB_MODIFICATION[l.conditionModification] : '',
+    l.franchiseBagageType && v > 0 ? `Bagage ${v} ${l.franchiseBagageType === 'PIECE' ? 'PC' : 'kg'}` : '',
+    l.billetPerduNoShow ? 'Billet perdu en cas de no show' : '',
+  ].filter(Boolean).join('  ·  ');
+};
+
+/** Sous les prix d'une compagnie : une ligne si tous ses vols ont les mêmes conditions, sinon une par vol */
+function conditionsCompagnie(ctx: Ctx, g: GroupeCompagnie) {
+  const parVol = g.lignes.map(l => ({ l, txt: conditionsTarifaires(l) })).filter(x => x.txt);
+  if (!parVol.length) return;
+  const identiques = parVol.length === g.lignes.length && parVol.every(x => x.txt === parVol[0].txt);
+  const { doc } = ctx;
+  const texte = identiques
+    ? [`Conditions tarifaires : ${parVol[0].txt}`]
+    : parVol.map(({ l, txt }) => `${t(l.numeroVol)} ${trajet(l)} : ${txt}`);
+  font(doc, 7.5, 'bold', C.text);
+  const lignes = texte.flatMap(x => doc.splitTextToSize(x, CW - 8) as string[]);
+  const titre = identiques ? 0 : 1;
+  const h = (lignes.length + titre) * 3.6 + 3;
+  ensure(ctx, h + 3);
+  fillC(doc, C.amberBg);
+  doc.roundedRect(M, ctx.y, CW, h, 1.5, 1.5, 'F');
+  let y = ctx.y + 4.2;
+  if (titre) {
+    font(doc, 7.5, 'bold', C.amber);
+    doc.text('Conditions tarifaires', M + 4, y);
+    y += 3.6;
+  }
+  font(doc, 7.5, identiques ? 'bold' : 'normal', C.amber);
+  lignes.forEach(x => { doc.text(x, M + 4, y); y += 3.6; });
+  ctx.y += h + 4;
+}
+
 // --- Sous-total d'une compagnie --------------------------------------
 function sousTotal(ctx: Ctx, g: GroupeCompagnie) {
   const { doc } = ctx;
@@ -922,6 +971,7 @@ export function generateDevisPdf(
       enteteCompagnie(ctx, g);
       g.lignes.forEach(l => volSimple(ctx, l, comDefaut));
       sousTotal(ctx, g);
+      conditionsCompagnie(ctx, g);
     });
     recapCompagnies(ctx, groupes);
     // Devis client : plus de « MONTANT TOTAL À PAYER » (12/12), le total par compagnie suffit ; la version interne le garde
@@ -968,6 +1018,7 @@ export function generateDevisPdf(
           ],
         },
       );
+      conditionsCompagnie(ctx, g);
 
       // Services de la compagnie
       const services: Cell[][] = g.lignes.flatMap((l, i) =>

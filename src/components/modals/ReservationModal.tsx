@@ -39,6 +39,7 @@ import { aLaisserPasser, projeterCredit, type CreditEtat } from '../clientPanel/
 import ChampsRappel from '../rappel/ChampsRappel';
 import { momentAvantEcheance, rappelValide, versDatetimeLocal, type SaisieRappel } from '../rappel/rappel';
 import { useTauxParDefaut } from '../../app/front_office/tauxChange/useTauxParDefaut';
+import { calculerPrixLigne } from '../../pages/front_office/dossiers-communs/module.ticketing/prospection/calculPrixLigne';
 
 interface ReservationModalProps {
   isOpen: boolean;
@@ -311,9 +312,29 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       * nombrePassagers * (Number(prospection?.tauxEchange) || 0);
   const cieSaisieAr = (totalBillet + totalService + totalPenalite) * (Number(formData.resaTauxEchange) || 0);
   const ecartAr = cieRefAr > 0 && cieSaisieAr > 0 ? cieSaisieAr - cieRefAr : 0;
-  const montantCredit = credit
-    ? Math.max(0, credit.dejaDansEncours ? ecartAr : credit.montantInitial + ecartAr)
+
+  // Tarifs client recalculés à chaque saisie (même formule que le serveur, calculPrixLigne.ts) :
+  // prix compagnie saisis × (1 + commission de la ligne) + taxe de la prospection. Package : prix figés, pas de calcul.
+  const commissionPct = Number(ligne?.commissionAppliquer ?? prospection?.commissionAppliquer ?? prospection?.commissionPropose) || 0;
+  const prixClient = estPackage ? null : calculerPrixLigne({
+    nombre: nombrePassagers || 1,
+    tauxEchange: Number(formData.resaTauxEchange) || 0,
+    commissionPct,
+    puBilletCieDevise: formData.puResaBilletCompagnieDevise,
+    puServiceCieDevise: formData.puResaServiceCompagnieDevise,
+    puPenaliteCieDevise: formData.puResaPenaliteCompagnieDevise,
+    modeSaisieTaxe: 'POURCENTAGE',
+    tauxTaxe: Number(prospection?.tauxTaxe) || 0,
+  });
+  const totalClientAr = prixClient
+    ? prixClient.mtBilletClientAriary + prixClient.mtServiceClientAriary + prixClient.mtPenaliteClientAriary
     : 0;
+
+  // Limite de crédit : prix client recalculé (vente déjà dans l'encours : seule la hausse compte)
+  const montantCredit = !credit ? 0
+    : prixClient && totalClientAr > 0
+      ? Math.max(0, credit.dejaDansEncours ? totalClientAr - credit.montantInitial : totalClientAr)
+      : Math.max(0, credit.dejaDansEncours ? ecartAr : credit.montantInitial + ecartAr);
   const creditBloque = !!credit?.etat.credit && !aLaisserPasser(credit.etat.credit)
     && projeterCredit({ ...credit.etat.credit, encours: credit.etat.credit.encours + credit.precedentes }, montantCredit).niveau === 'depasse';
   const totalCompagnie = totalBillet + totalService + totalPenalite;
@@ -426,20 +447,19 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       total: totalService,
       original: prospection?.puServiceCompagnieDevise,
     },
-    {
-      key: 'puResaPenaliteCompagnieDevise',
-      label: 'Pénalité',
-      editable: false,
-      total: totalPenalite,
-      original: prospection?.puPenaliteCompagnieDevise,
-    },
+    // Pas de pénalité à la réservation (valeur pas encore connue ici) : ligne masquée, le total la garde (0 en principe)
   ];
 
-  const lignesClient = [
+  const lignesClient = prixClient ? [
+    { label: 'Billet', devise: prixClient.mtBilletClientDevise, ariary: prixClient.mtBilletClientAriary },
+    { label: 'Service', devise: prixClient.mtServiceClientDevise, ariary: prixClient.mtServiceClientAriary },
+  ] : [
     { label: 'Billet', devise: prospection?.montantBilletClientDevise, ariary: prospection?.montantBilletClientAriary },
     { label: 'Service', devise: prospection?.montantServiceClientDevise, ariary: prospection?.montantServiceClientAriary },
-    { label: 'Pénalité', devise: prospection?.montantPenaliteClientDevise, ariary: prospection?.montantPenaliteClientAriary },
   ];
+  const commissionClient = prixClient
+    ? { devise: prixClient.commissionEnDevise, ariary: prixClient.commissionEnAriary }
+    : { devise: prospection?.commissionEnDevise, ariary: prospection?.commissionEnAriary };
 
   // ─── Effets ──────────────────────────────────────────────
   useEffect(() => {
@@ -1518,7 +1538,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
 
                 <div>
                   <SousTitre couleur="#d97706" point="bg-amber-600">Tarifs client</SousTitre>
-                  <p className="mb-2 text-xs text-slate-500">Repris de la prospection, en lecture seule.</p>
+                  <p className="mb-2 text-xs text-slate-500">
+                    {prixClient
+                      ? <>Calculés sur les prix compagnie saisis : commission {commissionPct.toLocaleString('fr-FR')} %{Number(prospection?.tauxTaxe) ? <>, taxe {Number(prospection.tauxTaxe).toLocaleString('fr-FR')} %</> : null}. Montants définitifs calculés à la confirmation.</>
+                      : 'Prix figés par le package, en lecture seule.'}
+                  </p>
                   <dl className="divide-y divide-slate-100 rounded-md border border-slate-200">
                     {lignesClient.map((row) => (
                       <div key={row.label} className="px-3 py-2">
@@ -1532,9 +1556,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                     <div className="bg-amber-50/60 px-3 py-2">
                       <div className="flex items-center justify-between">
                         <dt className="text-tableau font-medium text-slate-700">Commission</dt>
-                        <dd className="tabular-nums text-tableau font-semibold text-slate-900">{fmt(prospection?.commissionEnDevise)}</dd>
+                        <dd className="tabular-nums text-tableau font-semibold text-slate-900">{fmt(commissionClient.devise)}</dd>
                       </div>
-                      <p className="text-right text-2xs tabular-nums text-slate-500">{fmt(prospection?.commissionEnAriary, ' Ar')}</p>
+                      <p className="text-right text-2xs tabular-nums text-slate-500">{fmt(commissionClient.ariary, ' Ar')}</p>
                     </div>
                   </dl>
                 </div>

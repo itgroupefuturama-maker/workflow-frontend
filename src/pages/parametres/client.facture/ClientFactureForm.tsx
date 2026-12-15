@@ -25,6 +25,7 @@ import type { RootState, AppDispatch } from '../../../app/store';
 import { FiArrowLeft, FiLoader, FiSearch, FiX } from 'react-icons/fi';
 // import { FiTrash2, FiUserPlus } from 'react-icons/fi';
 import { toast } from '../../../components/Toast/toast';
+import { peutEtreResponsable } from '../../../utils/responsableDossier';
 
 const useAppDispatch = () => useDispatch<AppDispatch>();
 
@@ -437,7 +438,7 @@ const ClientFactureFormPage = () => {
                     className="h-10 min-w-[260px] flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-slate-200 disabled:opacity-50"
                   >
                     <option value="">— Aucun responsable —</option>
-                    {users.map((user) => (
+                    {users.filter((u) => peutEtreResponsable(u) || u.id === currentClient?.user?.id).map((user) => (
                       <option key={user.id} value={user.id}>{user.prenom} {user.nom} · {user.email}</option>
                     ))}
                   </select>

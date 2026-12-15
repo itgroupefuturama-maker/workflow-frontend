@@ -1,6 +1,10 @@
 // Appliquer un package dans une entête de prospection — FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §1 à §3
 // Le vol est saisi une fois (recopié sur chaque ligne billet) ; chaque article retenu a sa quantité, son prix
 // d'achat et son % de commission (initialisé avec celui de l'entête, modifiable par ligne) ; vente et TOTAL calculés.
+import ChampsServicesLigne from '../../../../../components/ChampsServicesLigne';
+import NouvelleDeviseRapide from '../../../../../components/tauxChange/NouvelleDeviseRapide';
+import ChampsConditionsTarifaires from './ChampsConditionsTarifaires';
+import { conditionsTarifairesVides, validerConditionsTarifaires, versPayloadConditionsTarifaires, type ConditionsTarifaires } from './conditionsTarifaires';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { FiChevronDown, FiChevronRight, FiRotateCcw, FiX } from 'react-icons/fi';
@@ -59,10 +63,6 @@ const VOL_INITIAL = {
 const LIBELLE_TYPE: Record<TypeArticlePackage, string> = { BILLET: 'Billet', SERVICE: 'Service', TOTAL: 'Prix total' };
 const PASTILLE_TYPE: Record<TypeArticlePackage, string> = { BILLET: 'bg-sky-500', SERVICE: 'bg-amber-500', TOTAL: 'bg-indigo-500' };
 
-// Même règle que la saisie d'une ligne (NewLigneProspection) : case à cocher sauf bagage / siège / supplément
-const serviceBooleen = (svc: ServiceSpecifique) =>
-  svc.type === 'SPECIFIQUE' ||
-  (svc.type === 'SERVICE' && !['bagage', 'siège', 'supplément'].some((m) => svc.libelle?.toLowerCase().includes(m)));
 
 // Durées au format « XhYY » (ex. « 2h40 »), comme la saisie d'une ligne
 const parseDuree = (str: string) => {
@@ -105,6 +105,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
   const [servicesOuverts, setServicesOuverts] = useState<string | null>(null);
   const [erreursArticles, setErreursArticles] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [conditionsTarifaires, setConditionsTarifaires] = useState<ConditionsTarifaires>(conditionsTarifairesVides());
 
   const pkg: Package | undefined = packagesActifs.find((p) => p.id === packageId);
 
@@ -119,6 +120,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
     setErreursArticles([]);
     setIsSaving(false);
     setConditions(conditionsVides(creditClient));
+    setConditionsTarifaires(conditionsTarifairesVides());
     cascade.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -184,6 +186,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
     }
 
     if (!validerConditions(conditions, (m) => toast.error(m))) return;
+    if (!validerConditionsTarifaires(conditionsTarifaires, (m) => toast.error(m))) return;
 
     const payloadArticles: ArticleAppliquePayload[] = retenus.map((r) => {
       const a = articles.find((x) => x.id === r.id)!;
@@ -230,6 +233,7 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
         devise: vol.devise,
         tauxEchange: Number(vol.tauxEchange),
         articles: payloadArticles,
+        ...versPayloadConditionsTarifaires(conditionsTarifaires),
       })).unwrap();
       toast.success(`Package « ${pkg.libelle} » appliqué`);
       onClose();
@@ -338,18 +342,22 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
             <section className="border-t border-slate-200 px-6 py-5">
               {titreSection('Vol', 'Recopié sur chaque billet du package')}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
-                <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
+                <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls} creationItineraire
                   labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
 
                 <div>
                   <label className={labelCls}>Aéroport départ · terminal</label>
                   <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
+                  desactive={!cascade.itineraireId} villeId={cascade.villeDepartId || null}
+                  villeNom={cascade.villeDepartOptions.find((x) => x.id === cascade.villeDepartId)?.ville}
                     id={vol.aeroportDepartId} texte={vol.aeroportDepart} terminal={vol.terminalDepart} inputCls={inputCls} placeholder="TNR"
                     onChange={(v) => setVol((p) => ({ ...p, aeroportDepartId: v.id, aeroportDepart: v.texte, terminalDepart: v.terminal }))} />
                 </div>
                 <div>
                   <label className={labelCls}>Aéroport arrivée · terminal</label>
                   <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
+                  desactive={!cascade.itineraireId} villeId={cascade.selectedItineraire?.villeArriveeId ?? null}
+                  villeNom={cascade.selectedItineraire?.villeArrivee.ville}
                     id={vol.aeroportArriveeId} texte={vol.aeroportArrivee} terminal={vol.terminalArrivee} inputCls={inputCls} placeholder="CDG"
                     onChange={(v) => setVol((p) => ({ ...p, aeroportArriveeId: v.id, aeroportArrivee: v.texte, terminalArrivee: v.terminal }))} />
                 </div>
@@ -392,6 +400,8 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
                   }} className={inputCls}>
                     {taux.codes.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
+                  <NouvelleDeviseRapide className="mt-1" disabled={isSaving}
+                    onCree={(devise, t) => setVol((prev) => ({ ...prev, devise, ...(t ? { tauxEchange: t } : {}) }))} />
                 </div>
                 <div>
                   <label className={labelCls} title="Taux figé : il ne sera plus recalculé à la réservation ni à l'émission">
@@ -402,6 +412,12 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
                   <AideTauxParDefaut devise={vol.devise} taux={vol.tauxEchange} onReprendre={(t) => setV('tauxEchange', t)} />
                 </div>
               </div>
+            </section>
+
+            {/* ── Conditions tarifaires : appliquées à tous les billets du package, ajustables ensuite par ligne ── */}
+            <section className="border-t border-slate-200 px-6 py-5">
+              {titreSection('Conditions tarifaires', 'Facultatif · appliquées à tous les billets du package, modifiables ensuite ligne par ligne')}
+              <ChampsConditionsTarifaires value={conditionsTarifaires} onChange={setConditionsTarifaires} disabled={isSaving} />
             </section>
 
             {/* ── Articles ── */}
@@ -538,30 +554,8 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
                             <tr className="bg-slate-50/60">
                               <td />
                               <td colSpan={10} className="px-3 py-3">
-                                <div className="flex flex-wrap gap-2">
-                                  {servicesDisponibles.map((svc, idx) => {
-                                    const cur = s.services[idx];
-                                    if (!cur) return null;
-                                    const maj = (valeur: string) => {
-                                      const services = [...s.services];
-                                      services[idx] = { ...cur, valeur };
-                                      setA(a.id, { services });
-                                    };
-                                    return serviceBooleen(svc) ? (
-                                      <label key={svc.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${cur.valeur === 'true' ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>
-                                        <input type="checkbox" checked={cur.valeur === 'true'} onChange={(e) => maj(e.target.checked ? 'true' : 'false')}
-                                          className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" />
-                                        {svc.libelle}
-                                      </label>
-                                    ) : (
-                                      <label key={svc.id} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
-                                        {svc.libelle}
-                                        <input type="text" value={cur.valeur} onChange={(e) => maj(e.target.value)} placeholder="ex. 23Kg"
-                                          className={`h-7 w-24 rounded-md border border-slate-300 px-2 text-xs ${focusCls}`} />
-                                      </label>
-                                    );
-                                  })}
-                                </div>
+                                <ChampsServicesLigne services={servicesDisponibles} valeurs={s.services} disabled={isSaving}
+                                  onChange={(services) => setA(a.id, { services })} />
                               </td>
                             </tr>
                           )}

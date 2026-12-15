@@ -21,6 +21,8 @@ import AddProspectionLigneModal from './AddProspectionLigneModal';
 import DossierActifCard from '../../../../../components/CarteDossierActif/DossierActifCard';
 import ChampsConditions from './ChampsConditions';
 import CommissionLigneModal from './CommissionLigneModal';
+import ConditionsTarifairesModal from './ConditionsTarifairesModal';
+import { resumeConditionsTarifaires, versPayloadConditionsTarifaires } from './conditionsTarifaires';
 import DupliquerLigneModal from './DupliquerLigneModal';
 import { commissionApercu, conditionsDeLigne, conditionsVides, libelleTypeVol, validerConditions, versPayloadConditions, type ConditionsLigne } from './conditionsLigne';
 import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
@@ -80,6 +82,7 @@ export default function ProspectionDossier({ onDevisCree }: {
   /** Conditions pré-remplies de la ligne détaillée (bouton « + Ligne » d'une compagnie) */
   const [conditionsModal, setConditionsModal] = useState<ConditionsLigne | null>(null);
   const [ligneCommission, setLigneCommission] = useState<ProspectionLigne | null>(null);
+  const [ligneConditionsTarifaires, setLigneConditionsTarifaires] = useState<ProspectionLigne | null>(null);
   const [ligneADupliquer, setLigneADupliquer] = useState<ProspectionLigne | null>(null);
 
   const [activeTabSousSection, setActiveTabSousSection] = useState('lignes');
@@ -187,6 +190,17 @@ export default function ProspectionDossier({ onDevisCree }: {
   }, [lignesAffichees]);
 
   const servicesDisponibles = useSelector(selectServicesByType("TICKET"));
+  // Ligne en tableau : services alignés sur la liste par id (un service créé pendant la saisie s'ajoute
+  // sans décaler ni effacer les valeurs déjà saisies)
+  useEffect(() => {
+    setNewLine((prev: any) => (prev ? {
+      ...prev,
+      serviceValues: servicesDisponibles.map((sv) => ({
+        serviceSpecifiqueId: sv.id,
+        valeur: prev.serviceValues?.find((p: { serviceSpecifiqueId: string }) => p.serviceSpecifiqueId === sv.id)?.valeur ?? '',
+      })),
+    } : prev));
+  }, [servicesDisponibles]);
 
   const [newLine, setNewLine] = useState<any>(null);
   const cascade = useItineraireCascade();
@@ -313,6 +327,8 @@ export default function ProspectionDossier({ onDevisCree }: {
 
     return {
       ...versPayloadConditions(conditions),
+      // Conditions tarifaires : seulement si le formulaire les a (la ligne en tableau ne les saisit pas)
+      ...(formData.conditionsTarifaires ? versPayloadConditionsTarifaires(formData.conditionsTarifaires) : {}),
       departId:      formData.departId,
       destinationId: formData.destinationId,
       numeroVol:     formData.numeroVol,
@@ -526,13 +542,6 @@ export default function ProspectionDossier({ onDevisCree }: {
     setNewLine((prev: any) => ({ ...prev, [field]: value }));
   };
 
-  const updateServiceValue = (index: number, newValeur: string) => {
-    setNewLine((prev: any) => {
-      const newValues = [...prev.serviceValues];
-      newValues[index] = { ...newValues[index], valeur: newValeur.trim() };
-      return { ...prev, serviceValues: newValues };
-    });
-  };
 
   /** `conditions` : celles de la compagnie dont on clique « + Ligne » (sinon vides) */
   const handleAddNewLine = (conditions?: ConditionsLigne) => {
@@ -772,6 +781,29 @@ export default function ProspectionDossier({ onDevisCree }: {
                                       ) : null}
                                     </div>
                                   ) : null}
+                                  {/* Conditions tarifaires : modifiables jusqu'à l'émission ; le retour suit son aller */}
+                                  {(() => {
+                                    const resume = resumeConditionsTarifaires(ligne);
+                                    const modifiable = !retour && !estEmise(ligne) && ligne.status !== 'SUPPRIMER'
+                                      && groupe?.statut !== 'ANNULE' && !selectionMode;
+                                    if (!resume.length && !modifiable) return null;
+                                    return (
+                                      <div className="mt-1 flex max-w-xs flex-wrap items-center gap-1">
+                                        {resume.map((c) => (
+                                          <span key={c} className="whitespace-normal rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-700"
+                                            title={retour ? "Conditions de l'aller" : 'Condition tarifaire (affichée au client sous le prix)'}>{c}</span>
+                                        ))}
+                                        {modifiable && (
+                                          <button type="button" onClick={() => setLigneConditionsTarifaires(ligne)} disabled={!!newLine}
+                                            title={ligne.ligneRetour ? 'Conditions tarifaires (le retour suit)' : 'Conditions tarifaires'}
+                                            aria-label={`Conditions tarifaires de ${ligne.numeroDosRef}`}
+                                            className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 px-1.5 py-0.5 text-2xs font-medium text-slate-500 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40">
+                                            <Pencil size={10} aria-hidden="true" /> {resume.length ? 'Conditions' : '+ Conditions'}
+                                          </button>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
                                   {ligne.ligneOrigineId && (
                                     <div className="mt-1 text-2xs text-slate-400" title="Copie d'une autre ligne">
                                       Copie de {lignes.find((x) => x.id === ligne.ligneOrigineId)?.numeroDosRef ?? 'une ligne'}
@@ -1685,7 +1717,6 @@ export default function ProspectionDossier({ onDevisCree }: {
                               cascade={cascade}
                               servicesDisponibles={servicesDisponibles}
                               updateNewLineField={updateNewLineField}
-                              updateServiceValue={updateServiceValue}
                               handleSaveNewLine={handleSaveNewLine}
                               handleCancelNewLine={handleCancelNewLine}
                               onSearchTrigger={handleSearchTrigger}  // ← nouveau
@@ -1770,6 +1801,7 @@ export default function ProspectionDossier({ onDevisCree }: {
           servicesDisponibles={servicesDisponibles}
         />
         <CommissionLigneModal ligne={ligneCommission} onFermer={() => setLigneCommission(null)} onModifiee={recharger} />
+        <ConditionsTarifairesModal ligne={ligneConditionsTarifaires} onFermer={() => setLigneConditionsTarifaires(null)} onModifiee={recharger} />
         <DupliquerLigneModal ligne={ligneADupliquer} lignes={lignes} onFermer={() => setLigneADupliquer(null)} />
         <ConfirmDialog
           isOpen={!!groupeARetirer}

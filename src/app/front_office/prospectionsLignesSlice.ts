@@ -14,6 +14,19 @@ export interface ServiceSpecifique {
   updatedAt: string;
 }
 
+// Conditions tarifaires d'une ligne (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE_REPONSE)
+export type ConditionRemboursement = 'NON_REMBOURSABLE' | 'REMBOURSABLE_AVEC_PENALITE';
+export type ConditionModification = 'MODIFIABLE' | 'MODIFIABLE_AVEC_PENALITE' | 'NON_MODIFIABLE';
+export type FranchiseBagageType = 'PIECE' | 'KILO';
+export interface ConditionsTarifairesPayload {
+  conditionRemboursement?: ConditionRemboursement | null;
+  conditionModification?: ConditionModification | null;
+  franchiseBagageType?: FranchiseBagageType | null;
+  /** Pièces (1 à 10) ou kilos (1 à 100), toujours avec franchiseBagageType */
+  franchiseBagageValeur?: number | null;
+  billetPerduNoShow?: boolean | null;
+}
+
 export type ModePaiement = 'COMPTANT' | 'CREDIT' | 'CHEQUE' | 'VIREMENT';
 
 export interface ServiceProspectionLigne {
@@ -65,7 +78,7 @@ export interface AvancementLigne {
   emise: boolean;
 }
 
-export interface ProspectionLigne extends ChampsPackageLigne {
+export interface ProspectionLigne extends ChampsPackageLigne, ConditionsTarifairesPayload {
   id: string;
   numeroDosRef: string;                    // ex: "DOSTIC_45_1"
   numeroVol: string;
@@ -274,7 +287,7 @@ export const extraireLignes = (data: any): EntetePackageCharge => {
 /** Une réponse « lignes de la prestation » (et pas une ligne seule) */
 const estListeLignes = (data: any) => Array.isArray(data?.lignes) || Array.isArray(data?.prospectionLigne);
 
-export interface CreateProspectionLignePayload {
+export interface CreateProspectionLignePayload extends ConditionsTarifairesPayload {
   // Seules les saisies sont utilisées : les montants calculés (…?) sont recalculés par le backend
   // (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md) et ignorés s'ils sont envoyés.
   prestationId: string;
@@ -397,7 +410,8 @@ export interface ArticleAppliquePayload {
   services?: { serviceSpecifiqueId: string; valeur: string }[];
 }
 
-export interface AppliquerPackagePayload {
+/** Conditions tarifaires : appliquées à toutes les lignes billet du package */
+export interface AppliquerPackagePayload extends ConditionsTarifairesPayload {
   prestationId: string;
   fournisseurId: string;
   typeVol: string;

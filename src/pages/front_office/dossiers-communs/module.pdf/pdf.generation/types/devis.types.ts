@@ -109,6 +109,12 @@ export interface DevisLigne {
   aeroportArrivee: string | null;
   conditionModif: string | null;
   conditionAnnul: string | null;
+  // Conditions tarifaires (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE) : optionnelles tant que le back ne les renvoie pas
+  conditionRemboursement?: 'NON_REMBOURSABLE' | 'REMBOURSABLE_AVEC_PENALITE' | null;
+  conditionModification?: 'MODIFIABLE' | 'MODIFIABLE_AVEC_PENALITE' | 'NON_MODIFIABLE' | null;
+  franchiseBagageType?: 'PIECE' | 'KILO' | null;
+  franchiseBagageValeur?: number | null;
+  billetPerduNoShow?: boolean | null;
   devise: string;
   tauxEchange: number;
   puBilletCompagnieDevise: number;

@@ -1,7 +1,7 @@
 // Refonte ticketing (2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md) : commission d'une ligne,
 // dossiers cibles de la duplication, passeports d'une ligne. Messages d'erreur à afficher tels quels.
 import axios from '../../service/Axios';
-import type { PiecePasseport, ProspectionLigne } from './prospectionsLignesSlice';
+import type { ConditionsTarifairesPayload, PiecePasseport, ProspectionLigne } from './prospectionsLignesSlice';
 import type { FichePasseportPayload } from './fichePasseport';
 
 const donnees = <T,>(res: { data: unknown }): T => {
@@ -90,3 +90,10 @@ export const modifierFichePasseport = async (ligneId: string, pieceId: string, f
 /** N° de réservation (PNR) saisi au devis, ligne par ligne ('' = effacé). Sur un retour : celui de l'aller. */
 export const modifierNumeroReservationLigne = async (id: string, numeroReservation: string) =>
   donnees<ProspectionLigne>(await axios.patch(`/prospections/lignes/${id}`, { numeroReservation: numeroReservation.trim() || null }));
+
+/**
+ * Conditions tarifaires (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE_REPONSE) : modifiables jusqu'à l'émission (409 LIGNE_EMISE),
+ * même en devis ou en réservation ; sur un aller, le retour suit (400 RETOUR_SUIT_ALLER si on l'envoie sur un retour).
+ */
+export const modifierConditionsTarifairesLigne = async (id: string, conditions: ConditionsTarifairesPayload) =>
+  donnees<ProspectionLigne>(await axios.patch(`/prospections/lignes/${id}`, conditions));

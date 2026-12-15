@@ -77,13 +77,13 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
         </div>
         <div>
           <label className={labelCls}>Aéroport départ retour</label>
-          <ChampAeroportTerminal key={`dep-${trajet.villeDepartId ?? ''}`} options={optionsDepart} inputCls={inputCls}
+          <ChampAeroportTerminal key={`dep-${trajet.villeDepartId ?? ''}`} villeId={trajet.villeDepartId ?? null} options={optionsDepart} inputCls={inputCls}
             id={value.aeroportDepartId} texte={value.aeroportDepart} terminal={value.terminalDepart}
             onChange={(a) => onChange({ ...value, aeroportDepartId: a.id, aeroportDepart: a.texte, terminalDepart: a.terminal })} />
         </div>
         <div>
           <label className={labelCls}>Aéroport arrivée retour</label>
-          <ChampAeroportTerminal key={`arr-${trajet.villeArriveeId ?? ''}`} options={optionsArrivee} inputCls={inputCls}
+          <ChampAeroportTerminal key={`arr-${trajet.villeArriveeId ?? ''}`} villeId={trajet.villeArriveeId ?? null} options={optionsArrivee} inputCls={inputCls}
             id={value.aeroportArriveeId} texte={value.aeroportArrivee} terminal={value.terminalArrivee}
             onChange={(a) => onChange({ ...value, aeroportArriveeId: a.id, aeroportArrivee: a.texte, terminalArrivee: a.terminal })} />
         </div>

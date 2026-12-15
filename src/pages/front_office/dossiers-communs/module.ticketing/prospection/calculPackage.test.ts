@@ -64,4 +64,9 @@ describe('lirePrix', () => {
     expect(lirePrix('0')).toBe(0);
     expect(lirePrix('12,5')).toBe(12.5);
   });
+  it('espaces de milliers acceptés', () => {
+    expect(lirePrix('3 177')).toBe(3177);
+    expect(lirePrix('1 250,50')).toBe(1250.5);
+    expect(lirePrix('abc')).toBeNull();
+  });
 });

@@ -24,7 +24,8 @@ const DeviseListe = () => {
 
   // ── Création ──
   const handleCreate = (data: any) => {
-    const taux = Number(data.tauxParDefaut);
+    // Espaces de milliers et virgule acceptés (« 3 177 », « 4 940,5 »)
+    const taux = Number(String(data.tauxParDefaut ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'));
     dispatch(createDevise({ devise: data.devise.toUpperCase(), ...(taux > 0 ? { tauxParDefaut: taux } : {}) })).then((result) => {
       if (createDevise.fulfilled.match(result)) {
         setShowAddDevise(false);
@@ -46,7 +47,7 @@ const DeviseListe = () => {
   // ── Sauvegarde édition ──
   const handleSaveEdit = () => {
     if (!editingDevise) return;
-    const saisi = editForm.taux.trim().replace(',', '.');
+    const saisi = editForm.taux.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
     const taux = saisi === '' ? null : Number(saisi);
     if (taux !== null && !(taux > 0)) { toast.error('Le taux doit être un nombre supérieur à 0'); return; }
     const avant = editingDevise.tauxParDefaut != null && editingDevise.tauxParDefaut !== '' ? Number(editingDevise.tauxParDefaut) : null;

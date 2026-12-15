@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import NouvelleDeviseRapide from '../../../../../components/tauxChange/NouvelleDeviseRapide';
 import { messageErreurApi } from '../../../../../components/modals/commissionEntete';
 import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
 import { FiX, FiSave } from 'react-icons/fi';
@@ -16,6 +17,9 @@ import { Plane } from 'lucide-react';
 import { ligneBloqueeParCredit, type CreditEtat } from '../../../../../components/clientPanel/credit/credit';
 import { ApercuCreditLigne } from '../../../../../components/clientPanel/credit/IndicateursCredit';
 import ChampsConditions from './ChampsConditions';
+import ChampsConditionsTarifaires from './ChampsConditionsTarifaires';
+import ChampsServicesLigne from '../../../../../components/ChampsServicesLigne';
+import { conditionsTarifairesVides, validerConditionsTarifaires, type ConditionsTarifaires } from './conditionsTarifaires';
 import { commissionApercu, conditionsVides, validerConditions, type ConditionsLigne } from './conditionsLigne';
 import { aeroportsVides, ChampAeroportTerminal, ChampEscale, defautsItineraire } from './AeroportsLigne';
 import { useAppliqueeSuitProposee, useCommissionProposee } from './commissionGrille';
@@ -51,6 +55,7 @@ export default function AddProspectionLigneModal({
   const [avecRetour, setAvecRetour] = useState(false);
   const [saisieRetour, setSaisieRetour] = useState<SaisieRetour>(saisieRetourVide());
   const [conditions, setConditions] = useState<ConditionsLigne>(conditionsInitiales ?? conditionsVides());
+  const [conditionsTarifaires, setConditionsTarifaires] = useState<ConditionsTarifaires>(conditionsTarifairesVides());
 
   const [form, setForm] = useState({
     nombre: 1,
@@ -93,14 +98,18 @@ export default function AddProspectionLigneModal({
   // Retour : durée de vol et d'escale reprises de l'aller (modifiables)
   useDureesRetourSuiventAller(form, avecRetour ? saisieRetour : null, (maj) => setSaisieRetour((r) => maj(r)));
 
-  // Init services
+  // Services : alignés sur la liste (un service créé depuis la saisie s'ajoute sans effacer les valeurs déjà saisies)
   useEffect(() => {
-    setServiceValues(servicesDisponibles.map((s) => ({ serviceSpecifiqueId: s.id, valeur: '' })));
+    setServiceValues((prev) => servicesDisponibles.map((s) => ({
+      serviceSpecifiqueId: s.id,
+      valeur: prev.find((p) => p.serviceSpecifiqueId === s.id)?.valeur ?? '',
+    })));
   }, [servicesDisponibles]);
 
   // Reset form à l'ouverture
   useEffect(() => {
     if (isOpen) {
+      setConditionsTarifaires(conditionsTarifairesVides());
       setForm({
         nombre: 1,
         numeroVol: '',
@@ -227,6 +236,7 @@ export default function AddProspectionLigneModal({
     }
     if (avecRetour && !validerSaisieRetour(saisieRetour, form.dateHeureArrive || form.dateHeureDepart, (m) => toast.error(m))) return;
     if (!validerConditions(conditions, (m) => toast.error(m))) return;
+    if (!validerConditionsTarifaires(conditionsTarifaires, (m) => toast.error(m))) return;
     if (depasseCredit) {
       toast.error('Avec cette ligne, le client dépasserait sa limite de crédit.', 'Limite de crédit dépassée');
     }
@@ -236,6 +246,7 @@ export default function AddProspectionLigneModal({
       await onSave({
         ...form,
         conditions,
+        conditionsTarifaires,
         dateHeureDepart: new Date(form.dateHeureDepart).toISOString(),
         dateHeureArrive: form.dateHeureArrive ? new Date(form.dateHeureArrive).toISOString() : null,
         // Le backend exige du texte (400 avec null) : '' si non renseigné.
@@ -270,8 +281,6 @@ export default function AddProspectionLigneModal({
   const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
   const aideCls = 'mt-1 text-2xs text-slate-400 tabular-nums';
   const dureeCls = `h-9 w-11 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm tabular-nums text-slate-900 ${focusCls}`;
-  const thCls = 'px-3 py-2 text-2xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap';
-  const tdNum = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
   const requis = <span className="text-red-500">*</span>;
 
   // Format "XhYY" (ex: "2h40") ↔ { h, m }
@@ -309,15 +318,10 @@ export default function AddProspectionLigneModal({
 
   const villeDepart = cascade.villeDepartOptions.find((v) => v.id === cascade.villeDepartId)?.ville;
   const villeArrivee = cascade.selectedItineraire?.villeArrivee.ville;
-  const avecPenalite = mtPenaliteCieDevise !== 0 || mtPenaliteClientDevise !== 0;
   const totalClientDevise = mtBilletClientDevise + mtServiceClientDevise + mtPenaliteClientDevise;
 
-  // Détail des montants : compagnie (achat) → client (vente TTC)
-  const lignesMontants = [
-    { label: 'Billet', cieDevise: mtBilletCieDevise, cieAr: mtBilletCieAriary, clientDevise: mtBilletClientDevise, clientAr: mtBilletClientAriary },
-    { label: 'Service', cieDevise: mtServiceCieDevise, cieAr: mtServiceCieAriary, clientDevise: mtServiceClientDevise, clientAr: mtServiceClientAriary },
-    ...(avecPenalite ? [{ label: 'Pénalité', cieDevise: mtPenaliteCieDevise, cieAr: mtPenaliteCieAriary, clientDevise: mtPenaliteClientDevise, clientAr: mtPenaliteClientAriary }] : []),
-  ];
+  const totalCieDevise = mtBilletCieDevise + mtServiceCieDevise + mtPenaliteCieDevise;
+  const totalCieAriary = mtBilletCieAriary + mtServiceCieAriary + mtPenaliteCieAriary;
 
   return (
     <div className="fixed inset-0 z-9999 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
@@ -356,18 +360,22 @@ export default function AddProspectionLigneModal({
           <section className="border-t border-slate-200 px-6 py-5">
             {titreSection('Vol et passagers')}
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
-              <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls}
+              <ItineraireCascadeFields cascade={cascade} selectClassName={inputCls} readonlyClassName={readonlyCls} creationItineraire
                 labelClassName={labelCls} itineraireWrapperClassName="md:col-span-2 xl:col-span-2" />
 
               <div>
                 <label className={labelCls}>Aéroport départ · terminal {requis}</label>
                 <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
+                  desactive={!cascade.itineraireId} villeId={cascade.villeDepartId || null}
+                  villeNom={cascade.villeDepartOptions.find((x) => x.id === cascade.villeDepartId)?.ville}
                   id={form.aeroportDepartId} texte={form.aeroportDepart} terminal={form.terminalDepart} inputCls={inputCls} placeholder="TNR"
                   onChange={(v) => setForm((f) => ({ ...f, aeroportDepartId: v.id, aeroportDepart: v.texte, terminalDepart: v.terminal }))} />
               </div>
               <div>
                 <label className={labelCls}>Aéroport arrivée · terminal {requis}</label>
                 <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
+                  desactive={!cascade.itineraireId} villeId={cascade.selectedItineraire?.villeArriveeId ?? null}
+                  villeNom={cascade.selectedItineraire?.villeArrivee.ville}
                   id={form.aeroportArriveeId} texte={form.aeroportArrivee} terminal={form.terminalArrivee} inputCls={inputCls} placeholder="CDG"
                   onChange={(v) => setForm((f) => ({ ...f, aeroportArriveeId: v.id, aeroportArrivee: v.texte, terminalArrivee: v.terminal }))} />
               </div>
@@ -458,6 +466,8 @@ export default function AddProspectionLigneModal({
                 }} className={inputCls}>
                   {tauxDefaut.codes.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
+                <NouvelleDeviseRapide className="mt-1" disabled={isSaving}
+                  onCree={(devise, t) => setForm((prev) => ({ ...prev, devise, ...(t ? { tauxEchange: t } : {}) }))} />
               </div>
               <div>
                 <label className={labelCls}>Taux de change {requis}</label>
@@ -506,39 +516,6 @@ export default function AddProspectionLigneModal({
                 </p>
               </div>
             </div>
-
-            {/* Détail des montants */}
-            <div className="mt-5 overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50/80">
-                  <tr>
-                    <th className={`${thCls} text-left`}>Montants · {form.nombre || 1} pax</th>
-                    <th className={`${thCls} text-right`}>Compagnie {form.devise}</th>
-                    <th className={`${thCls} text-right`}>Compagnie Ar</th>
-                    <th className={`${thCls} text-right`}>Client TTC {form.devise}</th>
-                    <th className={`${thCls} text-right`}>Client TTC Ar</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {lignesMontants.map((l) => (
-                    <tr key={l.label}>
-                      <td className="px-3 py-2 text-slate-700">{l.label}</td>
-                      <td className={`${tdNum} text-slate-600`}>{fmtDevise(l.cieDevise)}</td>
-                      <td className={`${tdNum} text-slate-500`}>{fmtAriary(l.cieAr)}</td>
-                      <td className={`${tdNum} text-slate-900`}>{fmtDevise(l.clientDevise)}</td>
-                      <td className={`${tdNum} text-slate-700`}>{fmtAriary(l.clientAr)}</td>
-                    </tr>
-                  ))}
-                  <tr className="bg-slate-50/70 font-semibold">
-                    <td className="px-3 py-2 text-slate-900">Total</td>
-                    <td className={`${tdNum} text-slate-700`}>{fmtDevise(mtBilletCieDevise + mtServiceCieDevise + mtPenaliteCieDevise)}</td>
-                    <td className={`${tdNum} text-slate-600`}>{fmtAriary(mtBilletCieAriary + mtServiceCieAriary + mtPenaliteCieAriary)}</td>
-                    <td className={`${tdNum} text-slate-900`}>{fmtDevise(totalClientDevise)}</td>
-                    <td className={`${tdNum} text-slate-900`}>{fmtAriary(montantClientTTC)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </section>
 
           {/* ── Commission (connue une fois le prix saisi) et limite de crédit, côte à côte ── */}
@@ -572,53 +549,37 @@ export default function AddProspectionLigneModal({
             </div>
           </section>
 
-          {/* ── Services spécifiques ── */}
-          {servicesDisponibles.length > 0 && (
-            <section className="border-t border-slate-200 px-6 py-5">
-              {titreSection('Services spécifiques')}
-              <div className="flex flex-wrap gap-2">
-                {servicesDisponibles.map((svc, idx) => {
-                  const current = serviceValues[idx];
-                  if (!current) return null;
-                  const isBoolean =
-                    svc.type === 'SPECIFIQUE' ||
-                    (svc.type === 'SERVICE' &&
-                      !svc.libelle.toLowerCase().includes('bagage') &&
-                      !svc.libelle.toLowerCase().includes('supplément'));
-                  const maj = (valeur: string) => {
-                    const newVals = [...serviceValues];
-                    newVals[idx] = { ...newVals[idx], valeur };
-                    setServiceValues(newVals);
-                  };
-                  return isBoolean ? (
-                    <label key={svc.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${current.valeur === 'true' ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>
-                      <input type="checkbox" checked={current.valeur === 'true'} onChange={(e) => maj(e.target.checked ? 'true' : 'false')}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" />
-                      {svc.libelle}
-                    </label>
-                  ) : (
-                    <label key={svc.id} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
-                      {svc.libelle}
-                      <input type="text" value={current.valeur ?? ''} onChange={(e) => maj(e.target.value)}
-                        placeholder={svc.libelle.includes('Bagage') ? 'ex. 23Kg' : 'valeur'}
-                        className={`h-7 w-24 rounded-md border border-slate-300 px-2 text-xs ${focusCls}`} />
-                    </label>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+          {/* ── Conditions tarifaires (affichées au client sous le prix ; avec retour : recopiées sur le retour) ── */}
+          <section className="border-t border-slate-200 px-6 py-5">
+            {titreSection('Conditions tarifaires', 'Facultatif · affichées au client sous le prix de la compagnie')}
+            <ChampsConditionsTarifaires value={conditionsTarifaires} onChange={setConditionsTarifaires} disabled={isSaving} />
+          </section>
+
+          {/* ── Services et spécifiques : seuls ceux choisis s'affichent, « + Ajouter » ouvre la liste ── */}
+          <section className="border-t border-slate-200 px-6 py-5">
+            {titreSection('Services et demandes spéciales', 'Services annexes (bagage, siège, repas…) et demandes spéciales du passager ; précision facultative')}
+            <ChampsServicesLigne services={servicesDisponibles} valeurs={serviceValues} onChange={setServiceValues} disabled={isSaving} />
+          </section>
 
         </div>
 
         {/* ── Pied : rappel des totaux et actions (la limite de crédit est dans la section Commission) ── */}
-        <footer className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-200 bg-slate-50/60 px-6 py-2.5">
-          <p className="text-xs text-slate-500 tabular-nums">
-            Commission <span className={`font-semibold ${commissionEnDevise < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{fmtDevise(commissionEnDevise)} {form.devise}</span>
-            <span className="mx-2 text-slate-300">·</span>
-            Total client TTC <span className="font-semibold text-slate-900">{fmtDevise(totalClientDevise)} {form.devise}</span>
-            <span className="ml-1 text-slate-400">({fmtAriary(montantClientTTC)} Ar)</span>
-          </p>
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-200 bg-slate-50/60 px-6 py-3">
+          <dl className="flex flex-wrap items-end gap-x-8 gap-y-2 tabular-nums">
+            {([
+              ['Achat compagnie', totalCieDevise, totalCieAriary, 'text-slate-700'],
+              ['Commission', commissionEnDevise, commissionEnAriary, commissionEnDevise < 0 ? 'text-red-600' : 'text-emerald-700'],
+              ['Total client TTC', totalClientDevise, montantClientTTC, 'text-slate-900'],
+            ] as const).map(([label, devise, ariary, couleur]) => (
+              <div key={label}>
+                <dt className="text-2xs font-semibold uppercase tracking-wider text-slate-400">{label} · {form.nombre || 1} pax</dt>
+                <dd className={`text-lg font-bold leading-tight ${couleur}`}>
+                  {fmtDevise(devise)} <span className="text-xs font-medium text-slate-400">{form.devise}</span>
+                  <span className="ml-2 text-xs font-normal text-slate-500">{fmtAriary(ariary)} Ar</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" onClick={onClose} disabled={isSaving}>Annuler</Button>
             <Button onClick={handleSubmit} disabled={isSaving}

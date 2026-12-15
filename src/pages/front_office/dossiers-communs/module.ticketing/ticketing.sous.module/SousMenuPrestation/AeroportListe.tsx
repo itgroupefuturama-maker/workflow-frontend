@@ -70,19 +70,22 @@ export default function AeroportListe() {
 
   useEffect(() => { void charger(); }, [charger]);
   useEffect(() => { if (paysList.length === 0) dispatch(fetchPays()); }, [paysList.length, dispatch]);
+  // Pays et villes redemandés à chaque ouverture / choix : une ville ajoutée dans le paramètre apparaît sans
+  // recharger la page (la liste déjà connue reste affichée pendant ce temps)
 
   const paysTries = useMemo(() => [...paysList].sort((a, b) => a.pays.localeCompare(b.pays, 'fr')), [paysList]);
   const visibles = aeroports.filter((a) => !filtre || a.statut === filtre);
 
   const choisirPays = (paysId: string) => {
     setForm((f) => f && { ...f, paysId, villeId: '' });
-    if (paysId && !villesByPaysId[paysId]) dispatch(fetchVillesByPays(paysId));
+    if (paysId) dispatch(fetchVillesByPays(paysId));
   };
 
   const ouvrir = (a?: Aeroport) => {
+    dispatch(fetchPays());
     if (!a) { setForm({ ...VIDE }); return; }
     const paysId = a.ville?.pays?.id ?? '';
-    if (paysId && !villesByPaysId[paysId]) dispatch(fetchVillesByPays(paysId));
+    if (paysId) dispatch(fetchVillesByPays(paysId));
     setForm({ id: a.id, code: a.code, nom: a.nom, paysId, villeId: a.villeId, terminaux: [...a.terminaux] });
   };
 

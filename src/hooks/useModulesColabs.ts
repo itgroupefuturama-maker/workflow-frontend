@@ -6,6 +6,7 @@ import { useSelector } from 'react-redux';
 import type { RootState } from '../app/store';
 import axiosInstance from '../service/Axios';
 import type { ModuleAttribution, UserAttribution } from '../app/back_office/profilesSlice';
+import { peutEtreResponsable } from '../utils/responsableDossier';
 
 export interface ModuleDisponible {
   id: string;
@@ -22,7 +23,8 @@ export function useModulesColabs(clientFactureId: string | null) {
       prof.modules?.forEach((m) => {
         if (m.module?.status?.toUpperCase() !== 'ACTIF') return; // modules inactifs masqués
         if (!map.has(m.module.id)) map.set(m.module.id, { module: m.module, users: new Map() });
-        prof.users?.forEach((u) => map.get(m.module.id)!.users.set(u.user.id, u.user));
+        // Comptes exclus des responsables (case décochée dans Utilisateurs) : jamais proposés
+        prof.users?.forEach((u) => { if (peutEtreResponsable(u.user)) map.get(m.module.id)!.users.set(u.user.id, u.user); });
       });
     });
     return Array.from(map.entries()).map(([id, d]) => ({

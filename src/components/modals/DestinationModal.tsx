@@ -38,8 +38,9 @@ function ContenuDestination({ onClose, defaultPaysId, onCreated }: Omit<Destinat
   useEffect(() => {
     if (demande.current) return;
     demande.current = true;
-    if (paysList.length === 0) dispatch(fetchPays());
-  }, [dispatch, paysList.length]);
+    // Toujours redemandé à l'ouverture : un pays ajouté entre-temps apparaît sans recharger la page
+    dispatch(fetchPays());
+  }, [dispatch]);
 
   const fermer = () => { if (!creating) onClose(); };
   useEscapeKey(true, fermer);

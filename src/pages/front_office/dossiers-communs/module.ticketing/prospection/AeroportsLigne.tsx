@@ -4,7 +4,8 @@
 // modifiable : aéroport hors paramètre en saisie libre, terminal choisi dans la liste ou tapé.
 import { useEffect, useId, useState } from 'react';
 import type { Itineraire } from '../../../../../app/front_office/parametre_ticketing/itineraireSlice';
-import { listerAeroports, type AeroportResume } from '../../../../../app/front_office/parametre_ticketing/aeroportApi';
+import { creerAeroport, listerAeroports, messageAeroport, type AeroportResume } from '../../../../../app/front_office/parametre_ticketing/aeroportApi';
+import { toast } from '../../../../../components/Toast/toast';
 
 /** Champs « aéroports » d'une ligne en cours de saisie (texte = code quand un aéroport du paramètre est choisi) */
 export interface ChampsAeroportsLigne {
@@ -64,8 +65,11 @@ const AUTRE = '__autre__';
 /**
  * Aéroport (liste des aéroports de la ville, ou saisie libre) + terminal (terminaux de l'aéroport proposés,
  * saisie libre permise). Sans aéroport paramétré pour la ville : saisie libre directe, comme avant.
+ * Avec `villeId` : « + Nouvel aéroport » sous le champ crée l'aéroport dans Paramètres › Aéroports pour cette ville
+ * (code IATA de 3 lettres + nom complet), sans quitter la saisie ; il est alors choisi et proposé ensuite.
+ * `desactive` : grisé (itinéraire pas choisi).
  */
-export function ChampAeroportTerminal({ options, id, texte, terminal, onChange, inputCls, placeholder }: {
+export function ChampAeroportTerminal({ options, id, texte, terminal, onChange, inputCls, placeholder, villeId, villeNom, desactive }: {
   options: AeroportResume[];
   id: string;
   texte: string;
@@ -73,41 +77,111 @@ export function ChampAeroportTerminal({ options, id, texte, terminal, onChange, 
   onChange: (v: { id: string; texte: string; terminal: string }) => void;
   inputCls: string;
   placeholder?: string;
+  villeId?: string | null;
+  villeNom?: string | null;
+  desactive?: boolean;
 }) {
   const listeId = useId();
-  const choisi = options.find((a) => a.id === id) ?? null;
+  // Aéroports créés depuis ce champ (l'itinéraire chargé ne les contient pas encore)
+  const [ajoutes, setAjoutes] = useState<AeroportResume[]>([]);
+  const toutes = [...options, ...ajoutes.filter((a) => !options.some((o) => o.id === a.id))];
+  const choisi = toutes.find((a) => a.id === id) ?? null;
   const [libre, setLibre] = useState(!id && !!texte);
-  const enSaisieLibre = options.length === 0 || libre;
+  const enSaisieLibre = toutes.length === 0 || libre;
   const terminaux = choisi?.terminaux ?? [];
+  const cls = `${inputCls} disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400`;
+
+  // Création d'un aéroport (code IATA 3 lettres + nom complet) pour la ville du trajet
+  const [creation, setCreation] = useState<{ code: string; nom: string } | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const peutCreer = !!villeId && !desactive;
+  const ouvrirCreation = () => {
+    // Ce qui est déjà tapé va dans le bon champ : 3 lettres = code, sinon = nom
+    const t = texte.trim();
+    setCreation(/^[A-Za-z]{3}$/.test(t) ? { code: t.toUpperCase(), nom: '' } : { code: '', nom: t });
+  };
+  const enregistrer = async () => {
+    if (!villeId || !creation) return;
+    const code = creation.code.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code)) { toast.error('Code IATA : 3 lettres (ex. TNR)'); return; }
+    if (!creation.nom.trim()) { toast.error("Saisissez le nom de l'aéroport (ex. Aéroport d'Ivato)"); return; }
+    if (toutes.some((a) => a.code.toUpperCase() === code)) { toast.error(`${code} est déjà dans la liste`); return; }
+    setEnCours(true);
+    try {
+      const a = await creerAeroport({ code, nom: creation.nom.trim(), villeId, terminaux: terminal.trim() ? [terminal.trim()] : [] });
+      cacheAeroports = null; // la liste des escales le proposera aussi
+      setAjoutes((l) => [...l, a]);
+      setLibre(false);
+      setCreation(null);
+      onChange({ id: a.id, texte: a.code, terminal });
+      toast.success(`Aéroport ${a.code} enregistré${villeNom ? ` pour ${villeNom}` : ''}`);
+    } catch (err) {
+      toast.error(messageAeroport(err, "L'aéroport n'a pas pu être enregistré"), 'Aéroport');
+    } finally {
+      setEnCours(false);
+    }
+  };
+  const miniCls = 'h-7 w-full rounded-md border border-slate-300 px-2 text-xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50';
 
   return (
     <div className="flex min-w-[150px] flex-col gap-1">
       {enSaisieLibre ? (
         <div className="flex items-center gap-1">
-          <input type="text" value={texte} placeholder={placeholder ?? 'ex: CDG'} className={inputCls}
+          <input type="text" value={texte} disabled={desactive} className={cls}
+            placeholder={desactive ? "Choisir l'itinéraire d'abord" : placeholder ?? 'ex: CDG'}
             onChange={(e) => onChange({ id: '', texte: e.target.value, terminal })} />
-          {options.length > 0 && (
+          {toutes.length > 0 && (
             <button type="button" onClick={() => { setLibre(false); onChange({ id: '', texte: '', terminal: '' }); }}
               className="shrink-0 text-2xs text-blue-600 hover:underline" title="Revenir à la liste des aéroports de la ville">Liste</button>
           )}
         </div>
       ) : (
-        <select value={id} className={inputCls}
+        <select value={id} className={cls} disabled={desactive}
           onChange={(e) => {
             if (e.target.value === AUTRE) { setLibre(true); onChange({ id: '', texte: '', terminal: '' }); return; }
-            const a = options.find((x) => x.id === e.target.value);
+            const a = toutes.find((x) => x.id === e.target.value);
             onChange({ id: a?.id ?? '', texte: a?.code ?? '', terminal: a ? seul(a.terminaux) ?? '' : '' });
           }}>
           <option value="">— Aéroport —</option>
-          {options.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.nom}</option>)}
+          {toutes.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.nom}</option>)}
           <option value={AUTRE}>Autre (saisie libre)…</option>
         </select>
       )}
-      <input type="text" value={terminal} maxLength={10} list={terminaux.length ? listeId : undefined}
+      <input type="text" value={terminal} maxLength={10} list={terminaux.length ? listeId : undefined} disabled={desactive}
         placeholder={terminaux.length ? `Terminal (${terminaux.join(', ')})` : 'Terminal (facultatif)'}
-        onChange={(e) => onChange({ id, texte, terminal: e.target.value })} className={inputCls} />
+        onChange={(e) => onChange({ id, texte, terminal: e.target.value })} className={cls} />
       {terminaux.length > 0 && (
         <datalist id={listeId}>{terminaux.map((t) => <option key={t} value={t} />)}</datalist>
+      )}
+      {peutCreer && !creation && (
+        <button type="button" onClick={ouvrirCreation}
+          className="self-start text-2xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+          title={`Ajouter un aéroport aux paramètres${villeNom ? ` pour ${villeNom}` : ' pour cette ville'}`}>
+          + Nouvel aéroport
+        </button>
+      )}
+      {peutCreer && creation && (
+        <div data-echap-local className="flex flex-col gap-1 rounded-md border border-indigo-200 bg-indigo-50/50 p-1.5"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); void enregistrer(); }
+            if (e.key === 'Escape') { e.stopPropagation(); setCreation(null); }
+          }}>
+          <input type="text" value={creation.code} maxLength={3} placeholder="Code IATA (ex. TNR)" aria-label="Code IATA" disabled={enCours}
+            autoFocus={!creation.code}
+            onChange={(e) => setCreation((c) => c && { ...c, code: e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase() })}
+            className={`${miniCls} uppercase placeholder:normal-case`} />
+          <input type="text" value={creation.nom} maxLength={100} placeholder="Nom (ex. Aéroport d'Ivato)" aria-label="Nom de l'aéroport" disabled={enCours}
+            autoFocus={!!creation.code}
+            onChange={(e) => setCreation((c) => c && { ...c, nom: e.target.value })}
+            className={miniCls} />
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => void enregistrer()} disabled={enCours}
+              className="rounded-md bg-indigo-600 px-2 py-1 text-2xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              {enCours ? '…' : 'Enregistrer'}
+            </button>
+            <button type="button" onClick={() => setCreation(null)} disabled={enCours} className="text-2xs text-slate-500 hover:underline">Annuler</button>
+          </div>
+        </div>
       )}
     </div>
   );
