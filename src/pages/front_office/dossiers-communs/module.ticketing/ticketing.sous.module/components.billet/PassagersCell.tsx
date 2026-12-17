@@ -71,10 +71,10 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
           const aPasseport = !!info?.document;
           // Le billet agence (PDF) se génère uniquement dans la fenêtre d'achat (EmissionModal),
           // où il est joint comme e-billet : plus de génération libre depuis la liste des passagers.
-          const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent';
+          const iconBtn = 'inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent';
 
           return (
-            <div key={b.id} className="px-3 py-2">
+            <div key={b.id} className="px-3 py-1">
               <div className="flex items-center gap-2.5">
                 <span className="w-4 shrink-0 text-right text-2xs tabular-nums text-slate-400">{idx + 1}</span>
 
@@ -84,7 +84,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                   onClick={() => toggleExpand(b.id)}
                   aria-expanded={expanded}
                   title={expanded ? 'Masquer les détails' : 'Voir le document du passager'}
-                  className="group min-w-0 flex-1 text-left"
+                  className="group flex min-w-0 flex-1 items-center gap-2 text-left"
                 >
                   <span className="flex items-center gap-1.5">
                     <span className="truncate text-tableau font-medium text-slate-800 group-hover:text-slate-950">{nomComplet}</span>
@@ -98,7 +98,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                     )}
                     <ChevronDown size={12} className={`shrink-0 text-slate-300 transition-transform group-hover:text-slate-500 ${expanded ? 'rotate-180' : ''}`} />
                   </span>
-                  <span className="flex items-center gap-1.5 text-2xs text-slate-500">
+                  <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-2xs text-slate-500">
                     {b.numeroBillet
                       ? <span className="font-mono text-slate-600">{b.numeroBillet}</span>
                       : <span className="italic">N° billet non saisi</span>}
@@ -113,7 +113,7 @@ export const PassagersCell: React.FC<PassagersCellProps> = ({ billets, handleRep
                 </button>
 
                 {/* Actions en icônes */}
-                <div className="flex shrink-0 items-center">
+                <div className="flex h-6 shrink-0 items-center">
                   {/* E-billet de la compagnie (fichier joint à l'achat) */}
                   {b.pjBillet && (
                     <a href={urlFichier(b.pjBillet)} target="_blank" rel="noopener noreferrer"

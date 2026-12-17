@@ -16,6 +16,8 @@ export interface ModuleDisponible {
 
 export function useModulesColabs(clientFactureId: string | null) {
   const { data: profiles } = useSelector((state: RootState) => state.profiles);
+  // Agent connecté (celui qui crée le dossier)
+  const moi = useSelector((state: RootState) => state.auth.user?.id ?? null);
 
   const modules = useMemo<ModuleDisponible[]>(() => {
     const map = new Map<string, { module: ModuleAttribution['module']; users: Map<string, UserAttribution['user']> }>();
@@ -64,13 +66,17 @@ export function useModulesColabs(clientFactureId: string | null) {
   // Sans client (dossier « Client à définir ») : aucune suggestion à attendre
   const suggestionsChargees = !clientFactureId || (!!suggestionState && suggestionState.clientId === clientFactureId);
 
-  // Responsable par défaut d'un module : la suggestion si elle fait partie des utilisateurs du module,
-  // sinon le premier utilisateur.
-  const responsableParDefaut = (moduleId: string) => {
+  // Responsable par défaut d'un module :
+  //  1. l'agent qui crée le dossier, s'il a un profil de ce module et peut être responsable ;
+  //  2. sinon la suggestion du serveur si elle fait partie des utilisateurs du module ;
+  //  3. sinon le premier utilisateur.
+  // `agentEnPremier: false` : on ne propose pas l'agent connecté (ex. demande d'hôtel, adressée à l'agent hôtel).
+  const responsableParDefaut = (moduleId: string, { agentEnPremier = true }: { agentEnPremier?: boolean } = {}) => {
     const m = modules.find((x) => x.id === moduleId);
+    if (agentEnPremier && moi && m?.users.some((u) => u.userId === moi)) return moi;
     const suggested = suggestions[moduleId];
     return suggested && m?.users.some((u) => u.userId === suggested) ? suggested : m?.users[0]?.userId ?? '';
   };
 
-  return { modules, suggestions, suggestionsChargees, responsableParDefaut };
+  return { modules, suggestions, suggestionsChargees, responsableParDefaut, moi };
 }

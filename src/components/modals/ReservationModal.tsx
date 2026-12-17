@@ -31,6 +31,7 @@ import type { PackageGroupeResume } from '../../app/front_office/packageTypes';
 import PassagersPackagePicker from './PassagersPackagePicker';
 import NouvelleIdentiteModal, { type IdentiteCreee } from './NouvelleIdentiteModal';
 import { estClientTemporaire } from '../../app/front_office/clientTemporaire';
+import { CATEGORIE_LABEL } from '../clientPanel/ficheUtils';
 import ChoisirClientFactureModal from './ChoisirClientFactureModal';
 import { ecartsFiche, identiteCorrespondante, nomFiche, pieceAFiche } from '../../app/front_office/fichePasseport';
 import axiosInstance from '../../service/Axios';
@@ -382,20 +383,27 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     </dl>
   );
 
+  // Type de passager de la ligne (Adulte, Enfant, Bébé, Jeune) : un document d'un autre type ne peut pas être ajouté.
+  // Les rôles de package (Conjoint…) ne sont pas des types de document : pas de contrôle.
+  const typeLigne = prospection?.typePassager && prospection.typePassager in CATEGORIE_LABEL ? prospection.typePassager : null;
+  const libelleType = (type?: string | null) => (type ? CATEGORIE_LABEL[type] ?? type : '—');
+  const typeIncompatible = (type?: string | null) => !!typeLigne && !!type && type in CATEGORIE_LABEL && type !== typeLigne;
+  const messageTypeIncompatible = (nom: string, type?: string | null) =>
+    `${nom} est « ${libelleType(type)} » : cette ligne est pour des passagers « ${libelleType(typeLigne)} ». `
+    + `Choisissez une identité « ${libelleType(typeLigne)} » ou corrigez le type de passager de la ligne.`;
+
   const currentBeneficiaire = beneficiaires.find((b) => b.clientBeneficiaireId === currentBeneficiaireId);
   const selectedInfoDetails = infosList.find((info) => info.id === currentInfoId);
   const documentExpire =
     !!selectedInfoDetails && new Date(selectedInfoDetails.dateValiditeDoc) < new Date();
 
-  const infosDuType = infosList.filter(
-    (info) =>
-      !prospection?.typePassager ||
-      info.clientType === null ||
-      info.clientType === prospection?.typePassager
-  );
+  const infosDuType = infosList.filter((info) => !typeIncompatible(info.clientType));
   // Un OCI n'est pas un document de voyage : le backend refuse la réservation (DOCUMENT_NON_VOYAGE).
   const infosFiltrees = infosDuType.filter((info) => info.typeDoc !== 'OCI');
   const nbOciMasques = infosDuType.length - infosFiltrees.length;
+  // Documents d'un autre type de passager que la ligne : masqués, mais signalés (sinon « aucun document » trompe)
+  const infosAutreType = infosList.filter((info) => info.typeDoc !== 'OCI' && typeIncompatible(info.clientType));
+  const typesMasques = [...new Set(infosAutreType.map((i) => libelleType(i.clientType)))].join(', ');
 
   // Passager du devis : le document est déjà le passeport du devis. Identité du bénéficiaire qui lui correspond
   // (même n° de passeport, sinon même nom) ; absente → à créer depuis la fiche.
@@ -588,6 +596,10 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     if (!beneficiaire || !info) return;
 
     const nomComplet = `${info.prenom || ''} ${info.nom || ''}`.trim() || beneficiaire.clientBeneficiaire.libelle;
+    if (typeIncompatible(info.clientType)) {
+      toast.error(messageTypeIncompatible(nomComplet, info.clientType), 'Type de passager');
+      return;
+    }
     // Passeport du devis : la fiche en cours, sinon une fiche libre qui correspond à l'identité
     const piecesPrises = new Set(selectedPassagers.map((p) => p.passeportPieceId).filter(Boolean));
     const piece = ficheActive
@@ -622,6 +634,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   // Identité créée depuis la confirmation : ajoutée tout de suite comme passager, avec le passeport du devis
   const ajouterIdentiteCreee = (id: IdentiteCreee) => {
     setIdentiteOuverte(false);
+    if (typeIncompatible(id.clientType)) {
+      setFicheActiveId(null);
+      toast.error(`Identité créée mais pas ajoutée. ${messageTypeIncompatible(id.nomComplet, id.clientType)}`, 'Type de passager');
+      return;
+    }
     if (selectedPassagers.length >= nombrePassagers) {
       setCurrentInfoId(id.infoId);
       toast.warning(`Nombre maximum de passagers atteint (${nombrePassagers}) : identité créée mais pas ajoutée`);
@@ -876,6 +893,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                                     <span className="text-2xs font-medium text-indigo-700">Choisissez son bénéficiaire ci-dessous</span>
                                     <button type="button" onClick={() => setFicheActiveId(null)} className="text-2xs text-slate-500 hover:underline">Annuler</button>
                                   </>
+                                ) : typeIncompatible(f.typePassager) ? (
+                                  <span className="rounded bg-red-50 px-1.5 py-0.5 text-2xs font-medium text-red-700"
+                                    title={messageTypeIncompatible(nomFiche(f), f.typePassager)}>
+                                    Passeport « {libelleType(f.typePassager)} » : ligne « {libelleType(typeLigne)} »
+                                  </span>
                                 ) : (
                                   <button type="button" disabled={quotaAtteint}
                                     onClick={() => { setFicheActiveId(f.id); setCurrentInfoId(''); }}
@@ -1087,7 +1109,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                           </div>
                         ) : infosFiltrees.length === 0 ? (
                           <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                            {nbOciMasques > 0
+                            {infosAutreType.length > 0
+                              ? <>Aucun document « {libelleType(typeLigne)} » (type de passager de la ligne) pour ce bénéficiaire :
+                                  {' '}{infosAutreType.length === 1 ? '1 document' : `${infosAutreType.length} documents`} « {typesMasques} » masqué{infosAutreType.length > 1 ? 's' : ''}.
+                                  {' '}Ajoutez une identité « {libelleType(typeLigne)} » (Nouvelle identité) ou corrigez le type de passager de la ligne.</>
+                              : nbOciMasques > 0
                               ? 'Ce bénéficiaire n’a qu’un document OCI, qui n’est pas valable pour voyager. Ajoutez son passeport.'
                               : 'Aucun document trouvé pour ce bénéficiaire.'}
                           </p>
@@ -1105,6 +1131,11 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                               </option>
                             ))}
                           </select>
+                        )}
+                        {!infosLoading && infosAutreType.length > 0 && infosFiltrees.length > 0 && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            {infosAutreType.length === 1 ? '1 document' : `${infosAutreType.length} documents`} « {typesMasques} » masqué{infosAutreType.length > 1 ? 's' : ''} : la ligne est pour des passagers « {libelleType(typeLigne)} ».
+                          </p>
                         )}
                         {!infosLoading && nbOciMasques > 0 && infosFiltrees.length > 0 && (
                           <p className="mt-1 text-xs text-slate-500">
@@ -1735,6 +1766,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
           beneficiaireLibelle={currentBeneficiaire.clientBeneficiaire.libelle}
           passeportsDevis={passeportsExistants}
           pieceInitialeId={ficheActiveId}
+          typePassagerLigne={typeLigne}
           onFermer={() => setIdentiteOuverte(false)}
           onCreee={ajouterIdentiteCreee}
         />

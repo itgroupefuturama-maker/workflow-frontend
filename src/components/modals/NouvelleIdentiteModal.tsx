@@ -31,6 +31,8 @@ export interface IdentiteCreee {
   passeportPieceId: string | null;
   /** Identité saisie (comparée à la fiche du devis) */
   identite?: { referenceDoc: string; nom: string; prenom: string; dateValiditeDoc: string; dateNaissance?: string | null };
+  /** Type de passager de l'identité créée (contrôlé contre celui de la ligne) */
+  clientType?: string;
 }
 
 const jour = (d?: string | null) => (d ? d.slice(0, 10) : '');
@@ -59,7 +61,7 @@ async function fichierDuPasseport(p: PiecePasseport): Promise<File> {
   return new File([blob], p.nomOriginal || 'passeport', { type });
 }
 
-export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibelle, passeportsDevis, pieceInitialeId, onFermer, onCreee }: {
+export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibelle, passeportsDevis, pieceInitialeId, typePassagerLigne, onFermer, onCreee }: {
   beneficiaireId: string;
   beneficiaireLibelle: string;
   /** Passeports déposés sur la ligne au devis */
@@ -67,6 +69,8 @@ export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibe
   /** Passeport du devis dont la fiche préremplit le formulaire */
   pieceInitialeId?: string | null;
   onFermer: () => void;
+  /** Type de passager de la ligne : type proposé par défaut (sans fiche du devis) */
+  typePassagerLigne?: string | null;
   onCreee: (identite: IdentiteCreee) => void;
 }) {
   const dispatch = useDispatch<AppDispatch>();
@@ -74,7 +78,8 @@ export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibe
   const pieceFiche = passeportsDevis.find((p) => p.id === pieceInitialeId) ?? null;
   const pieceInitiale = pieceFiche ?? passeportsDevis[0] ?? null;
   const [form, setForm] = useState(() => ({
-    clientType: 'ADULTE' as ClientType, typeDoc: 'PASSEPORT' as TypeDocIdentite,
+    clientType: (typePassagerLigne && (CLIENT_TYPES as string[]).includes(typePassagerLigne) ? typePassagerLigne : 'ADULTE') as ClientType,
+    typeDoc: 'PASSEPORT' as TypeDocIdentite,
     tel: '', whatsapp: '',
     ...depuisFiche(pieceFiche),
   }));
@@ -145,6 +150,7 @@ export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibe
         infoId: info.id,
         nomComplet: `${info.prenom ?? form.prenom} ${info.nom ?? form.nom}`.trim(),
         passeportPieceId: piece?.id ?? null,
+        clientType: form.clientType,
         identite: {
           referenceDoc: form.referenceDoc.trim(), nom: form.nom.trim(), prenom: form.prenom.trim(),
           dateValiditeDoc: form.dateValiditeDoc, dateNaissance: form.dateNaissance || null,

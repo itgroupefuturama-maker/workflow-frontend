@@ -89,24 +89,22 @@ export default function DossierCommunForm() {
 
   // Modules disponibles + responsables suggérés selon le client facturé (hook partagé avec
   // la création rapide du panneau Fiche client).
-  const { modules, suggestions } = useModulesColabs(clientFactureId);
+  const { modules, suggestions, responsableParDefaut, moi } = useModulesColabs(clientFactureId);
 
   // Limite de crédit Odoo du client choisi : création refusée si elle est dépassée
   const credit = useCreditClient(clientFactureId);
   const bloqueParCredit = creationBloqueeParCredit(credit.credit);
   const verificationCredit = !!clientFactureId && credit.loading && !credit.credit && !credit.indisponible;
 
-  const toggleModule = (moduleId: string, users: { userId: string }[]) => {
+  const toggleModule = (moduleId: string) => {
     setColabs((prev) => {
       if (moduleId in prev) {
         const rest = { ...prev };
         delete rest[moduleId];
         return rest;
       }
-      const suggested = suggestions[moduleId];
-      const defaultUser =
-        suggested && users.some((u) => u.userId === suggested) ? suggested : users[0]?.userId ?? "";
-      return { ...prev, [moduleId]: defaultUser };
+      // L'agent qui crée le dossier d'abord (s'il est responsable possible du module), sinon la suggestion
+      return { ...prev, [moduleId]: responsableParDefaut(moduleId) };
     });
   };
 
@@ -273,7 +271,7 @@ export default function DossierCommunForm() {
                         <input
                           type="checkbox"
                           checked={active}
-                          onChange={() => toggleModule(moduleId, users)}
+                          onChange={() => toggleModule(moduleId)}
                           className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                         />
                         <span className={`text-sm font-medium ${active ? "text-slate-900" : "text-slate-600"}`}>
@@ -294,7 +292,7 @@ export default function DossierCommunForm() {
                           {users.map((u) => (
                             <option key={u.userId} value={u.userId}>
                               {u.prenom} {u.nom}
-                              {u.userId === suggested ? " (suggéré)" : ""}
+                              {u.userId === moi ? " (vous)" : u.userId === suggested ? " (suggéré)" : ""}
                             </option>
                           ))}
                         </select>

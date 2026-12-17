@@ -17,6 +17,8 @@ const TYPE_VOL: Record<string, string> = {
 interface BilletInfoCardsProps {
   /** Client facturé déjà affiché en haut de la page (onglet du dossier) : bloc « Facturé à » masqué */
   masquerFactureA?: boolean;
+  /** Compagnie(s) et n° de billet déjà affichés dans la réservation : bloc « Compagnie » masqué */
+  masquerCompagnie?: boolean;
   billet: any;
   clientFacture: any;
   dossier: any;
@@ -27,7 +29,7 @@ interface BilletInfoCardsProps {
  * Met en avant la compagnie, le client facturé et la commission appliquée ;
  * le reste (entête, date, contact, totaux…) est dans le panneau « Plus d'infos ».
  */
-const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture, dossier, masquerFactureA = false }) => {
+const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture, dossier, masquerFactureA = false, masquerCompagnie = false }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const isAnnule = !!billet?.raisonAnnul;
@@ -81,7 +83,7 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
     <div ref={ref} className="relative inline-flex">
       <div className={`flex items-stretch rounded-xl bg-slate-200 ring-1 ${isAnnule ? 'ring-red-200' : 'ring-slate-300'}`}>
         {/* Compagnie + n° billet */}
-        <div className="flex min-w-0 items-center gap-2.5 py-1.5 pl-3 pr-4">
+        {!masquerCompagnie && <div className="flex min-w-0 items-center gap-2.5 py-1.5 pl-3 pr-4">
           <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${isAnnule ? 'bg-red-50 text-red-500' : 'bg-sky-50 text-sky-600'}`}>
             <Plane size={16} aria-hidden="true" />
           </div>
@@ -98,10 +100,10 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
               )}
             </div>
           </div>
-        </div>
+        </div>}
 
         {/* Facturé à */}
-        {!masquerFactureA && <div className="flex min-w-0 flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight">
+        {!masquerFactureA && <div className={`flex min-w-0 flex-col justify-center px-4 py-1.5 leading-tight ${masquerCompagnie ? '' : 'border-l border-slate-300'}`}>
           <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Facturé à</p>
           <span className="inline-flex max-w-[180px] items-center gap-1 truncate text-sm font-bold text-slate-800" title={clientFacture?.libelle}>
             <Building2 size={13} className="shrink-0 text-slate-500" aria-hidden="true" />
@@ -111,7 +113,7 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
 
         {/* Commission appliquée */}
         <div
-          className="flex flex-col justify-center border-l border-slate-300 px-4 py-1.5 leading-tight"
+          className={`flex flex-col justify-center px-4 py-1.5 leading-tight ${masquerCompagnie && masquerFactureA ? '' : 'border-l border-slate-300'}`}
           title={pcts.length ? 'Commission appliquée des lignes' : `Commission proposée : ${fmtNombre(billet?.commissionPropose)} %`}
         >
           <p className="text-2xs font-semibold uppercase tracking-wider text-slate-500">Comm. appliquée</p>

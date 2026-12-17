@@ -49,7 +49,7 @@ export default function CreationRapideDossier({
   // Dossier créé + modules cochés (noms en minuscules) pour proposer « Ouvrir … ».
   const [cree, setCree] = useState<{ dossier: DossierCommun; modules: string[] } | null>(null);
 
-  const { modules, suggestionsChargees, responsableParDefaut } = useModulesColabs(client?.id ?? null);
+  const { modules, suggestionsChargees, responsableParDefaut, moi } = useModulesColabs(client?.id ?? null);
 
   const toggleModule = (moduleId: string) => {
     setColabs((prev) => {
@@ -207,7 +207,7 @@ export default function CreationRapideDossier({
                 >
                   {!colabs[m.id] && <option value="">— Choisir un responsable —</option>}
                   {m.users.map((u) => (
-                    <option key={u.userId} value={u.userId}>{u.prenom} {u.nom}</option>
+                    <option key={u.userId} value={u.userId}>{u.prenom} {u.nom}{u.userId === moi ? ' (vous)' : ''}</option>
                   ))}
                 </select>
               )}

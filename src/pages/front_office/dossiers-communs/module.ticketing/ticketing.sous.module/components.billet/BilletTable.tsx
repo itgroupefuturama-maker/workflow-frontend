@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { BilletLigne, ServiceProspectionLigne, ServiceSpecifique } from '../../../../../../app/front_office/billetSlice';
 import { FiFilter, FiX } from 'react-icons/fi';
+import { ChevronRight as ChevronGroupe } from 'lucide-react';
 import { BilletActions } from './BilletActions';
 import OdooEnvoisStatus from './OdooEnvoisStatus';
 import { PassagersCell } from './PassagersCell';
@@ -63,10 +64,10 @@ const PriceCell = ({ value, isCurrency = false, className = "", client = false }
   const masquer = React.useContext(MasquerPrix);
   const titreInclus = React.useContext(PrixInclus);
   if (titreInclus && client && !masquer) {
-    return <td className="px-4 py-3 text-right text-2xs font-medium text-violet-700" title={titreInclus}>Inclus</td>;
+    return <td className="px-3 py-2 text-right text-2xs font-medium text-violet-700" title={titreInclus}>Inclus</td>;
   }
   return (
-    <td className={`px-4 py-3 text-right ${masquer ? 'text-slate-300' : className}`}>
+    <td className={`px-3 py-2 text-right ${masquer ? 'text-slate-300' : className}`}>
       {masquer ? '—' : isCurrency ? fmtDevise(value) : fmtNombre(value)}
     </td>
   );
@@ -99,10 +100,10 @@ const commissionProspection = (p: {
 /** Commission (billet / service / total) : « — » si absente ou nulle */
 const ComCell = ({ value, devise = false, total = false }: { value?: number | null; devise?: boolean; total?: boolean }) => {
   const masquer = React.useContext(MasquerPrix);
-  if (masquer) return <td className="px-4 py-3 text-right text-slate-300">—</td>;
+  if (masquer) return <td className="px-3 py-2 text-right text-slate-300">—</td>;
   const v = value === null || value === undefined || Number(value) === 0 ? undefined : Number(value);
   return (
-    <td className={`px-4 py-3 text-right tabular-nums text-green-700 ${total ? 'font-semibold' : ''}`}>
+    <td className={`px-3 py-2 text-right tabular-nums text-green-700 ${total ? 'font-semibold' : ''}`}>
       {v === undefined ? <span className="text-slate-300">—</span> : devise ? fmtDevise(v) : fmtNombre(v)}
     </td>
   );
@@ -164,9 +165,18 @@ const ServicesSpecifiquesCell = ({
     return <span className="text-slate-400 text-xs">—</span>;
   }
 
+  // Une seule ligne : services actifs en pastilles, ceux à « Non » regroupés (détail au survol)
+  const non = services.filter((svc) => svc.valeur === 'false' || svc.valeur === '');
+  const actifs = services.filter((svc) => !non.includes(svc));
   return (
-    <div className="flex flex-row gap-1">
-      {services.map((svc) => {
+    <div className="flex flex-row flex-nowrap items-center gap-1 whitespace-nowrap">
+      {non.length > 0 && (
+        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-2xs font-medium text-slate-500"
+          title={`Non : ${non.map((svc) => svc.serviceSpecifique?.libelle ?? '—').join(', ')}`}>
+          {non.length} non
+        </span>
+      )}
+      {actifs.map((svc) => {
         const libelle = svc.serviceSpecifique?.libelle ?? '—';
         const valeur =
           svc.valeur === 'true'  ? 'Oui' :
@@ -176,7 +186,7 @@ const ServicesSpecifiquesCell = ({
         return (
           <span
             key={svc.id}
-            className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-medium rounded border border-indigo-200"
+            className="whitespace-nowrap px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-medium rounded border border-indigo-200"
             title={svc.serviceSpecifique?.code ?? ''}
           >
             {libelle} : {valeur}
@@ -231,6 +241,34 @@ const BilletTable: React.FC<BilletTableProps> = ({
   };
 
   // On trie les lignes (copie pour ne pas muter la prop)
+  // Regroupement par compagnie (comme la prospection) : chaque groupe se replie, état mémorisé
+  const compagnieDe = (l: BilletLigne) =>
+    l.prospectionLigne?.fournisseur?.libelle || billet?.prospectionEntete?.fournisseur?.libelle || '—';
+  const [compagniesRepliees, setCompagniesRepliees] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('billet.compagniesRepliees') ?? '[]')); } catch { return new Set(); }
+  });
+  const basculerCompagnie = (nom: string) => setCompagniesRepliees((prev) => {
+    const n = new Set(prev);
+    if (n.has(nom)) n.delete(nom); else n.add(nom);
+    try { localStorage.setItem('billet.compagniesRepliees', JSON.stringify([...n])); } catch { /* stockage indisponible */ }
+    return n;
+  });
+  // Nombre de colonnes du tableau (pour la ligne de titre d'une compagnie), mesuré sur l'en-tête
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [nbColonnes, setNbColonnes] = useState(40);
+  useLayoutEffect(() => {
+    const ligne = tableRef.current?.querySelector('tbody tr[data-ligne-billet]');
+    if (!ligne) return;
+    const n = [...ligne.children].reduce((t, c) => t + ((c as HTMLTableCellElement).colSpan || 1), 0);
+    if (n && n !== nbColonnes) setNbColonnes(n);
+  });
+  // % de commission appliqué à la ligne (package : celui de la ligne) ; retour : compris dans l'aller
+  const pctCommission = (l: BilletLigne): string | null => {
+    const p = l.prospectionLigne as (BilletLigne['prospectionLigne'] & { commissionAppliquer?: number | string | null; commissionPct?: number | string | null }) | undefined;
+    const v = p?.packageGroupeId ? p?.commissionPct : p?.commissionAppliquer;
+    return v != null && String(v) !== '' && !Number.isNaN(Number(v)) ? `${fmtNombre(Number(v))} %` : null;
+  };
+
   const sortedLignes = [...lignes].sort((a, b) => {
     const valA = (a.referenceLine || '').toString().trim().toLowerCase();
     const valB = (b.referenceLine || '').toString().trim().toLowerCase();
@@ -239,6 +277,14 @@ const BilletTable: React.FC<BilletTableProps> = ({
     if (valA > valB) return sortOriginAsc ? 1 : -1;
     return 0;
   });
+
+  const groupesCompagnie: { nom: string; lignes: typeof sortedLignes }[] = [];
+  sortedLignes.forEach((l) => {
+    const nom = compagnieDe(l);
+    const g = groupesCompagnie.find((x) => x.nom === nom);
+    if (g) g.lignes.push(l); else groupesCompagnie.push({ nom, lignes: [l] });
+  });
+  const lignesAffichees = groupesCompagnie.flatMap((g) => g.lignes);
 
   const toggleSortOrigin = () => {
     setSortOriginAsc(prev => !prev);
@@ -374,7 +420,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
         />
 
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200">
+          <table ref={tableRef} className="min-w-full divide-y divide-slate-200">
             <thead className="bg-slate-200 sticky top-0 z-10 text-xs">
               {/* Ligne 1 — groupes */}
               <tr className="border-b-2 border-slate-300">
@@ -397,6 +443,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 <th rowSpan={2} className="px-4 py-3 text-right font-semibold text-slate-700 uppercase bg-slate-100">Taux Resa</th>
                 <th rowSpan={2} className="px-4 py-3 text-center font-semibold text-slate-700 uppercase bg-slate-100">Statut</th>
                 <th rowSpan={2} className="px-4 py-3 text-center font-semibold text-slate-700 uppercase bg-slate-100">Nb pax</th>
+                <th rowSpan={2} className="px-3 py-3 text-right font-semibold text-slate-700 uppercase bg-slate-100 whitespace-nowrap" title="% de commission appliqué à la ligne">% Comm.</th>
 
                 {/* Groupe Infos Vol */}
                 {!collapsedGroups.infosVol && (
@@ -976,8 +1023,37 @@ const BilletTable: React.FC<BilletTableProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300">
-              {sortedLignes.map((ligne, index) => {
+              {lignesAffichees.map((ligne, index) => {
                 const p = ligne.prospectionLigne;
+                const nomCompagnie = compagnieDe(ligne);
+                const groupeCie = groupesCompagnie.find((g) => g.nom === nomCompagnie)!;
+                const premiereDuGroupe = groupeCie.lignes[0].id === ligne.id;
+                const groupeReplie = compagniesRepliees.has(nomCompagnie);
+                const pctsGroupe = [...new Set(groupeCie.lignes.filter((x) => !x.billetLigneAllerId).map(pctCommission).filter(Boolean))];
+                const titreGroupe = premiereDuGroupe ? (
+                  <tr className="bg-slate-100/90">
+                    <td colSpan={nbColonnes} className="p-0">
+                      <button type="button" onClick={() => basculerCompagnie(nomCompagnie)} aria-expanded={!groupeReplie}
+                        className="sticky left-0 flex items-center gap-2 px-3 py-1.5 text-left text-xs hover:text-slate-950"
+                        title={groupeReplie ? 'Afficher les lignes de cette compagnie' : 'Replier les lignes de cette compagnie'}>
+                        <ChevronGroupe size={14} className={`shrink-0 text-slate-500 transition-transform ${groupeReplie ? '' : 'rotate-90'}`} aria-hidden="true" />
+                        <span className="font-bold uppercase tracking-wide text-slate-800">{nomCompagnie}</span>
+                        <span className="rounded-full bg-white px-2 py-0.5 text-2xs font-semibold text-slate-600 ring-1 ring-slate-200">
+                          {groupeCie.lignes.length} ligne{groupeCie.lignes.length > 1 ? 's' : ''}
+                        </span>
+                        {pctsGroupe.length > 0 && (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-2xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                            Comm. {pctsGroupe.join(' · ')}
+                          </span>
+                        )}
+                        {groupeReplie && groupeCie.lignes.some((x) => x.etatOdoo === 'A_MODIFIER' || x.etape === 'CONFIRMATION_A_MODIFIER') && (
+                          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-2xs font-semibold text-white">⚠ À modifier (Odoo)</span>
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                ) : null;
+                if (groupeReplie) return <React.Fragment key={ligne.id}>{titreGroupe}</React.Fragment>;
                 // Refonte : la compagnie est sur la ligne de prospection (plusieurs compagnies par réservation)
                 const fournisseurLibelle = p?.fournisseur?.libelle || billet?.prospectionEntete?.fournisseur?.libelle || '—';
                 const prospectionEntete = billet?.prospectionEntete;
@@ -998,11 +1074,15 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 const estRetour = !!ligne.billetLigneAllerId || p?.typeTrajet === 'RETOUR';
                 const refAller = estRetour ? lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine : undefined;
                 const refRetour = ligne.billetLigneRetourId ? lignes.find((x) => x.id === ligne.billetLigneRetourId)?.referenceLine : undefined;
+                // Odoo demande une correction / refus définitif : ligne bien visible (fond, barre, badge plein)
+                const aModifierOdoo = !terminee && (ligne.etatOdoo === 'A_MODIFIER' || ligne.etape === 'CONFIRMATION_A_MODIFIER');
+                const refuseeOdoo = !terminee && (ligne.etatOdoo === 'REJETE' || ligne.etape === 'CONFIRMATION_REFUSEE');
 
                 return (
                   <React.Fragment key={ligne.id}>
+                    {titreGroupe}
                     {/* Plus d'effet grisé / transparent sur les lignes annulées ou de frais : l'état est dans le badge */}
-                    <tr className={`transition-colors text-xs hover:bg-slate-50/70 ${fraisSeuls ? 'border-b-0' : ''}`}>
+                    <tr data-ligne-billet className={`transition-colors text-xs ${aModifierOdoo ? 'bg-amber-100/80 hover:bg-amber-100' : refuseeOdoo ? 'bg-red-50 hover:bg-red-100/70' : 'hover:bg-slate-50/70'} ${fraisSeuls ? 'border-b-0' : ''}`}>
                     <MasquerPrix.Provider value={fraisSeuls}>
                     <PrixInclus.Provider value={groupePackage?.avecTotal ? 'Compris dans le prix total du package' : estRetour ? `Compris dans le prix de l'aller ${refAller ?? ''}` : null}>
                       {/* Colonnes fixes */}
@@ -1010,7 +1090,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         const refus = motifRefusConfirmation(billet, ligne);
                         const coche = selectionConfirmation.coches.has(ligne.id);
                         return (
-                          <td className={`px-3 py-3 text-center ${coche ? 'bg-blue-50' : ''}`} title={refus ?? (coche ? 'Sera envoyée à Odoo' : 'Cocher pour envoyer cette ligne à Odoo')}>
+                          <td className={`px-3 py-2 text-center ${coche ? 'bg-blue-50' : ''}`} title={refus ?? (coche ? 'Sera envoyée à Odoo' : 'Cocher pour envoyer cette ligne à Odoo')}>
                             <input type="checkbox" aria-label={`Envoyer la ligne ${ligne.referenceLine} à Odoo`}
                               checked={coche} disabled={!!refus}
                               onChange={() => selectionConfirmation.onBasculer(ligne.id)}
@@ -1022,7 +1102,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         const refus = motifRefusEmissionDirecte(billet, ligne);
                         const coche = selectionDirecte.coches.has(ligne.id);
                         return (
-                          <td className={`px-3 py-3 text-center ${coche ? 'bg-amber-50' : ''}`} title={refus ?? (coche ? 'Émission directe' : 'Émission normale')}>
+                          <td className={`px-3 py-2 text-center ${coche ? 'bg-amber-50' : ''}`} title={refus ?? (coche ? 'Émission directe' : 'Émission normale')}>
                             <input type="checkbox" aria-label={`Émission directe pour la ligne ${ligne.referenceLine}`}
                               checked={coche} disabled={!!refus}
                               onChange={() => selectionDirecte.onBasculer(ligne.id)}
@@ -1033,7 +1113,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {selectionHotel && (() => {
                         const refus = terminee ? 'Ligne annulée ou remplacée' : estLigneFrais(ligne) ? "Ligne de frais d'annulation" : null;
                         return (
-                          <td className={`px-3 py-3 text-center ${selectionHotel.ligneId === ligne.id ? 'bg-emerald-50' : ''}`} title={refus ?? 'Choisir cette ligne'}>
+                          <td className={`px-3 py-2 text-center ${selectionHotel.ligneId === ligne.id ? 'bg-emerald-50' : ''}`} title={refus ?? 'Choisir cette ligne'}>
                             <input type="radio" name="ligne-demande-hotel" aria-label={`Choisir la ligne ${ligne.referenceLine}`}
                               checked={selectionHotel.ligneId === ligne.id} disabled={!!refus}
                               onChange={() => selectionHotel.onChoisir(ligne.id)}
@@ -1041,21 +1121,23 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           </td>
                         );
                       })()}
-                      <td className={`px-4 py-3 text-center text-slate-500 font-medium ${ligneDePackage ? 'shadow-[inset_3px_0_0_#8b5cf6]' : ''}`}>{index + 1}</td>
-                    <td className={`px-4 py-3 whitespace-nowrap font-mono text-xs font-semibold text-slate-800 ${terminee ? 'line-through' : ''}`}>
+                      <td className={`px-3 py-2 text-center text-slate-500 font-medium ${aModifierOdoo ? 'shadow-[inset_5px_0_0_#f59e0b]' : refuseeOdoo ? 'shadow-[inset_5px_0_0_#dc2626]' : ligneDePackage ? 'shadow-[inset_3px_0_0_#8b5cf6]' : ''}`}>{index + 1}</td>
+                    <td className={`px-3 py-2 whitespace-nowrap font-mono text-xs font-semibold text-slate-800 ${terminee ? 'line-through' : ''}`}>
                       {ligne.numeroDosRef || p?.numeroDosRef || '—'}
                     </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
+                      <td className="px-3 py-2 text-xs text-slate-600">
+                        <span className="flex items-center gap-1.5 whitespace-nowrap">
                         <span className={terminee ? 'line-through' : ''}>{ligne.referenceLine}</span>
                         {(estRetour || ligne.billetLigneRetourId) && (
-                          <span className="mt-1 flex">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
+                          <span className="flex">
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
                               title={estRetour ? 'Prix compris dans celui de l\'aller' : 'Aller-retour'}>
                               <Repeat size={10} aria-hidden="true" />
                               {estRetour ? `Retour de ${refAller ?? '—'}` : `A/R${refRetour ? ` · ${refRetour}` : ''}`}
                             </span>
                           </span>
                         )}
+                        </span>
                         {/* Ligne issue d'un package : rôle (remplace le passager attendu) + package */}
                         {ligneDePackage && (
                           <span className="mt-1 flex flex-wrap items-center gap-1">
@@ -1088,14 +1170,18 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             origineRef={ligne.referenceLine} />
                         )}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">{fournisseurLibelle}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600">{ligne.reservation || '—'}
+                      <td className="px-3 py-2 font-medium text-slate-800">{fournisseurLibelle}</td>
+                      <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap">{ligne.reservation || '—'}
                         <EcheanceReservation date={ligne.dateEcheanceReservation} emise={!!ligne.billet?.some((b: { numeroBillet?: string | null }) => b.numeroBillet)}
                           ligneId={!ligne.billetLigneAllerId && !lectureSeule && ligne.statut !== 'ANNULER' ? ligne.id : undefined} onModifiee={onActualiser} /></td>
-                      <td className="px-4 py-3 text-right font-medium">{ligne.prospectionLigne.tauxEchange || '—'}</td>
-                      <td className="px-4 py-3 text-right font-medium">{ligne.resaTauxEchange || '—'}</td>
-                      <td className="px-4 py-3 text-center text-xs min-w-[160px]">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full border font-semibold whitespace-nowrap ${CLASSES_TON[etatLigne.ton]}`}>
+                      <td className="px-3 py-2 text-right font-medium">{ligne.prospectionLigne.tauxEchange || '—'}</td>
+                      <td className="px-3 py-2 text-right font-medium">{ligne.resaTauxEchange || '—'}</td>
+                      <td className="px-3 py-2 text-center text-xs min-w-[160px]">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold whitespace-nowrap ${
+                          aModifierOdoo ? 'border-amber-600 bg-amber-500 text-white shadow-sm'
+                          : refuseeOdoo ? 'border-red-700 bg-red-600 text-white shadow-sm'
+                          : CLASSES_TON[etatLigne.ton]}`}>
+                          {(aModifierOdoo || refuseeOdoo) && <span aria-hidden="true">⚠</span>}
                           {etatLigne.texte}
                         </span>
                         {/* Marquée « émission directe », pas encore émise (le libellé « À émettre (directe) » le dit déjà) */}
@@ -1115,7 +1201,8 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         {/* Nature de la ligne (ne change pas) : Initiale / Modification / Frais d'annulation */}
                         {libelleNature(ligne) && <p className="mt-1 text-2xs text-slate-500">{libelleNature(ligne)}</p>}
                         {(ligne.etatOdoo === 'REJETE' || ligne.etatOdoo === 'A_MODIFIER') && ligne.motifRejet && (
-                          <p className={`mt-1 text-2xs text-left max-w-[220px] ${ligne.etatOdoo === 'REJETE' ? 'text-red-600' : 'text-amber-700'}`}>
+                          <p className={`mt-1 max-w-[260px] rounded px-1.5 py-0.5 text-left text-xs font-medium ${ligne.etatOdoo === 'REJETE' ? 'bg-red-100 text-red-800' : 'bg-amber-200/70 text-amber-900'}`}>
+                            <span className="font-semibold">Odoo : </span>
                             {ligne.motifRejet}
                             {ligne.rejeteAt && (
                               <span className="opacity-70"> — {new Date(ligne.rejeteAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
@@ -1123,27 +1210,34 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           </p>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-center font-medium">{ligne.prospectionLigne.nombre || '—'}</td>
+                      <td className="px-3 py-2 text-center font-medium">{ligne.prospectionLigne.nombre || '—'}</td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        {estRetour
+                          ? <span className="text-2xs italic text-slate-400" title="Commission comprise dans celle de l'aller">Aller</span>
+                          : pctCommission(ligne)
+                            ? <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold tabular-nums text-emerald-700">{pctCommission(ligne)}</span>
+                            : <span className="text-slate-300">—</span>}
+                      </td>
 
                       {/* Infos Vol */}
                       {!collapsedGroups.infosVol && (
                         <>
-                          <td className="px-4 py-3">{p?.avion || '—'}</td>
-                          <td className="px-4 py-3 font-medium">{p?.numeroVol || '—'}</td>
-                          <td className="px-4 py-3 font-medium text-slate-800">{fournisseurLibelle}</td>
-                          <td className="px-4 py-3">{p?.itineraire || '—'}</td>
-                          <td className="px-4 py-3">{libelleClasse(p?.classe) || '—'}</td>
-                          <td className="px-4 py-3">{p?.typePassager || '—'}</td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-3 py-2">{p?.avion || '—'}</td>
+                          <td className="px-3 py-2 font-medium">{p?.numeroVol || '—'}</td>
+                          <td className="px-3 py-2 font-medium text-slate-800">{fournisseurLibelle}</td>
+                          <td className="px-3 py-2">{p?.itineraire || '—'}</td>
+                          <td className="px-3 py-2">{libelleClasse(p?.classe) || '—'}</td>
+                          <td className="px-3 py-2">{p?.typePassager || '—'}</td>
+                          <td className="px-3 py-2 text-center">
                             {p?.dateHeureDepart ? new Date(p.dateHeureDepart).toLocaleDateString('fr-FR') : '—'}
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-3 py-2 text-center">
                             {p?.dateHeureArrive ? new Date(p.dateHeureArrive).toLocaleDateString('fr-FR') : '—'}
                           </td>
-                          <td className="px-4 py-3">{p?.aeroportDepart || '—'}</td>
-                          <td className="px-4 py-3">{p?.aeroportArrivee || '—'}</td>
-                          <td className="px-4 py-3">{p?.dureeVol || '—'}</td>
-                          <td className="px-4 py-3">{p?.dureeEscale || '—'}</td>
+                          <td className="px-3 py-2">{p?.aeroportDepart || '—'}</td>
+                          <td className="px-3 py-2">{p?.aeroportArrivee || '—'}</td>
+                          <td className="px-3 py-2">{p?.dureeVol || '—'}</td>
+                          <td className="px-3 py-2">{p?.dureeEscale || '—'}</td>
                         </>
                       )}
 
@@ -1246,7 +1340,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             <>
                               <ComCell value={null} />
                               <ComCell value={null} />
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-3 py-2 text-right">
                                 <span className="text-2xs font-medium text-violet-700">Inclus</span>
                                 <CommissionIncluse c={p.commissionDetaillee} devise={groupePackage.devise} />
                               </td>
@@ -1371,65 +1465,65 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       {!collapsedGroups.annulation && (
                         <>
                           {/* Conditions enregistrées sur la ligne billet (repli sur la prospection pour la modif) */}
-                          <td className="px-4 py-3">{ligne.conditionModif || p?.conditionModif || '—'}</td>
-                          <td className="px-4 py-3">{ligne.conditionAnnul || '—'}</td>
+                          <td className="px-3 py-2">{ligne.conditionModif || p?.conditionModif || '—'}</td>
+                          <td className="px-3 py-2">{ligne.conditionAnnul || '—'}</td>
                         </>
                       )}
 
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2">
                         {ligne.prospectionLigne?.modePaiement}
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2">
                         <ServicesSpecifiquesCell 
                           services={ligne.prospectionLigne?.serviceProspectionLigne} 
                         />
                       </td>
 
-                      <td className="px-4 py-3 align-top">
+                      <td className="px-3 py-2 align-top">
                         <PassagersCell billets={ligne.billet} handleReporter={handleReporter} ligne={ligne} billetEntete={billet} />
                       </td>
 
                       {/* Preuves : devis (en-tête), acceptation de la résa par le client, capture du n° de résa */}
-                      <td className="px-4 py-3">
-                        <div className="flex flex-row gap-3">
+                      <td className="px-3 py-2">
+                        <div className="flex flex-row items-end gap-3">
                           {/* Refonte : plus de preuve sur le devis ; affichée seulement pour les anciens dossiers */}
                           {preuveClientDevis && (
                             <div>
-                              <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Devis client</p>
-                              <MiniaturePreuve chemin={preuveClientDevis} libelle="Preuve d'acceptation du devis" />
+                              <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400">Devis client</p>
+                              <MiniaturePreuve chemin={preuveClientDevis} libelle="Preuve d'acceptation du devis" taille="sm" />
                             </div>
                           )}
                           {ligne.documentEnvoyeClient && (
                             <div>
-                              <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Doc. envoyé</p>
-                              <MiniaturePreuve chemin={ligne.documentEnvoyeClient} libelle="Document envoyé au client" />
+                              <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400">Doc. envoyé</p>
+                              <MiniaturePreuve chemin={ligne.documentEnvoyeClient} libelle="Document envoyé au client" taille="sm" />
                             </div>
                           )}
                           <div>
-                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Accept. client</p>
-                            <MiniaturePreuve chemin={ligne.preuveAcceptationClient} libelle="Preuve d'acceptation de la réservation" />
+                            <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400">Accept. client</p>
+                            <MiniaturePreuve chemin={ligne.preuveAcceptationClient} libelle="Preuve d'acceptation de la réservation" taille="sm" />
                           </div>
                           <div>
-                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400" title="Facultative">N° résa (facult.)</p>
-                            <MiniaturePreuve chemin={ligne.preuveResa} libelle="Capture du n° de réservation" />
+                            <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400" title="Facultative">N° résa (facult.)</p>
+                            <MiniaturePreuve chemin={ligne.preuveResa} libelle="Capture du n° de réservation" taille="sm" />
                           </div>
                           <div>
-                            <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Achat</p>
-                            <MiniaturePreuve chemin={ligne.preuveAchat} libelle="Preuve d'achat (paiement à la compagnie)" />
+                            <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400">Achat</p>
+                            <MiniaturePreuve chemin={ligne.preuveAchat} libelle="Preuve d'achat (paiement à la compagnie)" taille="sm" />
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => setHistoriqueLigne(ligne)}
+                            className="inline-flex h-8 items-center gap-1 self-end rounded-md border border-slate-200 px-2 text-2xs font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                            title="Historique des fichiers : tous les fichiers de la ligne, y compris ceux qui ont été remplacés"
+                          >
+                            <History size={12} /> Historique
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setHistoriqueLigne(ligne)}
-                          className="mt-1.5 inline-flex items-center gap-1 text-2xs font-medium text-slate-500 hover:text-slate-800 hover:underline"
-                          title="Tous les fichiers de la ligne, y compris ceux qui ont été remplacés"
-                        >
-                          <History size={11} /> Historique des fichiers
-                        </button>
                       </td>
 
-                      <td className="px-4 py-3 text-center min-w-[220px]">
+                      <td className="px-3 py-2 text-center min-w-[220px]">
                         {ligne.demandeHotel && (
                           <Link to={lienDemandeHotel(ligne.demandeHotel.id)}
                             title={ligne.demandeHotel.assigneA ? `Agent hôtel : ${ligne.demandeHotel.assigneA.prenom} ${ligne.demandeHotel.assigneA.nom}` : "Voir la demande d'hôtel"}
@@ -1448,7 +1542,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             {actionsAilleurs(ligne)}
                           </span>
                         ) : (
-                        <div className="flex items-center justify-center gap-2 flex-wrap">
+                        <div className="flex items-center justify-center gap-2 flex-nowrap whitespace-nowrap">
 
                           {/* Retour d'un aller-retour : une seule réservation, confirmée et modifiée avec l'aller (même n° de réservation) */}
                           {ligne.billetLigneAllerId && (ligne.statut === 'CREER' || peutMettreAJourResa(billet, ligne)) && (
@@ -1537,12 +1631,15 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           {((peutMettreAJourResa(billet, ligne) && !ligne.billetLigneAllerId) || (!ligneDePackage && peutReprogrammer(billet, ligne) && ligne.statut !== 'CREER')) && (
                             <button
                               onClick={() => handleModifier(ligne)}
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white active:scale-95"
+                              title={aModifierOdoo ? `Odoo demande une correction${ligne.motifRejet ? ` : ${ligne.motifRejet}` : ''}. Modifiez la ligne, puis renvoyez-la.` : undefined}
+                              className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all active:scale-95 ${aModifierOdoo
+                                ? 'bg-amber-500 text-white border border-amber-600 shadow ring-2 ring-amber-300 hover:bg-amber-600'
+                                : 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white'}`}
                             >
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                               </svg>
-                              Modifier
+                              {aModifierOdoo ? 'Modifier (demandé par Odoo)' : 'Modifier'}
                             </button>
                           )}
 

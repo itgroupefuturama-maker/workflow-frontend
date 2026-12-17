@@ -69,7 +69,7 @@ export default function DemandeHotelForm({ billetLigneId, clientFactureId, onClo
   // Départ inconnu (pas de vol retour) : proposé par défaut au lendemain de l'arrivée, car la création
   // de la prospection hôtel en a besoin. Suit l'arrivée tant que l'agent ne l'a pas modifié.
   const [departParDefaut, setDepartParDefaut] = useState(false);
-  const responsableHotelId = responsableChoisi ?? (moduleHotel ? responsableParDefaut(moduleHotel.id) : '');
+  const responsableHotelId = responsableChoisi ?? (moduleHotel ? responsableParDefaut(moduleHotel.id, { agentEnPremier: false }) : '');
 
   useEffect(() => {
     let annule = false;
