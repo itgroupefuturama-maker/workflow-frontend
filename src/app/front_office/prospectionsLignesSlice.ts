@@ -233,7 +233,7 @@ export interface LigneAllerResume extends LigneRetourResume {
   montantTaxeAriary: number;
 }
 
-/** Saisie d'un retour : tout le reste (trajet inversé, classe, passagers, services…) vient de l'aller */
+/** Saisie d'un retour : tout le reste (trajet inversé, passagers, services…) vient de l'aller */
 export interface RetourPayload {
   dateHeureDepart: string;
   dateHeureArrive: string;
@@ -251,6 +251,9 @@ export interface RetourPayload {
   /** 2e tronçon propre au retour (le changement d'avion, lui, est celui de l'aller) */
   avionCorrespondance?: string | null;
   numeroVolCorrespondance?: string | null;
+  /** Propres au retour (2026-12-17_CLASSE_ET_PASSAGER_DU_RETOUR_REPONSE) ; absents = ceux de l'aller */
+  classe?: string;
+  typePassager?: string;
 }
 
 // Pour le state Redux (inchangé, mais typé plus strictement)

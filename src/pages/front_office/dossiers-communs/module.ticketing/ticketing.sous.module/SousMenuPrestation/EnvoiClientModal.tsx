@@ -8,6 +8,8 @@ import { envoyerReservationClient, type BilletEntete, type BilletLigne } from '.
 import type { DevisListItem } from '../../../module.pdf/pdf.generation/types/devis.types';
 import EnvoiDocumentModal from './EnvoiDocumentModal';
 
+const TAILLE_MAX_DOCUMENT = 5 * 1024 * 1024;
+
 export default function EnvoiClientModal({ reservation, lignes, document, onFermer, onEnvoye }: {
   reservation: BilletEntete;
   /** Lignes envoyées : confirmées (ou déjà envoyées, pour un nouvel envoi) */
@@ -21,8 +23,15 @@ export default function EnvoiClientModal({ reservation, lignes, document, onFerm
   const renvoi = lignes.every((l) => l.etape === 'ENVOYEE_CLIENT');
   const n = lignes.length;
 
-  const enregistrer = async () => {
-    const res = await dispatch(envoyerReservationClient({ billetId: reservation.id, billetLigneIds: lignes.map((l) => l.id) }));
+  const enregistrer = async (fichier: File | null) => {
+    // Document gardé sur les lignes et joint à la vente Odoo (2026-12-17_DOCUMENT_CLIENT_VERS_ODOO_REPONSE) ;
+    // au-delà de 5 Mo le serveur le refuserait : l'envoi est alors enregistré sans le document
+    let documentClient = fichier;
+    if (documentClient && documentClient.size > TAILLE_MAX_DOCUMENT) {
+      toast.warning('Document trop lourd (plus de 5 Mo) : l’envoi est enregistré sans lui. Choisissez « Simple » pour un document plus léger.');
+      documentClient = null;
+    }
+    const res = await dispatch(envoyerReservationClient({ billetId: reservation.id, billetLigneIds: lignes.map((l) => l.id), documentClient }));
     if (envoyerReservationClient.rejected.match(res)) {
       toast.error(`${res.payload?.message ?? "L'envoi n'a pas été enregistré"}. Le document est prêt : réessayez pour enregistrer l'envoi.`, 'Envoi au client');
       return false;
@@ -39,7 +48,8 @@ export default function EnvoiClientModal({ reservation, lignes, document, onFerm
       nomFichier={`${reservation.numeroBillet}.pdf`}
       messageDefaut={`Bonjour, voici le récapitulatif de votre réservation ${reservation.numeroBillet}.`}
       enregistrer={enregistrer}
-      note="L’envoi au client se fait hors de l’application (WhatsApp, e-mail). Ce bouton produit le document et enregistre la date et l’agent de l’envoi."
+      garderDocument
+      note="L’envoi au client se fait hors de l’application (WhatsApp, e-mail). Ce bouton produit le document et enregistre l’envoi ; le document est gardé sur les lignes et joint à la vente envoyée à Odoo."
       onFermer={onFermer}
       onTermine={onEnvoye}
       resume={

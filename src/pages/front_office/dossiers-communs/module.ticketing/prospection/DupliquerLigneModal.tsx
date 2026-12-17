@@ -92,6 +92,8 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
     aeroportDepartId: s(retour.aeroportDepartId), aeroportDepart: s(retour.aeroportDepart), terminalDepart: s(retour.terminalDepart),
     aeroportArriveeId: s(retour.aeroportArriveeId), aeroportArrivee: s(retour.aeroportArrivee), terminalArrivee: s(retour.terminalArrivee),
     avionCorrespondance: s(retour.avionCorrespondance), numeroVolCorrespondance: s(retour.numeroVolCorrespondance),
+    // Envoyés seulement s'ils changent : sinon le serveur garde ceux du retour copié (ou suit le nouvel aller)
+    classe: s(retour.classe), typePassager: s(retour.typePassager),
   } : saisieRetourVide()), [retour]);
 
   const [vol, setVol] = useState<SaisieVol | null>(null);
@@ -146,7 +148,13 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
   if (!ligne || !aller || !vol || !conditions || !initiale || !conditionsInitiales) return null;
 
   // Mise à jour fonctionnelle : plusieurs champs peuvent changer dans le même événement (devise + taux)
-  const setV = (champ: keyof SaisieVol, v: string) => setVol((p) => (p ? { ...p, [champ]: v } : p));
+  const setV = (champ: keyof SaisieVol, v: string) => {
+    // Classe / passager : le retour suit l'aller tant qu'il avait la même valeur (même règle que le serveur)
+    if ((champ === 'classe' || champ === 'typePassager') && vol && saisieRetour[champ] === vol[champ]) {
+      setSaisieRetour((r) => ({ ...r, [champ]: v }));
+    }
+    setVol((p) => (p ? { ...p, [champ]: v } : p));
+  };
   const setPlusieurs = (maj: Partial<SaisieVol>) => setVol((p) => (p ? { ...p, ...maj } : p));
 
   const valider = async (e: FormEvent) => {
@@ -351,6 +359,7 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
             <h3 className={titreCls}>Retour ({retour.numeroDosRef})</h3>
             <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={enCours}
               changementAvion={aUneEscale(vol) && vol.changementAvion === 'true'}
+              classeAller={vol.classe} typePassagerAller={vol.typePassager}
               finAller={vol.dateHeureArrive || vol.dateHeureDepart || null}
               trajet={{
                 villeDepart: aller.destinationVoyage?.ville, villeArrivee: aller.departVoyage?.ville,

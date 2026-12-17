@@ -1,7 +1,7 @@
 // utils/correctionLigne.ts
 //
 // Restriction des corrections (BACKEND_RESTRICTION_CORRECTIONS.md) :
-// - agent : correction libre pendant 1 h après la saisie, tant que rien n'est parti à Odoo (ou si Odoo a rejeté) ;
+// - agent : correction libre pendant 1 h après la saisie, tant que rien n'est parti à Odoo (ou si Odoo demande une modification) ;
 // - au-delà : demande de correction validée par un ADMIN (qui ouvre une nouvelle fenêtre d'1 h) ;
 // - ADMIN : correction directe ;
 // - achat validé par Odoo : aucune correction (reprogrammation / annulation).
@@ -29,11 +29,15 @@ const heure = (d: Date) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minu
 export function etatCorrection(ligne: BilletLigne, type: TypeCorrection, estAdmin: boolean, maintenant = new Date()): EtatCorrection {
   const etatOdoo = ligne.etatOdoo ?? 'AUCUN';
 
+  // Refus définitif d'Odoo (2026-12-17) : la ligne ne se corrige plus, même par un administrateur
+  if (etatOdoo === 'REJETE' || ligne.etape === 'CONFIRMATION_REFUSEE') {
+    return { mode: 'INTERDIT', raison: 'Refusée définitivement par Odoo : elle ne se corrige plus, annulez-la' };
+  }
   if (type === 'NUMEROS_BILLET' && ligne.statut === 'CLOTURER' && etatOdoo === 'VALIDE') {
     return { mode: 'INTERDIT', raison: 'Achat validé par Odoo : utilisez la reprogrammation ou l\'annulation' };
   }
   if (estAdmin) return { mode: 'ADMIN', raison: 'Correction directe (administrateur)' };
-  if (etatOdoo === 'REJETE') return { mode: 'LIBRE', raison: 'Envoi rejeté par Odoo : correction autorisée' };
+  if (etatOdoo === 'A_MODIFIER') return { mode: 'LIBRE', raison: 'Odoo demande une modification : correction autorisée' };
 
   if (ligne.correctionAutoriseeJusquA) {
     const fin = new Date(ligne.correctionAutoriseeJusquA);

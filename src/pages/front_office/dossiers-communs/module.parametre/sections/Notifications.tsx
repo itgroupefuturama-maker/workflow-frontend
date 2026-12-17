@@ -16,14 +16,15 @@ const PAGE = 50;          // notifications chargées par palier
 const LIMITE_MAX = 200;   // maximum accepté par l'API (/notifications/me?limit=…)
 
 type Onglet = 'toutes' | 'nonLues';
-type Categorie = 'toutes' | 'ventes' | 'achats' | 'factures' | 'rejets';
+type Categorie = 'toutes' | 'ventes' | 'achats' | 'factures' | 'aModifier' | 'rejets';
 
 const CATEGORIES: { id: Categorie; label: string; types: string[] }[] = [
   { id: 'toutes',   label: 'Toutes',   types: [] },
   { id: 'ventes',   label: 'Ventes',   types: ['BILLET_VENTE_VALIDEE'] },
   { id: 'achats',   label: 'Achats',   types: ['BILLET_ACHAT_VALIDE'] },
   { id: 'factures', label: 'Factures', types: ['BILLET_FACTURE_EMISE', 'BILLET_FACTURE_REGLEE'] },
-  { id: 'rejets',   label: 'Rejets',   types: ['BILLET_VENTE_REJETEE', 'BILLET_ACHAT_REJETE'] },
+  { id: 'aModifier', label: 'À modifier', types: ['BILLET_VENTE_A_MODIFIER', 'BILLET_ACHAT_A_MODIFIER'] },
+  { id: 'rejets',   label: 'Refus',    types: ['BILLET_VENTE_REJETEE', 'BILLET_ACHAT_REJETE'] },
 ];
 
 // ── Dates ─────────────────────────────────────────────────────────────────────

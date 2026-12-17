@@ -7,6 +7,11 @@ import { ArrowRight } from 'lucide-react';
 import { controlerDatesVol, minArrivee } from './datesVol';
 import { versSaisieLocale, type SaisieRetour } from './retour';
 import { ChampAeroportTerminal, ChampChangementAvion, useAeroportsDeVille } from './AeroportsLigne';
+import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
+
+const OPTIONS_PASSAGER = [
+  { value: 'ADULTE', label: 'Adulte' }, { value: 'ENFANT', label: 'Enfant' }, { value: 'BEBE', label: 'Bébé' },
+];
 
 /** Trajet du retour, déjà inversé par rapport à l'aller */
 export interface TrajetRetour {
@@ -28,6 +33,9 @@ interface Props {
   disabled?: boolean;
   /** L'aller a un changement d'avion à l'escale : le retour saisit son propre 2e tronçon */
   changementAvion?: boolean;
+  /** Classe et type de passager de l'aller : signalés quand ceux du retour en diffèrent */
+  classeAller?: string | null;
+  typePassagerAller?: string | null;
 }
 
 const focusCls = 'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
@@ -35,7 +43,7 @@ const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 te
 const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
 const requis = <span className="text-red-500">*</span>;
 
-export default function ChampsRetour({ value, onChange, trajet, finAller, disabled, changementAvion }: Props) {
+export default function ChampsRetour({ value, onChange, trajet, finAller, disabled, changementAvion, classeAller, typePassagerAller }: Props) {
   const set = (champ: keyof SaisieRetour, v: string) => onChange({ ...value, [champ]: v });
   const ctrl = controlerDatesVol(value.dateHeureDepart, value.dateHeureArrive);
   // ISO du backend → heure locale ; une valeur datetime-local (« AAAA-MM-JJTHH:mm ») est déjà au bon format
@@ -50,7 +58,7 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
         <span className="font-medium">{trajet.villeDepart || '—'}</span>
         <ArrowRight size={14} className="text-slate-400" aria-hidden="true" />
         <span className="font-medium">{trajet.villeArrivee || '—'}</span>
-        <span className="text-xs text-slate-400">· trajet inversé de l'aller ; classe, passagers et services repris de l'aller</span>
+        <span className="text-xs text-slate-400">· trajet inversé de l'aller ; passagers et services repris de l'aller</span>
       </div>
       {/* Colonnes selon la largeur du bloc (modal étroite ou large), pas celle de l'écran */}
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 @sm:grid-cols-2 @2xl:grid-cols-4">
@@ -77,6 +85,24 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
           {ctrl.niveau !== 'ok' && (
             <p className={`mt-1 text-2xs ${ctrl.niveau === 'erreur' ? 'text-red-600' : 'text-amber-700'}`}>{ctrl.message}</p>
           )}
+        </div>
+        <div>
+          <label className={labelCls}>Classe du retour</label>
+          <select value={value.classe} disabled={disabled} onChange={(e) => set('classe', e.target.value)} className={inputCls}>
+            {!value.classe && <option value="">Comme l'aller</option>}
+            {OPTIONS_CLASSE_VOL.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+          {!!classeAller && !!value.classe && value.classe !== classeAller && <p className="mt-1 text-2xs text-amber-700">Différente de l'aller</p>}
+        </div>
+        <div>
+          <label className={labelCls}>Passager du retour</label>
+          <select value={value.typePassager} disabled={disabled} onChange={(e) => set('typePassager', e.target.value)} className={inputCls}>
+            {!value.typePassager && <option value="">Comme l'aller</option>}
+            {/* Type propre à la ligne (ex. JEUNE) gardé même s'il n'est pas dans la liste courte */}
+            {value.typePassager && !OPTIONS_PASSAGER.some((o) => o.value === value.typePassager) && <option value={value.typePassager}>{value.typePassager}</option>}
+            {OPTIONS_PASSAGER.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          {!!typePassagerAller && !!value.typePassager && value.typePassager !== typePassagerAller && <p className="mt-1 text-2xs text-amber-700">Différent de l'aller</p>}
         </div>
         <div>
           <label className={labelCls}>Aéroport départ retour</label>

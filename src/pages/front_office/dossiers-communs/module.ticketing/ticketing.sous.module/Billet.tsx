@@ -509,6 +509,10 @@ const Billet = ({ billetEnteteId: idIntegre, integre = false, mode, onEnvoyerCli
         // Lignes pas encore acceptées par le client : décochées, l'agent note d'abord l'accord
         if (e.lignes?.length) setLignesAConfirmer((prev) => new Set([...prev].filter((id) => !e.lignes!.includes(id))));
         toast.error(`${e.message} Notez d'abord l'accord du client (bouton « Accord du client » de la réservation).`, 'Accord du client manquant');
+      } else if (e?.code === 'LIGNE_REJETEE_ODOO') {
+        // Refus définitif d'Odoo (2026-12-17) : décochées, ces lignes ne peuvent plus qu'être annulées
+        if (e.lignes?.length) setLignesAConfirmer((prev) => new Set([...prev].filter((id) => !e.lignes!.includes(id))));
+        toast.error(`${e.message} Annulez ces lignes (elles ne peuvent plus être renvoyées).`, 'Refusée par Odoo');
       } else if ((e?.code === 'RETOUR_INCOMPLET' || e?.code === 'GROUPE_PACKAGE_INCOMPLET') && e.lignes?.length) {
         setLignesAConfirmer((prev) => new Set([...prev, ...e.lignes!]));
         toast.error(`${e.message} Les lignes manquantes ont été cochées.`, 'Confirmation incomplète');

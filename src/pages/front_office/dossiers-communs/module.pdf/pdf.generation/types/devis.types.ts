@@ -122,6 +122,8 @@ export interface DevisLigne {
   // Escale avec changement d'avion (2026-12-16_ESCALE_CHANGEMENT_AVION)
   aeroportEscale?: string | null;
   changementAvion?: boolean | null;
+  /** Réservation : noms des passagers de la ligne (« NOM Prénom ») ; absent sur un devis */
+  passagers?: string[] | null;
   avionCorrespondance?: string | null;
   numeroVolCorrespondance?: string | null;
   devise: string;

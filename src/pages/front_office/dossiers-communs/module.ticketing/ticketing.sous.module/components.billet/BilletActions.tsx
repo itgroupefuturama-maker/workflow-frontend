@@ -118,7 +118,6 @@ export const BilletActions = ({
       <div className="flex flex-col items-end gap-0.5 mr-1">
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${CLASSES_TON[etatDossier.ton]}`}>
           {etatDossier.texte}
-          {billet?.etatOdoo === 'REJETE' && <span className="font-medium">· À corriger</span>}
         </span>
         {resume && <span className="text-2xs text-slate-500">{resume}</span>}
       </div>

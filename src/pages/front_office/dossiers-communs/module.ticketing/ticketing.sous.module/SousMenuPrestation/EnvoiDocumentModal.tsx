@@ -34,7 +34,7 @@ const choixCls = (actif: boolean) =>
 
 export default function EnvoiDocumentModal({
   titre, sousTitre, resume, document, nomFichier, messageDefaut, enregistrer, enregistrementLibelle = "enregistrer l'envoi",
-  note, onFermer, onTermine,
+  note, onFermer, onTermine, garderDocument = false,
 }: {
   titre: string;
   sousTitre?: string;
@@ -45,8 +45,11 @@ export default function EnvoiDocumentModal({
   nomFichier: string;
   /** Texte pré-rempli dans la conversation WhatsApp */
   messageDefaut: string;
-  /** Enregistre l'envoi côté serveur après la production du document ; renvoie false en cas d'échec */
-  enregistrer?: () => Promise<boolean>;
+  /** Enregistre l'envoi côté serveur après la production du document ; renvoie false en cas d'échec.
+   *  `fichier` : le document produit (PDF, ou PNG pour WhatsApp / image), si `garderDocument` */
+  enregistrer?: (fichier: File | null) => Promise<boolean>;
+  /** Produit aussi le document en fichier pour `enregistrer` (réservation : joint à la vente Odoo) */
+  garderDocument?: boolean;
   /** Fin du libellé du bouton (« enregistrer l'envoi ») ; sans `enregistrer`, le bouton ne le mentionne pas */
   enregistrementLibelle?: string;
   note?: ReactNode;
@@ -54,7 +57,7 @@ export default function EnvoiDocumentModal({
   /** Document produit (et envoi enregistré s'il y a lieu) */
   onTermine: () => void;
 }) {
-  const { generate, image } = useDevisPdf();
+  const { generate, image, fichier } = useDevisPdf();
   const whatsappDossier = useSelector((s: RootState) => s.dossierCommun.currentClientFactureId?.whatsapp ?? '');
   const [variante, setVariante] = useState<VarianteDevisPdf>('simple');
   const [format, setFormat] = useState<Format>(whatsappDossier ? 'whatsapp' : 'pdf');
@@ -90,7 +93,11 @@ export default function EnvoiDocumentModal({
           : 'Image téléchargée : joignez-la dans la conversation WhatsApp, puis envoyez.', 'WhatsApp');
       } else if (!(await image(document, 'client', variante, format === 'image' ? 'telecharger' : 'copier', nomFichier))) return;
 
-      if (enregistrer && !(await enregistrer())) return;
+      // Même version (simple / détaillée) et même format que ce que reçoit le client
+      const doc = enregistrer && garderDocument
+        ? await fichier(document, 'client', variante, format === 'pdf' ? 'pdf' : 'png', nomFichier)
+        : null;
+      if (enregistrer && !(await enregistrer(doc))) return;
       if (lienNonOuvert) setLienBloque(lienNonOuvert);
       else onTermine();
     } finally {

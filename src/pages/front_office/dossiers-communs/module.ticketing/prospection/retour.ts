@@ -22,12 +22,15 @@ export interface SaisieRetour {
   // 2e tronçon du retour (si l'aller a un changement d'avion à l'escale)
   avionCorrespondance: string;
   numeroVolCorrespondance: string;
+  // Classe et type de passager du retour : ceux de l'aller par défaut, modifiables (ex. retour en Business)
+  classe: string;
+  typePassager: string;
 }
 
 export const saisieRetourVide = (): SaisieRetour => ({
   dateHeureDepart: '', dateHeureArrive: '', numeroVol: '', avion: '', dureeVol: '', dureeEscale: '',
   aeroportDepartId: '', aeroportDepart: '', terminalDepart: '', aeroportArriveeId: '', aeroportArrivee: '', terminalArrivee: '',
-  avionCorrespondance: '', numeroVolCorrespondance: '',
+  avionCorrespondance: '', numeroVolCorrespondance: '', classe: '', typePassager: '',
 });
 
 /** Champs d'aéroport de l'aller (ligne ou saisie) */
@@ -91,6 +94,9 @@ export const versPayloadRetour = (s: SaisieRetour): RetourPayload => ({
   // 2e tronçon (ignoré par le serveur si l'aller n'a pas de changement d'avion)
   ...(s.avionCorrespondance.trim() ? { avionCorrespondance: s.avionCorrespondance.trim() } : {}),
   ...(s.numeroVolCorrespondance.trim() ? { numeroVolCorrespondance: s.numeroVolCorrespondance.trim() } : {}),
+  // Classe / passager du retour (absents = ceux de l'aller côté serveur)
+  ...(s.classe ? { classe: s.classe } : {}),
+  ...(s.typePassager ? { typePassager: s.typePassager } : {}),
 });
 
 /** Raison pour laquelle une ligne ne peut pas recevoir de retour (null = possible) */
@@ -105,17 +111,19 @@ export function raisonSansRetour(l: ProspectionLigne): string | null {
 
 
 /**
- * Durées et aéroports du retour repris de l'aller (même trajet en sens inverse) : chaque champ suit l'aller tant
+ * Durées, aéroports, classe et type de passager du retour repris de l'aller (même trajet en sens inverse) : chaque champ suit l'aller tant
  * que l'agent ne l'a pas changé sur le retour (champ vide ou égal à la dernière valeur reprise).
  */
 export function useDureesRetourSuiventAller(
-  aller: ({ dureeVol?: string | null; dureeEscale?: string | null } & AeroportsAller) | null | undefined,
+  aller: ({ dureeVol?: string | null; dureeEscale?: string | null; classe?: string | null; typePassager?: string | null } & AeroportsAller) | null | undefined,
   retour: SaisieRetour | null | undefined,
   setRetour: (maj: (r: SaisieRetour) => SaisieRetour) => void,
 ) {
   const valeurs: Partial<Record<keyof SaisieRetour, string>> = {
     dureeVol: aller?.dureeVol ?? '',
     dureeEscale: aller?.dureeEscale ?? '',
+    classe: aller?.classe ?? '',
+    typePassager: aller?.typePassager ?? '',
     ...aeroportsRetourDepuisAller(aller),
   };
   const reprises = useRef<Partial<Record<keyof SaisieRetour, string>>>({});

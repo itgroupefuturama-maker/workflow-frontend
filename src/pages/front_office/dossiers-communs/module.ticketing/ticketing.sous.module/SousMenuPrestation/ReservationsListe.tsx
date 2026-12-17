@@ -27,7 +27,9 @@ const COMPTEURS: { cle: keyof CompteursReservation; libelle: string; cls: string
   // Ordre du 2026-12-11 : client d'abord, puis Odoo, puis émission
   { cle: 'pretes', libelle: 'à envoyer au client', cls: 'bg-cyan-50 text-cyan-700 ring-cyan-200' },
   { cle: 'envoyeesClient', libelle: "attente de l'accord du client", cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  // Compte aussi les lignes « à modifier » par Odoo (à corriger puis renvoyer) — 2026-12-17
   { cle: 'accepteesClient', libelle: 'à envoyer à Odoo', cls: 'bg-blue-50 text-blue-700 ring-blue-200' },
+  { cle: 'refuseesOdoo', libelle: 'refusées par Odoo, à annuler', cls: 'bg-red-50 text-red-700 ring-red-200' },
   { cle: 'confirmationEnAttente', libelle: "attente d'Odoo", cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
   { cle: 'valideesOdoo', libelle: 'à transformer en émission', cls: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
   { cle: 'aEmettre', libelle: 'dans Émission', cls: 'bg-violet-50 text-violet-700 ring-violet-200' },
@@ -59,6 +61,10 @@ const reservationPourPdf = (r: BilletEntete, seulement?: BilletLigne[]): DevisLi
     return {
       ...p,
       numeroDosRef: `${l.referenceLine}${l.reservation ? ` · PNR ${l.reservation}` : ''}`,
+      // Noms des passagers de la ligne (« NOM Prénom »), affichés sous chaque vol
+      passagers: (l.billet ?? [])
+        .map((b) => [b.clientbeneficiaireInfo?.nom?.trim().toUpperCase(), b.clientbeneficiaireInfo?.prenom?.trim()].filter(Boolean).join(' '))
+        .filter(Boolean),
       montantBilletClientDevise: pick('puResaMontantBilletClientDevise', 'montantBilletClientDevise'),
       montantServiceClientDevise: pick('puResaMontantServiceClientDevise', 'montantServiceClientDevise'),
       montantPenaliteClientDevise: pick('puResaMontantPenaliteClientDevise', 'montantPenaliteClientDevise'),
@@ -276,6 +282,11 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
                               ligneId={!l.billetLigneAllerId && l.statut !== 'ANNULER' ? l.id : undefined} onModifiee={apresAction} /></td>
                           <td className="px-4 py-2">
                             <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-2xs font-semibold ${CLASSES_TON[lib.ton]}`}>{lib.texte}</span>
+                            {/* Document envoyé au client (gardé par le serveur, joint à la vente Odoo) */}
+                            {l.documentEnvoyeClient && (
+                              <a href={urlFichier(l.documentEnvoyeClient)} target="_blank" rel="noopener noreferrer"
+                                className="ml-2 whitespace-nowrap text-2xs font-medium text-blue-700 hover:underline">Document envoyé</a>
+                            )}
                             {/* Accord du client : date, agent et preuve facultative */}
                             {l.accepteeClientAt && (
                               <span className="ml-2 whitespace-nowrap text-2xs text-slate-500"

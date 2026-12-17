@@ -1811,6 +1811,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   </h3>
                                   <ChampsRetour value={newLine.saisieRetour} disabled={newLine.isSaving}
                                     changementAvion={aUneEscale(newLine) && !!newLine.changementAvion}
+                                    classeAller={newLine.classe} typePassagerAller={newLine.typePassager}
                                     onChange={(v) => updateNewLineField('saisieRetour', v)}
                                     finAller={newLine.dateHeureArrive || newLine.dateHeureDepart || null}
                                     trajet={{

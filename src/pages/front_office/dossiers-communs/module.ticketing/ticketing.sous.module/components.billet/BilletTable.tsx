@@ -1114,11 +1114,11 @@ const BilletTable: React.FC<BilletTableProps> = ({
                         })}
                         {/* Nature de la ligne (ne change pas) : Initiale / Modification / Frais d'annulation */}
                         {libelleNature(ligne) && <p className="mt-1 text-2xs text-slate-500">{libelleNature(ligne)}</p>}
-                        {ligne.etatOdoo === 'REJETE' && ligne.motifRejet && (
-                          <p className="mt-1 text-2xs text-red-600 text-left max-w-[220px]">
+                        {(ligne.etatOdoo === 'REJETE' || ligne.etatOdoo === 'A_MODIFIER') && ligne.motifRejet && (
+                          <p className={`mt-1 text-2xs text-left max-w-[220px] ${ligne.etatOdoo === 'REJETE' ? 'text-red-600' : 'text-amber-700'}`}>
                             {ligne.motifRejet}
                             {ligne.rejeteAt && (
-                              <span className="text-red-400"> — {new Date(ligne.rejeteAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                              <span className="opacity-70"> — {new Date(ligne.rejeteAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
                             )}
                           </p>
                         )}
@@ -1398,6 +1398,12 @@ const BilletTable: React.FC<BilletTableProps> = ({
                             <div>
                               <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Devis client</p>
                               <MiniaturePreuve chemin={preuveClientDevis} libelle="Preuve d'acceptation du devis" />
+                            </div>
+                          )}
+                          {ligne.documentEnvoyeClient && (
+                            <div>
+                              <p className="mb-1 text-2xs font-medium uppercase tracking-wide text-slate-400">Doc. envoyé</p>
+                              <MiniaturePreuve chemin={ligne.documentEnvoyeClient} libelle="Document envoyé au client" />
                             </div>
                           )}
                           <div>

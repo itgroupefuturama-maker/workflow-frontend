@@ -354,6 +354,12 @@ const texteChangementAvion = (l: DevisLigne, court = false) => {
   return `${court ? 'Chgt d\'avion' : 'Changement d\'avion'}${avion}${vol}`;
 };
 
+/** « Passager : RAKOTO Jean » / « Passagers : A, B » ('' sans passagers : devis) */
+const textePassagers = (l: DevisLigne) => {
+  const noms = (l.passagers ?? []).map((x) => t(x, '')).filter(Boolean);
+  return noms.length ? `${noms.length > 1 ? 'Passagers' : 'Passager'} : ${noms.join(', ')}` : '';
+};
+
 /** Retour d'un aller-retour : pas de prix propre (« Inclus dans l'aller » au lieu de « 0 Ar ») */
 const estRetour = (l: DevisLigne) => l.typeTrajet === 'RETOUR' || !!l.ligneAllerId;
 const INCLUS = 'Inclus';
@@ -724,6 +730,21 @@ function bandeConditions(ctx: Ctx, texte: string) {
   ctx.y += h + 4;
 }
 
+/** Noms des passagers sous la carte d'un vol (réservation) */
+function bandePassagers(ctx: Ctx, texte: string) {
+  const { doc } = ctx;
+  font(doc, 7.8, 'bold', C.ink);
+  const lignes = doc.splitTextToSize(texte, CW - 8) as string[];
+  const h = lignes.length * 3.6 + 3;
+  ensure(ctx, h + 3);
+  ctx.y -= 2; // collée à la carte du vol
+  fillC(doc, C.soft);
+  doc.roundedRect(M, ctx.y, CW, h, 1.5, 1.5, 'F');
+  let y = ctx.y + 4.2;
+  lignes.forEach(x => { doc.text(x, M + 4, y); y += 3.6; });
+  ctx.y += h + 4;
+}
+
 // --- Sous-total d'une compagnie --------------------------------------
 function sousTotal(ctx: Ctx, g: GroupeCompagnie) {
   const { doc } = ctx;
@@ -911,7 +932,9 @@ function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number, lignesGroupe: Dev
     : [];
   // Escale (et changement d'avion) : petite ligne à part, la ligne de résumé serait trop longue
   const ligneEscale = [texteEscale(l), texteChangementAvion(l)].filter(Boolean).join('  ·  ');
-  const decalage = ligneEscale ? 3.5 : 0;
+  // Réservation : noms des passagers sur leur propre ligne
+  const passagers = textePassagers(l);
+  const decalage = (ligneEscale ? 3.5 : 0) + (passagers ? 3.5 : 0);
   // Conditions tarifaires de cet itinéraire, sous ses services
   font(doc, 7.4, 'bold', C.amber);
   const conditions = conditionsDuVol(l, lignesGroupe);
@@ -952,6 +975,10 @@ function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number, lignesGroupe: Dev
   if (ligneEscale) {
     font(doc, 7.4, l.changementAvion ? 'bold' : 'normal', l.changementAvion ? C.amber : C.muted);
     doc.text(fit(doc, ligneEscale, CW - 60), M + 2, y + 14);
+  }
+  if (passagers) {
+    font(doc, 7.6, 'bold', C.ink);
+    doc.text(fit(doc, passagers, CW - 60), M + 2, y + 14 + (ligneEscale ? 3.5 : 0));
   }
 
   if (ctx.direction && !estRetour(l)) {
@@ -1069,6 +1096,8 @@ export function generateDevisPdf(
       section(ctx, g.nom, `${g.lignes.length} vol${g.lignes.length > 1 ? 's' : ''}`);
       g.lignes.forEach((l, i) => {
         flightCard(ctx, l, i, g.lignes.length);
+        const passagers = textePassagers(l);
+        if (passagers) bandePassagers(ctx, passagers);
         const conditions = conditionsDuVol(l, g.lignes);
         if (conditions) bandeConditions(ctx, conditions);
       });

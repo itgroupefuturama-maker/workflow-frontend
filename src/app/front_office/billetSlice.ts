@@ -79,6 +79,8 @@ export interface CompteursReservation {
   envoyeesClient?: number;
   /** Acceptées par le client, à envoyer à Odoo */
   accepteesClient?: number;
+  /** Refusées définitivement par Odoo (CONFIRMATION_REFUSEE), à annuler */
+  refuseesOdoo?: number;
   /** Vente validée par Odoo, à transformer en émission */
   valideesOdoo?: number;
   aEmettre: number;
@@ -218,7 +220,9 @@ export interface ServiceProspectionLigne {
 
 // Réponse d'Odoo à l'étape en cours de la ligne (vente si FAIT, achat si CLOTURER) ; repart à AUCUN
 // quand le statut change. Sur l'entête : agrégat des lignes. Calculé par le backend, jamais écrit par le front.
-export type EtatOdoo = 'AUCUN' | 'ENVOYE' | 'VALIDE' | 'REJETE';
+// A_MODIFIER : Odoo demande une correction (la ligne se corrige puis se renvoie) ; REJETE : refus définitif,
+// la ligne ne se corrige ni ne se renvoie plus, il faut l'annuler (2026-12-17_ODOO_A_MODIFIER_REFUS_DEFINITIF).
+export type EtatOdoo = 'AUCUN' | 'ENVOYE' | 'VALIDE' | 'A_MODIFIER' | 'REJETE';
 
 // Compteurs par état de ligne (statut × etatOdoo), renvoyés avec l'entête
 export interface ResumeLignes {
@@ -226,11 +230,17 @@ export interface ResumeLignes {
   aReserver: number;
   aApprouver: number;
   venteEnAttente: number;
+  /** Refus définitifs d'Odoo seulement (à annuler) */
   venteRejetee: number;
+  /** Odoo demande une correction de la vente */
+  venteAModifier?: number;
   aSaisir: number;
   aEmettre: number;
   achatEnAttente: number;
+  /** Refus définitifs d'Odoo seulement (à annuler) */
   achatRejete: number;
+  /** Odoo demande une correction de l'achat */
+  achatAModifier?: number;
   emises: number;
   /** Lignes annulées (statut ANNULER) */
   annulees: number;
@@ -280,7 +290,7 @@ export interface Facture extends FactureResume {
 
 /** Étape d'une ligne dans le nouveau processus (refonte §3.3) */
 export type EtapeLigne =
-  | 'A_CONFIRMER' | 'PRETE' | 'CONFIRMATION_EN_ATTENTE' | 'CONFIRMATION_REFUSEE'
+  | 'A_CONFIRMER' | 'PRETE' | 'CONFIRMATION_EN_ATTENTE' | 'CONFIRMATION_A_MODIFIER' | 'CONFIRMATION_REFUSEE'
   | 'VALIDEE_ODOO' | 'ENVOYEE_CLIENT' | 'ACCEPTEE_CLIENT'
   | 'A_EMETTRE' | 'EMISSION_EN_ATTENTE' | 'EMISE' | 'ANNULEE' | 'REMPLACEE';
 
@@ -314,7 +324,7 @@ export interface BilletLigne {
   emissionDirecte?: boolean;
   emissionDirecteAt?: string | null;
   emissionDirecteParId?: string | null;
-  // Dernier rejet d'Odoo
+  // Dernière réponse « à modifier » ou « rejeté » d'Odoo
   motifRejet?: string | null;
   rejeteAt?: string | null;
   odooSaleId?: string | null;
@@ -394,6 +404,9 @@ export interface BilletLigne {
   preuveResa: string;
   /** Preuve d'acceptation de la réservation par le client (null sur les anciennes lignes) */
   preuveAcceptationClient?: string | null;
+  /** Document (PDF ou image) envoyé au client à « Envoyer au client », joint à la vente Odoo ; effacé si la ligne
+   *  confirmée est modifiée (2026-12-17_DOCUMENT_CLIENT_VERS_ODOO_REPONSE). Ouvrir par urlFichier. */
+  documentEnvoyeClient?: string | null;
   /** Justificatif du paiement à la compagnie, joint à l'achat (null tant que la ligne n'est pas achetée) */
   preuveAchat?: string | null;
   // Restriction des corrections (BACKEND_RESTRICTION_CORRECTIONS.md)
@@ -829,11 +842,20 @@ const erreurEtape = (err: any, defaut: string): ErreurConfirmation => {
 /** « Envoyer au client » (ordre du 2026-12-11) : lignes PRETE → ENVOYEE_CLIENT (renvoi possible). Sans liste : toutes. */
 export const envoyerReservationClient = createAsyncThunk<
   BilletEntete,
-  { billetId: string; billetLigneIds?: string[] },
+  /** documentClient : PDF ou image envoyé au client (5 Mo max), gardé sur les lignes et joint à la vente Odoo */
+  { billetId: string; billetLigneIds?: string[]; documentClient?: File | null },
   { rejectValue: ErreurConfirmation }
->('billet/envoyerClient', async ({ billetId, billetLigneIds }, { rejectWithValue }) => {
+>('billet/envoyerClient', async ({ billetId, billetLigneIds, documentClient }, { rejectWithValue }) => {
   try {
-    const response = await axios.put(`/billet/${billetId}/envoyer-client`, billetLigneIds?.length ? { billetLigneIds } : {});
+    let response;
+    if (documentClient) {
+      const fd = new FormData();
+      if (billetLigneIds?.length) fd.append('billetLigneIds', JSON.stringify(billetLigneIds));
+      fd.append('documentClient', documentClient);
+      response = await axios.put(`/billet/${billetId}/envoyer-client`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+    } else {
+      response = await axios.put(`/billet/${billetId}/envoyer-client`, billetLigneIds?.length ? { billetLigneIds } : {});
+    }
     if (response.data?.success === false) throw new Error(response.data?.message || "L'envoi au client n'a pas été enregistré");
     return (response.data?.data ?? response.data) as BilletEntete;
   } catch (err: any) {

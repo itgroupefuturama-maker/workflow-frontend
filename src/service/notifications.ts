@@ -1,4 +1,4 @@
-import { BedDouble, CircleCheck, CircleX, CreditCard, Receipt, Ticket, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { BedDouble, CircleCheck, CircleX, CreditCard, PencilLine, Receipt, Ticket, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { lienDemandeHotel } from '../app/front_office/demandeHotel';
 // Notifications structurées et événements socket temps réel — voir FRONTEND_PROMPT_NOTIFICATIONS_ODOO_BILLET.md
 
@@ -7,6 +7,9 @@ export type NotificationType =
   | 'BILLET_ACHAT_VALIDE'
   | 'BILLET_VENTE_REJETEE'
   | 'BILLET_ACHAT_REJETE'
+  // Odoo demande une correction (2026-12-17_ODOO_A_MODIFIER_REFUS_DEFINITIF) ; REJETEE = refus définitif
+  | 'BILLET_VENTE_A_MODIFIER'
+  | 'BILLET_ACHAT_A_MODIFIER'
   | 'BILLET_FACTURE_EMISE'
   | 'BILLET_FACTURE_REGLEE'
   // Demandes d'hôtel depuis une ligne de billet (FRONTEND_PROMPT_DEMANDE_HOTEL.md §6)
@@ -43,7 +46,7 @@ export interface NotificationBilletData {
 export interface NotificationBilletLigne {
   billetLigneId: string;
   referenceLigne: string;
-  decision: 'VALIDE' | 'REJETE';
+  decision: 'VALIDE' | 'A_MODIFIER' | 'REJETE';
   statut: string;
   etatOdoo: string;
   motif: string | null;
@@ -84,6 +87,8 @@ export const ICONE_NOTIFICATION: Record<string, { icon: LucideIcon; className: s
   BILLET_ACHAT_VALIDE: { icon: Ticket, className: 'text-indigo-600' },
   BILLET_VENTE_REJETEE: { icon: CircleX, className: 'text-red-600' },
   BILLET_ACHAT_REJETE: { icon: CircleX, className: 'text-red-600' },
+  BILLET_VENTE_A_MODIFIER: { icon: PencilLine, className: 'text-amber-600' },
+  BILLET_ACHAT_A_MODIFIER: { icon: PencilLine, className: 'text-amber-600' },
   BILLET_FACTURE_EMISE: { icon: Receipt, className: 'text-blue-600' },
   BILLET_FACTURE_REGLEE: { icon: Wallet, className: 'text-amber-600' },
   HOTEL_DEMANDE_CREEE: { icon: BedDouble, className: 'text-emerald-600' },

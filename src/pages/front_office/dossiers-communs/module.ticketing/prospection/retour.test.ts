@@ -21,3 +21,17 @@ describe('aéroports du retour', () => {
     expect('aeroportArriveeId' in p).toBe(false);
   });
 });
+
+describe('retour : classe et type de passager propres (2026-12-17)', () => {
+  it("absents tant qu'ils ne sont pas renseignés : le serveur reprend ceux de l'aller", () => {
+    const p = versPayloadRetour(base);
+    expect(p).not.toHaveProperty('classe');
+    expect(p).not.toHaveProperty('typePassager');
+  });
+
+  it('envoyés quand ils sont renseignés', () => {
+    const p = versPayloadRetour({ ...base, classe: 'BUSINESS', typePassager: 'ENFANT' });
+    expect(p.classe).toBe('BUSINESS');
+    expect(p.typePassager).toBe('ENFANT');
+  });
+});

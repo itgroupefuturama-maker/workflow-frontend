@@ -113,7 +113,26 @@ export const useDevisPdf = () => {
     }
   };
 
-  return { generate, preview, image, loading };
+  /** Même document en fichier (PDF ou PNG), pour le garder côté serveur (document envoyé au client) */
+  const fichier = async (
+    data: DevisListItem,
+    audience: PdfAudience,
+    variante: VarianteDevisPdf,
+    type: 'pdf' | 'png',
+    filename?: string,
+  ): Promise<File | null> => {
+    const base = (filename ?? `${data.reference}.pdf`).replace(/\.pdf$/i, '');
+    try {
+      const doc = creer(data, audience, variante);
+      if (!doc) return null;
+      if (type === 'pdf') return new File([doc.output('blob')], `${base}.pdf`, { type: 'application/pdf' });
+      return new File([await pdfVersPng(doc)], `${base}.png`, { type: 'image/png' });
+    } catch {
+      return null;
+    }
+  };
+
+  return { generate, preview, image, fichier, loading };
 };
 
 // Dans hooks/usePdfGenerator.ts — remplacer useAttestationPdf
