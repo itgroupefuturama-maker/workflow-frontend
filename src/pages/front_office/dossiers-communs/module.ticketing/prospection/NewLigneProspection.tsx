@@ -6,7 +6,7 @@ import type { ItineraireCascade } from "../../../../../hooks/useItineraireCascad
 
 import { fmtAriary, fmtCredit, fmtDevise, fmtNombre } from '../../../../../utils/format';
 import { libelleTypeVol } from './conditionsLigne';
-import { ChampAeroportTerminal, ChampEscale } from './AeroportsLigne';
+import { aUneEscale, ChampAeroportTerminal, ChampChangementAvion, ChampEscale } from './AeroportsLigne';
 import ChampsServicesLigne from '../../../../../components/ChampsServicesLigne';
 import NouvelItineraireBouton from '../../../../../components/NouvelItineraireBouton';
 import { CHOIX_DESACTIVE_CLS } from '../../../../../components/ItineraireCascadeFields';
@@ -95,9 +95,9 @@ function NewLineRow({
 
   return (
     <tr className="bg-linear-to-r from-blue-50 to-blue-100/50 border-t-4 border-blue-400">
-      <td className="px-4 py-3 text-center text-slate-400 italic text-sm">Auto</td>
-      <td className="px-4 py-3 text-center text-slate-400 italic text-sm">Auto</td>
-      <td className="px-4 py-3">
+      <td className="px-3 py-2 text-center text-slate-400 italic text-sm">Auto</td>
+      <td className="px-3 py-2 text-center text-slate-400 italic text-sm">Auto</td>
+      <td className="px-3 py-2">
         <input
           type="number"
           step="1"
@@ -108,14 +108,14 @@ function NewLineRow({
         />
       </td>
       {/* Type vol, crédit, commission : saisis dans la bande « Compagnie et commission » au-dessus */}
-      <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{libelleTypeVol(newLine.conditions?.typeVol)}</td>
-      <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{fmtCredit(newLine.conditions?.credit)}</td>
-      <td className="px-4 py-3 text-sm whitespace-nowrap">
+      <td className="px-3 py-2 text-sm text-slate-600 whitespace-nowrap">{libelleTypeVol(newLine.conditions?.typeVol)}</td>
+      <td className="px-3 py-2 text-sm text-slate-600 whitespace-nowrap">{fmtCredit(newLine.conditions?.credit)}</td>
+      <td className="px-3 py-2 text-sm whitespace-nowrap">
         {newLine.conditions?.commissionAppliquer?.trim()
           ? <span className="font-semibold text-indigo-700">{newLine.conditions.commissionAppliquer} %</span>
           : <span className="text-xs text-slate-400" title="Proposée par la grille dès que le prix est saisi (voir sous la ligne)">Après le prix</span>}
       </td>
-      <td className="px-4 py-3 relative" ref={numeroVolCellRef}>
+      <td className="px-3 py-2 relative" ref={numeroVolCellRef}>
         <input
           type="text"
           value={newLine.numeroVol}
@@ -144,7 +144,7 @@ function NewLineRow({
       </td>
 
       {/* Date Départ */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input
           type="datetime-local"
           value={newLine.dateHeureDepart}
@@ -166,7 +166,7 @@ function NewLineRow({
       </td>
 
       {/* Date Arrivée */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         {(() => {
           const ctrl = controlerDatesVol(newLine.dateHeureDepart, newLine.dateHeureArrive);
           return (
@@ -192,7 +192,7 @@ function NewLineRow({
         })()}
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <select
           value={newLine.classe}
           onChange={(e) => {
@@ -213,7 +213,7 @@ function NewLineRow({
         </select>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <select
           value={newLine.typePassager}
           onChange={(e) => {
@@ -236,7 +236,7 @@ function NewLineRow({
         </select>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input
           type="text"
           value={newLine.avion}
@@ -247,7 +247,7 @@ function NewLineRow({
       </td>
 
       {/* Cascade itinéraire : Pays départ → Ville départ (empilés dans la cellule "Départ") */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <div className="flex flex-col gap-1">
           <select
             value={cascade.paysDepartId}
@@ -283,7 +283,7 @@ function NewLineRow({
       </td>
 
       {/* Cascade itinéraire : Pays arrivée → Ville arrivée (empilés dans la cellule "Destination") */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <div className="flex flex-col gap-1">
           <select
             value={cascade.paysArriveeId}
@@ -312,7 +312,7 @@ function NewLineRow({
         </div>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <div className="flex items-center gap-2 px-3 py-2 border border-blue-300 rounded-lg bg-blue-50/50 text-sm min-w-[160px]">
           {cascade.selectedItineraire ? (
             <span className="font-semibold text-blue-800">{cascade.selectedItineraire.libelle}</span>
@@ -324,7 +324,7 @@ function NewLineRow({
       </td>
 
       {/* Durée Vol - readonly, calculé automatiquement */}
-      {/* <td className="px-4 py-3">
+      {/* <td className="px-3 py-2">
         <input
           type="text"
           value={newLine.dureeVol}
@@ -334,7 +334,7 @@ function NewLineRow({
         />
       </td> */}
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <div className="flex items-center gap-1">
           <input
             type="text" inputMode="numeric" maxLength={2}
@@ -355,12 +355,16 @@ function NewLineRow({
         </div>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <ChampEscale id={newLine.aeroportEscaleId ?? ''} texte={newLine.aeroportEscale ?? ''} inputCls={`${inputClassName} mb-1`}
           onChange={(v) => {
             updateNewLineField('aeroportEscaleId', v.id); updateNewLineField('aeroportEscale', v.texte);
             if (!v.id) updateNewLineField('dureeEscale', '');
           }} />
+        <ChampChangementAvion escale={aUneEscale(newLine)} changementAvion={!!newLine.changementAvion} disabled={newLine.isSaving}
+          avionCorrespondance={newLine.avionCorrespondance ?? ''} numeroVolCorrespondance={newLine.numeroVolCorrespondance ?? ''}
+          inputCls={`${inputClassName} mb-1`}
+          onChange={(v) => (Object.keys(v) as (keyof typeof v)[]).forEach((k) => updateNewLineField(k, v[k]))} />
         <div className="flex items-center gap-1">
           <input
             type="text" inputMode="numeric" maxLength={2}
@@ -382,7 +386,7 @@ function NewLineRow({
       </td>
 
       {/* Aéroport Départ + terminal : aéroports de la ville de départ (paramètre), sinon saisie libre */}
-      <td className="px-4 py-3 align-top">
+      <td className="px-3 py-2 align-top">
         <ChampAeroportTerminal key={`dep-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsDepart ?? []}
                   desactive={!cascade.itineraireId} villeId={cascade.villeDepartId || null}
                   villeNom={cascade.villeDepartOptions.find((x) => x.id === cascade.villeDepartId)?.ville}
@@ -392,7 +396,7 @@ function NewLineRow({
       </td>
 
       {/* Aéroport Arrivée + terminal */}
-      <td className="px-4 py-3 align-top">
+      <td className="px-3 py-2 align-top">
         <ChampAeroportTerminal key={`arr-${cascade.itineraireId}`} options={cascade.itineraireDetail?.aeroportsArrivee ?? []}
                   desactive={!cascade.itineraireId} villeId={cascade.selectedItineraire?.villeArriveeId ?? null}
                   villeNom={cascade.selectedItineraire?.villeArrivee.ville}
@@ -401,7 +405,7 @@ function NewLineRow({
           inputCls={inputClassName} placeholder="ex: CDG" />
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <select
           value={newLine.devise}
           onChange={(e) => {
@@ -418,7 +422,7 @@ function NewLineRow({
           onCree={(devise, t) => { updateNewLineField('devise', devise); if (t) updateNewLineField('tauxEchange', t); }} />
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input
           type="number"
           step="1"
@@ -431,7 +435,7 @@ function NewLineRow({
       </td>
 
       {/* PU Billet Cie Devise — saisie */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input
           type="number" step="0.01"
           value={newLine.puBilletCompagnieDevise}
@@ -442,7 +446,7 @@ function NewLineRow({
       </td>
 
       {/* PU Service Cie Devise — saisie */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input
           type="number" step="0.01"
           value={newLine.puServiceCompagnieDevise}
@@ -453,7 +457,7 @@ function NewLineRow({
       </td>
 
       {/* Taux Taxe — saisie du % ou calculé si saisie par montant */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <div className="flex flex-col gap-1">
           <select
             value={modeSaisieTaxe}
@@ -481,7 +485,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Taxe Devise = PU Billet Cie Devise * Taux Taxe % — ou saisie directe */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         {modeSaisieTaxe === 'MONTANT' ? (
           <input
             type="number" step="0.01"
@@ -499,7 +503,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Taxe Ariary = Mt Taxe Devise * taux — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(montantTaxeAriary)}
           className={autoReadonlyCls}
@@ -507,13 +511,13 @@ function NewLineRow({
       </td>
 
       {/* PU Pénalité Cie Devise — grisé */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly value={fmtDevise(puPenaliteCieDevise)}
           className={autoReadonlyCls} />
       </td>
 
       {/* Mt Billet Cie Devise = PU * nombre — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(mtBilletCieDevise)}
           className={autoReadonlyCls + " text-emerald-700"}
@@ -521,7 +525,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Service Cie Devise = PU * nombre — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(mtServiceCieDevise)}
           className={autoReadonlyCls + " text-emerald-700"}
@@ -529,7 +533,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Pénalité Cie Devise — grisé */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(mtPenaliteCieDevise)}
           className={autoReadonlyCls}
@@ -537,7 +541,7 @@ function NewLineRow({
       </td>
 
       {/* PU Billet Cie Ariary = PU Devise * taux — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(puBilletCieAriary)}
           className={autoReadonlyCls + " text-emerald-600"}
@@ -545,7 +549,7 @@ function NewLineRow({
       </td>
 
       {/* PU Service Cie Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(puServiceCieAriary)}
           className={autoReadonlyCls + " text-emerald-600"}
@@ -553,7 +557,7 @@ function NewLineRow({
       </td>
 
       {/* PU Pénalité Cie Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(puPenaliteCieAriary)}
           className={autoReadonlyCls + " text-emerald-600"}
@@ -561,7 +565,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Billet Cie Ariary = PU Ariary * nombre — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(mtBilletCieAriary)}
           className={autoReadonlyCls + " text-emerald-700"}
@@ -569,7 +573,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Service Cie Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(mtServiceCieAriary)}
           className={autoReadonlyCls + " text-emerald-700"}
@@ -577,7 +581,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Pénalité Cie Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(mtPenaliteCieAriary)}
           className={autoReadonlyCls + " text-emerald-700"}
@@ -585,7 +589,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Billet Client Devise = Mt Cie * facteur — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(mtBilletClientDevise)}
           className={autoReadonlyCls + " text-blue-700"}
@@ -593,7 +597,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Service Client Devise — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(mtServiceClientDevise)}
           className={autoReadonlyCls + " text-blue-700"}
@@ -601,7 +605,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Pénalité Client Devise — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(mtPenaliteClientDevise)}
           className={autoReadonlyCls + " text-blue-700"}
@@ -609,7 +613,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Billet Client Ariary = Mt Client Devise * taux — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(mtBilletClientAriary)}
           className={autoReadonlyCls + " text-blue-600"}
@@ -617,7 +621,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Service Client Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(mtServiceClientAriary)}
           className={autoReadonlyCls + " text-blue-600"}
@@ -625,7 +629,7 @@ function NewLineRow({
       </td>
 
       {/* Mt Pénalité Client Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(mtPenaliteClientAriary)}
           className={autoReadonlyCls + " text-blue-600"}
@@ -633,7 +637,7 @@ function NewLineRow({
       </td>
 
       {/* Commission Devise — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtDevise(commissionEnDevise)}
           className={commissionCls}
@@ -641,14 +645,14 @@ function NewLineRow({
       </td>
 
       {/* Commission Ariary — auto */}
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <input readOnly
           value={fmtAriary(commissionEnAriary)}
           className={commissionCls}
         />
       </td>
 
-      {/* <td className="px-4 py-3">
+      {/* <td className="px-3 py-2">
         <select
           value={newLine.modePaiement}
           onChange={(e) => updateNewLineField('modePaiement', e.target.value)}
@@ -661,12 +665,12 @@ function NewLineRow({
         </select>
       </td> */}
 
-      <td className="px-4 py-4">
+      <td className="px-3 py-2">
         <ChampsServicesLigne compact services={servicesDisponibles} valeurs={newLine.serviceValues ?? []} disabled={newLine.isSaving}
           onChange={(vals) => updateNewLineField('serviceValues', vals)} />
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-2">
         <div className="flex items-center gap-2">
           <button
             onClick={handleSaveNewLine}

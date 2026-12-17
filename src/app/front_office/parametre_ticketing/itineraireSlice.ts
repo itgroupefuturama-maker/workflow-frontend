@@ -35,6 +35,8 @@ export interface Itineraire {
   aeroportEscaleId?: string | null;
   dureeEscale?: string | null;
   aeroportEscale?: AeroportResume | null;
+  /** Changement d'avion à l'escale (valeur par défaut des lignes) — 2026-12-16_ESCALE_CHANGEMENT_AVION */
+  changementAvion?: boolean;
   /** Aéroports actifs des villes de départ et d'arrivée, triés par code */
   aeroportsDepart?: AeroportResume[];
   aeroportsArrivee?: AeroportResume[];
@@ -69,6 +71,8 @@ export interface ItinerairePayload {
   dureeVol?: string | null;
   aeroportEscaleId?: string | null;
   dureeEscale?: string | null;
+  /** Forcé à false par le serveur sans escale */
+  changementAvion?: boolean;
 }
 
 /** Réponse de POST /itineraire : l'aller + le retour (null s'il n'a pas été demandé ou existait déjà) */

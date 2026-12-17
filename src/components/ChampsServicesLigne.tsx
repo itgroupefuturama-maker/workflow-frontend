@@ -9,7 +9,15 @@ import { createPortal } from 'react-dom';
 import { Plus, Search, X } from 'lucide-react';
 import ServiceSpecifiqueModal from './modals/ServiceSpecifiqueModal';
 
-export interface ServiceDisponible { id: string; libelle: string; type?: string | null }
+export interface ServiceDisponible {
+  id: string; libelle: string; type?: string | null;
+  /** Compris dans tout billet : coché d'office, toujours affiché au client (2026-12-16_SERVICES_INCLUS_PAR_DEFAUT) */
+  inclusParDefaut?: boolean; valeurParDefaut?: string | null;
+}
+
+/** Valeur d'un service sur une nouvelle ligne : inclus = coché d'office (avec sa valeur par défaut), sinon vide */
+export const valeurInitialeService = (s: ServiceDisponible) =>
+  (s.inclusParDefaut ? s.valeurParDefaut?.trim() || 'true' : '');
 export interface ValeurService { serviceSpecifiqueId: string; valeur: string }
 
 type Famille = 'SERVICE' | 'SPECIFIQUE';
@@ -61,8 +69,10 @@ export default function ChampsServicesLigne({ services, valeurs, onChange, disab
             {choisis.map((s) => {
               const precision = precisionDe(valeurDe(s.id));
               return (
-                <span key={s.id} className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 py-0.5 pl-2.5 pr-1 text-xs font-medium text-indigo-800">
+                <span key={s.id} className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 py-0.5 pl-2.5 pr-1 text-xs font-medium text-indigo-800"
+                  title={s.inclusParDefaut ? 'Inclus dans tous les billets : toujours affiché au client, même retiré ici' : undefined}>
                   {s.libelle}
+                  {s.inclusParDefaut && <span className="rounded bg-emerald-100 px-1 text-2xs font-semibold text-emerald-700">inclus</span>}
                   <input type="text" value={precision} disabled={disabled} placeholder={exemple(s.libelle)} maxLength={40}
                     aria-label={`Précision pour ${s.libelle}`}
                     onChange={(e) => majValeur(s.id, e.target.value.trim() ? e.target.value : 'true')}

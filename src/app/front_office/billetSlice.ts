@@ -125,6 +125,10 @@ export interface ProspectionEntete {
 }
 
 export interface ProspectionLigne extends ChampsPackageLigne {
+  /** Escale avec changement d'avion (2026-12-16_ESCALE_CHANGEMENT_AVION) */
+  changementAvion?: boolean | null;
+  avionCorrespondance?: string | null;
+  numeroVolCorrespondance?: string | null;
   id: string;
   /** Aller-retour : SIMPLE, ALLER_RETOUR ou RETOUR (prix compris dans l'aller) */
   typeTrajet?: 'SIMPLE' | 'ALLER_RETOUR' | 'RETOUR';

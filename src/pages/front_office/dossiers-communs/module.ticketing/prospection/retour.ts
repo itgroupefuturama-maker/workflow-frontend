@@ -19,11 +19,15 @@ export interface SaisieRetour {
   aeroportArriveeId: string;
   aeroportArrivee: string;
   terminalArrivee: string;
+  // 2e tronçon du retour (si l'aller a un changement d'avion à l'escale)
+  avionCorrespondance: string;
+  numeroVolCorrespondance: string;
 }
 
 export const saisieRetourVide = (): SaisieRetour => ({
   dateHeureDepart: '', dateHeureArrive: '', numeroVol: '', avion: '', dureeVol: '', dureeEscale: '',
   aeroportDepartId: '', aeroportDepart: '', terminalDepart: '', aeroportArriveeId: '', aeroportArrivee: '', terminalArrivee: '',
+  avionCorrespondance: '', numeroVolCorrespondance: '',
 });
 
 /** Champs d'aéroport de l'aller (ligne ou saisie) */
@@ -84,6 +88,9 @@ export const versPayloadRetour = (s: SaisieRetour): RetourPayload => ({
   ...(s.aeroportArriveeId || s.aeroportArrivee.trim() || s.terminalArrivee.trim() ? {
     aeroportArriveeId: s.aeroportArriveeId || null, aeroportArrivee: s.aeroportArrivee.trim() || null, terminalArrivee: s.terminalArrivee.trim() || null,
   } : {}),
+  // 2e tronçon (ignoré par le serveur si l'aller n'a pas de changement d'avion)
+  ...(s.avionCorrespondance.trim() ? { avionCorrespondance: s.avionCorrespondance.trim() } : {}),
+  ...(s.numeroVolCorrespondance.trim() ? { numeroVolCorrespondance: s.numeroVolCorrespondance.trim() } : {}),
 });
 
 /** Raison pour laquelle une ligne ne peut pas recevoir de retour (null = possible) */

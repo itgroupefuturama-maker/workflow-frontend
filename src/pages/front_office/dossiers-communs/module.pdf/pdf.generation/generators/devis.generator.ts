@@ -108,6 +108,8 @@ interface Ctx {
   logo?: string;
   ref: string;
   direction: boolean;
+  /** Services inclus dans tout billet, relevés sur toutes les lignes du devis */
+  inclus: ServiceInclus[];
 }
 
 const fillC = (doc: jsPDF, c: RGB) => doc.setFillColor(c[0], c[1], c[2]);
@@ -341,6 +343,21 @@ const achatAr = (l: DevisLigne) =>
 const enDevise = (ariary: unknown, l: DevisLigne) =>
   num(l.tauxEchange) > 0 ? num(ariary) / num(l.tauxEchange) : 0;
 
+/** « Escale RUN 2h00 » ('' = vol direct) */
+const texteEscale = (l: DevisLigne) =>
+  l.dureeEscale || l.aeroportEscale ? ['Escale', t(l.aeroportEscale, ''), t(l.dureeEscale, '')].filter(Boolean).join(' ') : '';
+/** « Changement d'avion > A320 (MD051) » ; court : « Chgt d'avion > A320 » ('' sans changement) */
+const texteChangementAvion = (l: DevisLigne, court = false) => {
+  if (!l.changementAvion || !texteEscale(l)) return '';
+  const avion = l.avionCorrespondance ? ` > ${t(l.avionCorrespondance)}` : '';
+  const vol = !court && l.numeroVolCorrespondance ? ` (${t(l.numeroVolCorrespondance)})` : '';
+  return `${court ? 'Chgt d\'avion' : 'Changement d\'avion'}${avion}${vol}`;
+};
+
+/** Retour d'un aller-retour : pas de prix propre (« Inclus dans l'aller » au lieu de « 0 Ar ») */
+const estRetour = (l: DevisLigne) => l.typeTrajet === 'RETOUR' || !!l.ligneAllerId;
+const INCLUS = 'Inclus';
+
 // --- Carte d'un vol --------------------------------------------------
 function flightCard(ctx: Ctx, l: DevisLigne, i: number, n: number) {
   const { doc } = ctx;
@@ -404,7 +421,11 @@ function flightCard(ctx: Ctx, l: DevisLigne, i: number, n: number) {
   doc.triangle(mx - 2.2, by - 2.8, mx - 2.2, by + 0.8, mx + 2.4, by - 1, 'F');
   font(doc, 7, 'normal', C.muted);
   doc.text(l.dureeVol ? `Durée ${t(l.dureeVol)}` : 'Durée -', mx, by - 4.5, { align: 'center' });
-  doc.text(l.dureeEscale ? `Escale ${t(l.dureeEscale)}` : 'Vol direct', mx, by + 4.5, { align: 'center' });
+  doc.text(fit(doc, texteEscale(l) || 'Vol direct', x2 - x1 - 4), mx, by + 4.5, { align: 'center' });
+  if (texteChangementAvion(l)) {
+    font(doc, 6.6, 'bold', C.amber);
+    doc.text(fit(doc, texteChangementAvion(l), x2 - x1 + 16), mx, by + 8.2, { align: 'center' });
+  }
 
   drawC(doc, C.line);
   doc.setLineWidth(0.25);
@@ -601,19 +622,55 @@ const plageTaux = (lignes: DevisLigne[], defaut: number): string => {
   return min === max ? pct(min) : `${pct(min)} à ${pct(max)}`;
 };
 
-/** Services d'une ligne en texte lisible : « Bagage 23 kg, Repas » */
-const servicesTexte = (l: DevisLigne): string =>
-  (l.serviceProspectionLigne ?? [])
-    .map(s => {
-      const nom = t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code, '');
-      const v = t(s.valeur, '');
-      if (!nom) return '';
-      if (v === '' || v === 'true') return nom;
-      if (v === 'false') return '';
-      return `${nom} : ${v}`;
-    })
-    .filter(Boolean)
-    .join(', ');
+// --- Services (2026-12-16_SERVICES_INCLUS_PAR_DEFAUT_REPONSE) ---------
+// Un service « inclus par défaut » (ex. bagage à main) est affiché sur CHAQUE vol, même non coché sur la ligne,
+// avec la précision de la ligne si elle en a une, sinon sa valeur par défaut. Puis les services choisis.
+interface ServiceInclus { cle: string; nom: string; type: string; defaut: string }
+interface ServiceAffiche { nom: string; type: string; valeur: string; inclus: boolean }
+
+const cleService = (s: DevisLigne['serviceProspectionLigne'][number]) =>
+  t(s.serviceSpecifique?.code ?? s.serviceSpecifique?.libelle, '');
+
+/** Services inclus relevés sur toutes les lignes (une ligne ancienne peut ne pas avoir l'entrée) */
+function servicesInclusDuDevis(lignes: DevisLigne[]): ServiceInclus[] {
+  const vus = new Map<string, ServiceInclus>();
+  lignes.forEach(l => (l.serviceProspectionLigne ?? []).forEach(s => {
+    const cle = cleService(s);
+    if (!s.serviceSpecifique?.inclusParDefaut || !cle || vus.has(cle)) return;
+    vus.set(cle, {
+      cle,
+      nom: t(s.serviceSpecifique.libelle ?? s.serviceSpecifique.code, ''),
+      type: label(s.serviceSpecifique.type ?? s.serviceSpecifique.typeService),
+      defaut: t(s.serviceSpecifique.valeurParDefaut, ''),
+    });
+  }));
+  return [...vus.values()];
+}
+
+/** Services à montrer pour un vol : inclus d'abord, puis ceux choisis sur la ligne ('false' = non choisi) */
+function servicesAffiches(l: DevisLigne, inclus: ServiceInclus[]): ServiceAffiche[] {
+  const entrees = l.serviceProspectionLigne ?? [];
+  const precision = (v: string) => (v === '' || v === 'true' || v === 'false' ? '' : v);
+  const liste: ServiceAffiche[] = inclus.map(i => {
+    const e = entrees.find(s => cleService(s) === i.cle);
+    return { nom: i.nom, type: i.type, valeur: precision(t(e?.valeur, '')) || i.defaut, inclus: true };
+  });
+  entrees.forEach(s => {
+    const cle = cleService(s);
+    const v = t(s.valeur, '');
+    if (!cle || v === '' || v === 'false' || inclus.some(i => i.cle === cle)) return;
+    liste.push({
+      nom: t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code, ''),
+      type: label(s.serviceSpecifique?.type ?? s.serviceSpecifique?.typeService),
+      valeur: precision(v), inclus: false,
+    });
+  });
+  return liste.filter(s => s.nom);
+}
+
+/** Services d'un vol en texte lisible : « Bagage à main : 7 kg, Repas » */
+const servicesTexte = (l: DevisLigne, inclus: ServiceInclus[]): string =>
+  servicesAffiches(l, inclus).map(s => (s.valeur ? `${s.nom} : ${s.valeur}` : s.nom)).join(', ');
 
 // --- Conditions tarifaires (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE) ---
 const LIB_REMBOURSEMENT: Record<string, string> = {
@@ -632,34 +689,37 @@ const conditionsTarifaires = (l: DevisLigne): string => {
   return [
     l.conditionRemboursement ? LIB_REMBOURSEMENT[l.conditionRemboursement] : '',
     l.conditionModification ? LIB_MODIFICATION[l.conditionModification] : '',
-    l.franchiseBagageType && v > 0 ? `Bagage ${v} ${l.franchiseBagageType === 'PIECE' ? 'PC' : 'kg'}` : '',
+    l.franchiseBagageType && v > 0
+      ? `Bagage ${v} ${l.franchiseBagageType === 'PIECE' ? `PC${num(l.franchiseBagagePoids) > 0 ? ` de ${num(l.franchiseBagagePoids)} kg` : ''}` : 'kg'}`
+      : '',
     l.billetPerduNoShow ? 'Billet perdu en cas de no show' : '',
   ].filter(Boolean).join('  ·  ');
 };
 
-/** Sous les prix d'une compagnie : une ligne si tous ses vols ont les mêmes conditions, sinon une par vol */
-function conditionsCompagnie(ctx: Ctx, g: GroupeCompagnie) {
-  const parVol = g.lignes.map(l => ({ l, txt: conditionsTarifaires(l) })).filter(x => x.txt);
-  if (!parVol.length) return;
-  const identiques = parVol.length === g.lignes.length && parVol.every(x => x.txt === parVol[0].txt);
+/**
+ * Conditions tarifaires sous chaque itinéraire (plus par compagnie : le client s'y perdait).
+ * Aller-retour aux mêmes conditions : une seule fois, sous le retour, marquée « aller-retour ».
+ */
+function conditionsDuVol(l: DevisLigne, lignes: DevisLigne[]): string {
+  const txt = conditionsTarifaires(l);
+  if (!txt) return '';
+  const retour = lignes.find(x => x.ligneAllerId && x.ligneAllerId === l.id);
+  if (retour && conditionsTarifaires(retour) === txt) return '';
+  const aller = l.ligneAllerId ? lignes.find(x => x.id === l.ligneAllerId) : undefined;
+  return aller && conditionsTarifaires(aller) === txt ? `Conditions (aller-retour) : ${txt}` : `Conditions : ${txt}`;
+}
+
+/** Bande des conditions sous la carte d'un vol (version détaillée) */
+function bandeConditions(ctx: Ctx, texte: string) {
   const { doc } = ctx;
-  const texte = identiques
-    ? [`Conditions tarifaires : ${parVol[0].txt}`]
-    : parVol.map(({ l, txt }) => `${t(l.numeroVol)} ${trajet(l)} : ${txt}`);
-  font(doc, 7.5, 'bold', C.text);
-  const lignes = texte.flatMap(x => doc.splitTextToSize(x, CW - 8) as string[]);
-  const titre = identiques ? 0 : 1;
-  const h = (lignes.length + titre) * 3.6 + 3;
+  font(doc, 7.5, 'bold', C.amber);
+  const lignes = doc.splitTextToSize(texte, CW - 8) as string[];
+  const h = lignes.length * 3.6 + 3;
   ensure(ctx, h + 3);
+  ctx.y -= 2; // collée à la carte du vol
   fillC(doc, C.amberBg);
   doc.roundedRect(M, ctx.y, CW, h, 1.5, 1.5, 'F');
   let y = ctx.y + 4.2;
-  if (titre) {
-    font(doc, 7.5, 'bold', C.amber);
-    doc.text('Conditions tarifaires', M + 4, y);
-    y += 3.6;
-  }
-  font(doc, 7.5, identiques ? 'bold' : 'normal', C.amber);
   lignes.forEach(x => { doc.text(x, M + 4, y); y += 3.6; });
   ctx.y += h + 4;
 }
@@ -730,7 +790,8 @@ function syntheseDirection(ctx: Ctx, tot: { achat: number; vente: number; com: n
 /** Détail direction d'une compagnie : commission par vol, puis achat / vente par vol */
 function detailDirection(ctx: Ctx, g: GroupeCompagnie, comDefaut: number) {
   const { doc } = ctx;
-  const lignes = g.lignes;
+  // Retours : prix compris dans l'aller, rien à détailler
+  const lignes = g.lignes.filter((l) => !estRetour(l));
   table(
     ctx,
     [
@@ -841,14 +902,21 @@ function detailDirection(ctx: Ctx, g: GroupeCompagnie, comDefaut: number) {
 }
 
 // --- Version simple : une ligne lisible par vol ----------------------
-function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number) {
+function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number, lignesGroupe: DevisLigne[]) {
   const { doc } = ctx;
-  const services = servicesTexte(l);
+  const services = servicesTexte(l, ctx.inclus);
   font(doc, 7.6, 'normal', C.muted);
   const lignesServices = services
     ? (doc.splitTextToSize(`Services : ${services}`, CW - 60) as string[]).slice(0, 3)
     : [];
-  const h = Math.max(ctx.direction ? 15 : 12, 13 + lignesServices.length * 3.5);
+  // Escale (et changement d'avion) : petite ligne à part, la ligne de résumé serait trop longue
+  const ligneEscale = [texteEscale(l), texteChangementAvion(l)].filter(Boolean).join('  ·  ');
+  const decalage = ligneEscale ? 3.5 : 0;
+  // Conditions tarifaires de cet itinéraire, sous ses services
+  font(doc, 7.4, 'bold', C.amber);
+  const conditions = conditionsDuVol(l, lignesGroupe);
+  const lignesConditions = conditions ? (doc.splitTextToSize(conditions, CW - 60) as string[]).slice(0, 2) : [];
+  const h = Math.max(ctx.direction ? 15 : 12, 13 + decalage + (lignesServices.length + lignesConditions.length) * 3.5);
   ensure(ctx, h + 2);
   const y = ctx.y;
 
@@ -864,7 +932,12 @@ function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number) {
     doc.text(fit(doc, villes, CW - wTrajet - 60), M + 2 + wTrajet, y + 5);
   }
   font(doc, 11, 'bold', C.ink);
-  doc.text(ar(venteAr(l)), PW - M - 2, y + 5, { align: 'right' });
+  if (estRetour(l)) {
+    font(doc, 8.5, 'normal', C.muted);
+    doc.text("Inclus dans l'aller", PW - M - 2, y + 5, { align: 'right' });
+  } else {
+    doc.text(ar(venteAr(l)), PW - M - 2, y + 5, { align: 'right' });
+  }
 
   // Vol, date, heure, passagers, classe
   font(doc, 7.8, 'normal', C.text);
@@ -874,11 +947,14 @@ function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number) {
     hour(l.dateHeureDepart),
     pax(l),
     l.classe ? `Classe ${libelleClasse(l.classe)}` : '',
-    l.dureeEscale ? `Escale ${t(l.dureeEscale)}` : '',
   ].filter(Boolean).join('  |  ');
   doc.text(fit(doc, infos, CW - 60), M + 2, y + 10);
+  if (ligneEscale) {
+    font(doc, 7.4, l.changementAvion ? 'bold' : 'normal', l.changementAvion ? C.amber : C.muted);
+    doc.text(fit(doc, ligneEscale, CW - 60), M + 2, y + 14);
+  }
 
-  if (ctx.direction) {
+  if (ctx.direction && !estRetour(l)) {
     font(doc, 7.2, 'normal', C.muted);
     doc.text(`Achat ${ar(achatAr(l))}`, PW - M - 2, y + 9.6, { align: 'right' });
     font(doc, 7.2, 'bold', C.green);
@@ -887,7 +963,11 @@ function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number) {
 
   if (lignesServices.length) {
     font(doc, 7.6, 'normal', C.muted);
-    doc.text(lignesServices, M + 2, y + 14.2);
+    doc.text(lignesServices, M + 2, y + 14.2 + decalage);
+  }
+  if (lignesConditions.length) {
+    font(doc, 7.4, 'bold', C.amber);
+    doc.text(lignesConditions, M + 2, y + 14.2 + decalage + lignesServices.length * 3.5);
   }
 
   ctx.y = y + h;
@@ -930,7 +1010,7 @@ export function generateDevisPdf(
   const lignes: DevisLigne[] = devis.prospectionLigne?.length
     ? devis.prospectionLigne
     : devis.data?.lignes ?? [];
-  const ctx: Ctx = { doc, y: 0, design, logo, ref: t(devis.reference), direction };
+  const ctx: Ctx = { doc, y: 0, design, logo, ref: t(devis.reference), direction, inclus: servicesInclusDuDevis(lignes) };
   const texts = design.staticTexts ?? {};
 
   // --- Calculs ---------------------------------------------------------
@@ -969,9 +1049,8 @@ export function generateDevisPdf(
     if (direction) syntheseDirection(ctx, { achat: totalAchat, vente: totalVente, com: totalCom, taux: plageTaux(lignes, comDefaut) });
     groupes.forEach(g => {
       enteteCompagnie(ctx, g);
-      g.lignes.forEach(l => volSimple(ctx, l, comDefaut));
+      g.lignes.forEach(l => volSimple(ctx, l, comDefaut, g.lignes));
       sousTotal(ctx, g);
-      conditionsCompagnie(ctx, g);
     });
     recapCompagnies(ctx, groupes);
     // Devis client : plus de « MONTANT TOTAL À PAYER » (12/12), le total par compagnie suffit ; la version interne le garde
@@ -988,7 +1067,11 @@ export function generateDevisPdf(
     groupes.forEach(g => {
       ensure(ctx, 55); // titre de la compagnie jamais seul en bas de page, sans sa première carte de vol
       section(ctx, g.nom, `${g.lignes.length} vol${g.lignes.length > 1 ? 's' : ''}`);
-      g.lignes.forEach((l, i) => flightCard(ctx, l, i, g.lignes.length));
+      g.lignes.forEach((l, i) => {
+        flightCard(ctx, l, i, g.lignes.length);
+        const conditions = conditionsDuVol(l, g.lignes);
+        if (conditions) bandeConditions(ctx, conditions);
+      });
       ctx.y += 2;
       table(
         ctx,
@@ -1004,9 +1087,9 @@ export function generateDevisPdf(
           String(i + 1),
           [t(l.numeroVol), `${trajet(l)}  |  ${shortDate(l.dateHeureDepart)}`],
           pax(l),
-          ar(l.montantBilletClientAriary),
-          ar(num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary)),
-          ar(venteAr(l)),
+          estRetour(l) ? INCLUS : ar(l.montantBilletClientAriary),
+          estRetour(l) ? INCLUS : ar(num(l.montantServiceClientAriary) + num(l.montantPenaliteClientAriary)),
+          estRetour(l) ? INCLUS : ar(venteAr(l)),
         ]),
         {
           boldCols: [1, 5],
@@ -1018,19 +1101,16 @@ export function generateDevisPdf(
           ],
         },
       );
-      conditionsCompagnie(ctx, g);
 
       // Services de la compagnie
+      // Services de chaque vol : inclus (toujours) puis choisis ; les services non choisis ne sont plus listés (« Non »)
       const services: Cell[][] = g.lignes.flatMap((l, i) =>
-        (l.serviceProspectionLigne ?? []).map(s => {
-          const v = t(s.valeur, '-');
-          return [
-            `Vol ${i + 1} - ${t(l.numeroVol)}`,
-            t(s.serviceSpecifique?.libelle ?? s.serviceSpecifique?.code),
-            label(s.serviceSpecifique?.type ?? s.serviceSpecifique?.typeService),
-            v === 'true' ? 'Oui' : v === 'false' ? 'Non' : v,
-          ];
-        }),
+        servicesAffiches(l, ctx.inclus).map(s => [
+          `Vol ${i + 1} - ${t(l.numeroVol)}`,
+          s.inclus ? `${s.nom} (inclus)` : s.nom,
+          s.type,
+          s.valeur || 'Oui',
+        ]),
       );
       if (services.length) {
         table(

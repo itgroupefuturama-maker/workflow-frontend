@@ -1,6 +1,7 @@
 // Appliquer un package dans une entête de prospection — FRONTEND_PROMPT_PACKAGE_BILLET_LOT3.md §1 à §3
 // Le vol est saisi une fois (recopié sur chaque ligne billet) ; chaque article retenu a sa quantité, son prix
 // d'achat et son % de commission (initialisé avec celui de l'entête, modifiable par ligne) ; vente et TOTAL calculés.
+import { valeurInitialeService } from '../../../../../components/ChampsServicesLigne';
 import ChampsServicesLigne from '../../../../../components/ChampsServicesLigne';
 import NouvelleDeviseRapide from '../../../../../components/tauxChange/NouvelleDeviseRapide';
 import ChampsConditionsTarifaires from './ChampsConditionsTarifaires';
@@ -24,7 +25,7 @@ import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
 import { calculerApercuPackage, lirePrix, prixAEnvoyer, type ArticleSaisi } from './calculPackage';
 import ChampsConditions from './ChampsConditions';
 import { commissionApercu, conditionsVides, validerConditions, versPayloadConditions, type ConditionsLigne } from './conditionsLigne';
-import { aeroportsVides, ChampAeroportTerminal, ChampEscale, defautsItineraire, versPayloadAeroports } from './AeroportsLigne';
+import { aeroportsVides, aUneEscale, ChampAeroportTerminal, ChampChangementAvion, ChampEscale, defautsItineraire, versPayloadAeroports } from './AeroportsLigne';
 import { libelleClasse } from '../../../../../app/front_office/classeVol';
 import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
 import AideTauxParDefaut from '../../../../../components/tauxChange/AideTauxParDefaut';
@@ -83,7 +84,7 @@ const saisieInitiale = (a: PackageArticle, services: ServiceSpecifique[], commis
   commissionPct: String(commissionPct),
   classe: a.classeParDefaut || 'ECONOMIE',
   typePassager: a.typePassagerParDefaut || 'ADULTE',
-  services: services.map((s) => ({ serviceSpecifiqueId: s.id, valeur: '' })),
+  services: services.map((s) => ({ serviceSpecifiqueId: s.id, valeur: valeurInitialeService(s) })),
 });
 
 export default function AppliquerPackageModal({ isOpen, onClose, prestationId, servicesDisponibles }: Props) {
@@ -368,6 +369,9 @@ export default function AppliquerPackageModal({ isOpen, onClose, prestationId, s
                   <label className={labelCls}>Escale</label>
                   <ChampEscale id={vol.aeroportEscaleId} texte={vol.aeroportEscale} inputCls={inputCls}
                     onChange={(v) => setVol((p) => ({ ...p, aeroportEscaleId: v.id, aeroportEscale: v.texte, ...(v.id ? {} : { dureeEscale: '' }) }))} />
+                  <ChampChangementAvion escale={aUneEscale(vol)} changementAvion={vol.changementAvion} disabled={isSaving}
+                    avionCorrespondance={vol.avionCorrespondance} numeroVolCorrespondance={vol.numeroVolCorrespondance}
+                    inputCls={inputCls} onChange={(v) => setVol((p) => ({ ...p, ...v }))} />
                 </div>
                 {champDuree('dureeEscale', 'Durée escale')}
 

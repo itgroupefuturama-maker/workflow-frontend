@@ -45,8 +45,8 @@ export default function ChampsConditionsTarifaires({ value, onChange, disabled }
           {BAGAGES.map((b) => (
             <button key={b.value} type="button" disabled={disabled} aria-pressed={value.franchiseBagageType === b.value}
               onClick={() => onChange(value.franchiseBagageType === b.value
-                ? { ...value, franchiseBagageType: null, franchiseBagageValeur: '' }
-                : { ...value, franchiseBagageType: b.value })}
+                ? { ...value, franchiseBagageType: null, franchiseBagageValeur: '', franchiseBagagePoids: '' }
+                : { ...value, franchiseBagageType: b.value, ...(b.value === 'PIECE' ? {} : { franchiseBagagePoids: '' }) })}
               className={pastille(value.franchiseBagageType === b.value)}>
               {b.label}
             </button>
@@ -58,6 +58,17 @@ export default function ChampsConditionsTarifaires({ value, onChange, disabled }
                 placeholder={bagage.value === 'PIECE' ? '1' : '23'} aria-label={`Nombre de ${bagage.label.toLowerCase()}`}
                 className="h-8 w-16 rounded-lg border border-slate-300 px-2 text-right text-sm tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
               {bagage.unite}
+            </label>
+          )}
+          {/* Pièces : poids par pièce facultatif → « 2 PC de 20 kg » */}
+          {bagage?.value === 'PIECE' && (
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+              de
+              <input type="text" inputMode="numeric" maxLength={2} value={value.franchiseBagagePoids} disabled={disabled}
+                onChange={(e) => set('franchiseBagagePoids', e.target.value.replace(/\D/g, ''))}
+                placeholder="20" aria-label="Poids par pièce (kg)" title="Poids par pièce, facultatif"
+                className="h-8 w-14 rounded-lg border border-slate-300 px-2 text-right text-sm tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+              kg
             </label>
           )}
         </div>

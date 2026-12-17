@@ -24,7 +24,19 @@ export interface ConditionsTarifairesPayload {
   franchiseBagageType?: FranchiseBagageType | null;
   /** Pièces (1 à 10) ou kilos (1 à 100), toujours avec franchiseBagageType */
   franchiseBagageValeur?: number | null;
+  /** Poids par pièce en kg (1 à 50), seulement avec PIECE : « 2 PC de 20 kg » — 2026-12-17_FRANCHISE_BAGAGE_PIECES_ET_POIDS */
+  franchiseBagagePoids?: number | null;
   billetPerduNoShow?: boolean | null;
+}
+
+// Escale avec changement d'avion (2026-12-16_ESCALE_CHANGEMENT_AVION_REPONSE) : 2e tronçon (escale → arrivée)
+export interface ChangementAvionPayload {
+  /** Seulement avec une escale ; un retour suit celui de son aller */
+  changementAvion?: boolean | null;
+  /** Appareil du 2e tronçon (≤ 60) ; `avion` reste celui du 1er */
+  avionCorrespondance?: string | null;
+  /** N° de vol du 2e tronçon s'il change (≤ 20) */
+  numeroVolCorrespondance?: string | null;
 }
 
 export type ModePaiement = 'COMPTANT' | 'CREDIT' | 'CHEQUE' | 'VIREMENT';
@@ -78,7 +90,7 @@ export interface AvancementLigne {
   emise: boolean;
 }
 
-export interface ProspectionLigne extends ChampsPackageLigne, ConditionsTarifairesPayload {
+export interface ProspectionLigne extends ChampsPackageLigne, ConditionsTarifairesPayload, ChangementAvionPayload {
   id: string;
   numeroDosRef: string;                    // ex: "DOSTIC_45_1"
   numeroVol: string;
@@ -236,6 +248,9 @@ export interface RetourPayload {
   aeroportArriveeId?: string | null;
   aeroportArrivee?: string | null;
   terminalArrivee?: string | null;
+  /** 2e tronçon propre au retour (le changement d'avion, lui, est celui de l'aller) */
+  avionCorrespondance?: string | null;
+  numeroVolCorrespondance?: string | null;
 }
 
 // Pour le state Redux (inchangé, mais typé plus strictement)
@@ -287,7 +302,7 @@ export const extraireLignes = (data: any): EntetePackageCharge => {
 /** Une réponse « lignes de la prestation » (et pas une ligne seule) */
 const estListeLignes = (data: any) => Array.isArray(data?.lignes) || Array.isArray(data?.prospectionLigne);
 
-export interface CreateProspectionLignePayload extends ConditionsTarifairesPayload {
+export interface CreateProspectionLignePayload extends ConditionsTarifairesPayload, ChangementAvionPayload {
   // Seules les saisies sont utilisées : les montants calculés (…?) sont recalculés par le backend
   // (FRONTEND_PROMPT_CALCUL_PRIX_BACKEND.md) et ignorés s'ils sont envoyés.
   prestationId: string;
@@ -411,7 +426,7 @@ export interface ArticleAppliquePayload {
 }
 
 /** Conditions tarifaires : appliquées à toutes les lignes billet du package */
-export interface AppliquerPackagePayload extends ConditionsTarifairesPayload {
+export interface AppliquerPackagePayload extends ConditionsTarifairesPayload, ChangementAvionPayload {
   prestationId: string;
   fournisseurId: string;
   typeVol: string;

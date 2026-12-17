@@ -51,6 +51,7 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire, auDessus }: Om
   const [dureeVol, setDureeVol] = useState(editingItineraire?.dureeVol ?? '');
   const [aeroportEscaleId, setAeroportEscaleId] = useState(editingItineraire?.aeroportEscaleId ?? '');
   const [dureeEscale, setDureeEscale] = useState(editingItineraire?.dureeEscale ?? '');
+  const [changementAvion, setChangementAvion] = useState(!!editingItineraire?.changementAvion);
   const [aeroports, setAeroports] = useState<Aeroport[]>([]);
   useEffect(() => {
     listerAeroports({ statut: 'ACTIF' }).then(setAeroports).catch(() => setAeroports([]));
@@ -100,6 +101,7 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire, auDessus }: Om
     const base = {
       villeDepartId, villeArriveeId, libelle: libelle.trim() || undefined, statut,
       dureeVol: dureeVol || null, aeroportEscaleId: aeroportEscaleId || null, dureeEscale: aeroportEscaleId ? dureeEscale || null : null,
+      changementAvion: !!aeroportEscaleId && changementAvion,
     };
 
     if (isEdit) {
@@ -225,7 +227,7 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire, auDessus }: Om
               <div className="grid grid-cols-[1fr_auto] items-end gap-3">
                 <div>
                   <label className="mb-1 block text-xs text-slate-500">Aéroport d'escale</label>
-                  <select value={aeroportEscaleId} onChange={(e) => { setAeroportEscaleId(e.target.value); if (!e.target.value) setDureeEscale(''); }} className={champCls}>
+                  <select value={aeroportEscaleId} onChange={(e) => { setAeroportEscaleId(e.target.value); if (!e.target.value) { setDureeEscale(''); setChangementAvion(false); } }} className={champCls}>
                     <option value="">Vol direct (pas d'escale)</option>
                     {editingItineraire?.aeroportEscale && !aeroports.some((a) => a.id === editingItineraire.aeroportEscale!.id) && (
                       <option value={editingItineraire.aeroportEscale.id}>{libelleAeroport(editingItineraire.aeroportEscale)}</option>
@@ -238,6 +240,14 @@ function ContenuItineraire({ onClose, onSaved, editingItineraire, auDessus }: Om
                   <ChampDuree valeur={dureeEscale} onChange={setDureeEscale} disabled={!aeroportEscaleId} />
                 </div>
               </div>
+              {aeroportEscaleId && (
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700"
+                  title="Proposé sur les lignes de cet itinéraire (l'avion du 2e tronçon se saisit sur la ligne)">
+                  <input type="checkbox" checked={changementAvion} onChange={(e) => setChangementAvion(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-slate-800" />
+                  Changement d'avion à l'escale
+                </label>
+              )}
               {aeroports.length === 0 && (
                 <p className="text-2xs text-amber-700">Aucun aéroport paramétré : créez-en un ci-dessous.</p>
               )}

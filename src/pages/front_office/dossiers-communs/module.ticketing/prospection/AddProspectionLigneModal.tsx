@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import { valeurInitialeService } from '../../../../../components/ChampsServicesLigne';
 import NouvelleDeviseRapide from '../../../../../components/tauxChange/NouvelleDeviseRapide';
 import { messageErreurApi } from '../../../../../components/modals/commissionEntete';
 import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
@@ -21,7 +22,7 @@ import ChampsConditionsTarifaires from './ChampsConditionsTarifaires';
 import ChampsServicesLigne from '../../../../../components/ChampsServicesLigne';
 import { conditionsTarifairesVides, validerConditionsTarifaires, type ConditionsTarifaires } from './conditionsTarifaires';
 import { commissionApercu, conditionsVides, validerConditions, type ConditionsLigne } from './conditionsLigne';
-import { aeroportsVides, ChampAeroportTerminal, ChampEscale, defautsItineraire } from './AeroportsLigne';
+import { aeroportsVides, aUneEscale, ChampAeroportTerminal, ChampChangementAvion, ChampEscale, defautsItineraire } from './AeroportsLigne';
 import { useAppliqueeSuitProposee, useCommissionProposee } from './commissionGrille';
 import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
 import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
@@ -102,7 +103,7 @@ export default function AddProspectionLigneModal({
   useEffect(() => {
     setServiceValues((prev) => servicesDisponibles.map((s) => ({
       serviceSpecifiqueId: s.id,
-      valeur: prev.find((p) => p.serviceSpecifiqueId === s.id)?.valeur ?? '',
+      valeur: prev.find((p) => p.serviceSpecifiqueId === s.id)?.valeur ?? valeurInitialeService(s),
     })));
   }, [servicesDisponibles]);
 
@@ -141,7 +142,7 @@ export default function AddProspectionLigneModal({
         ...aeroportsVides(),
         modePaiement: 'COMPTANT',
       });
-      setServiceValues(servicesDisponibles.map((s) => ({ serviceSpecifiqueId: s.id, valeur: '' })));
+      setServiceValues(servicesDisponibles.map((s) => ({ serviceSpecifiqueId: s.id, valeur: valeurInitialeService(s) })));
       setIsSaving(false);
       setAvecRetour(false);
       setSaisieRetour(saisieRetourVide());
@@ -386,6 +387,9 @@ export default function AddProspectionLigneModal({
                 <label className={labelCls}>Escale</label>
                 <ChampEscale id={form.aeroportEscaleId} texte={form.aeroportEscale} inputCls={inputCls}
                   onChange={(v) => setForm((f) => ({ ...f, aeroportEscaleId: v.id, aeroportEscale: v.texte, ...(v.id ? {} : { dureeEscale: '' }) }))} />
+                <ChampChangementAvion escale={aUneEscale(form)} changementAvion={form.changementAvion} disabled={isSaving}
+                  avionCorrespondance={form.avionCorrespondance} numeroVolCorrespondance={form.numeroVolCorrespondance}
+                  inputCls={inputCls} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
               </div>
               {champDuree('dureeEscale', 'Durée escale')}
 
@@ -447,6 +451,7 @@ export default function AddProspectionLigneModal({
             {avecRetour && (
               <div className="mt-3">
                 <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={isSaving}
+                  changementAvion={aUneEscale(form) && form.changementAvion}
                   finAller={form.dateHeureArrive || form.dateHeureDepart || null}
                   trajet={{ villeDepart: villeArrivee, villeArrivee: villeDepart, villeDepartId: form.destinationId, villeArriveeId: form.departId }} />
               </div>

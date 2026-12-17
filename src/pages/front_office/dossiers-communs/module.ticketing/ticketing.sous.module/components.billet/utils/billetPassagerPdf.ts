@@ -85,6 +85,8 @@ export const buildBilletData = (
       dateHeureArrive: p.dateHeureArrive,
       dureeVol:       p.dureeVol               ?? '—',
       dureeEscale:    p.dureeEscale            ?? '—',
+      changementAvion:      !!p.changementAvion,
+      avionCorrespondance:  p.avionCorrespondance ?? null,
       devise:         p.devise                 ?? '—',
       tauxEchange:    p.tauxEchange            ?? 0,
       // Prospection

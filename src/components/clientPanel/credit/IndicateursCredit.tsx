@@ -90,14 +90,15 @@ function ContenuPastille({ etat }: { etat: CreditEtat }) {
 }
 
 /** Ligne existante : badge seulement si elle est proche de la limite ou la dépasse */
-export function BadgeCreditLigne({ credit, montant }: { credit: CreditClient | null; montant: number }) {
+export function BadgeCreditLigne({ credit, montant, compact = false }: { credit: CreditClient | null; montant: number; compact?: boolean }) {
   const p = projeterCredit(credit, montant);
   if (p.niveau !== 'bord' && p.niveau !== 'depasse') return null;
   const depasse = p.niveau === 'depasse';
+  const texte = depasse ? 'Dépasse la limite de crédit' : 'Proche de la limite de crédit';
   return (
-    <span title={texteCalcul(p)}
-      className={`mt-1 inline-flex cursor-help items-center gap-1 rounded-full px-1.5 py-0.5 text-2xs font-semibold ring-1 ring-inset ${depasse ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}`}>
-      <FiAlertTriangle size={10} /> {depasse ? 'Dépasse la limite de crédit' : 'Proche de la limite de crédit'}
+    <span title={compact ? `${texte}\n${texteCalcul(p)}` : texteCalcul(p)}
+      className={`${compact ? '' : 'mt-1 '}inline-flex cursor-help items-center gap-1 rounded-full px-1.5 py-0.5 text-2xs font-semibold ring-1 ring-inset ${depasse ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}`}>
+      <FiAlertTriangle size={10} /> {compact ? 'Crédit' : texte}
     </span>
   );
 }

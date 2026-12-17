@@ -128,6 +128,7 @@ export default function BilletRetourModal({ ouvert, onFermer, lignes, onCreer }:
         <section className="border-t border-slate-200 pt-4">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-800">2. Retour de {aller.numeroDosRef}</h3>
           <ChampsRetour value={saisie} onChange={setSaisie} disabled={enCours} finAller={finAller}
+            changementAvion={!!aller.changementAvion}
             trajet={{
               villeDepart: aller.destinationVoyage?.ville,
               villeArrivee: aller.departVoyage?.ville,

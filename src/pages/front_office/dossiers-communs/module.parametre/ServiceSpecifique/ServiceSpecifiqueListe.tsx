@@ -26,7 +26,11 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDefaultType, setModalDefaultType] = useState<'SERVICE' | 'SPECIFIQUE'>('SERVICE');
 
+  // Modification d'un service (libellé, type, inclus par défaut) — 2026-12-16_SERVICES_INCLUS_PAR_DEFAUT_REPONSE
+  const [serviceModifie, setServiceModifie] = useState<ServiceSpecifique | null>(null);
+
   const openCreateModal = (type: 'SERVICE' | 'SPECIFIQUE') => {
+    setServiceModifie(null);
     setModalDefaultType(type);
     setModalOpen(true);
   };
@@ -128,7 +132,15 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
               return (
                 <tr key={item.id} className="group transition-colors hover:bg-slate-50 [&>td]:border-b [&>td]:border-slate-100">
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <p className="text-tableau font-semibold text-slate-900">{item.libelle}</p>
+                    <p className="flex items-center gap-1.5 text-tableau font-semibold text-slate-900">
+                      {item.libelle}
+                      {item.inclusParDefaut && (
+                        <span className="rounded-full bg-emerald-50 px-1.5 py-px text-2xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200"
+                          title="Inclus dans tous les billets : toujours affiché au client, coché d'office sur les nouvelles lignes">
+                          Inclus{item.valeurParDefaut ? ` · ${item.valeurParDefaut}` : ''}
+                        </span>
+                      )}
+                    </p>
                     <p className="font-mono text-2xs text-slate-400">{item.code}</p>
                   </td>
                   <td className="px-4 py-3">
@@ -146,6 +158,10 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
                     {item.createdAt ? new Date(item.createdAt).toLocaleDateString('fr-FR') : '—'}
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button type="button" onClick={() => setServiceModifie(item)}
+                      className="mr-1.5 h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900">
+                      Modifier
+                    </button>
                     <button type="button" onClick={() => openPrefModal(item)}
                       className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900">
                       + Préférence
@@ -212,6 +228,13 @@ export default function ServiceSpecifiqueListe({ typeService }: Props) {
         onClose={() => setModalOpen(false)}
         typeService={typeService}
         defaultType={modalDefaultType}
+      />
+      {/* ── Modal modification ── */}
+      <ServiceSpecifiqueModal
+        isOpen={!!serviceModifie}
+        onClose={() => setServiceModifie(null)}
+        typeService={typeService}
+        service={serviceModifie}
       />
 
       {/* ── Modal ajout préférence ── */}

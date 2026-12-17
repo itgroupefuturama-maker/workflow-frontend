@@ -6,7 +6,7 @@
 import { ArrowRight } from 'lucide-react';
 import { controlerDatesVol, minArrivee } from './datesVol';
 import { versSaisieLocale, type SaisieRetour } from './retour';
-import { ChampAeroportTerminal, useAeroportsDeVille } from './AeroportsLigne';
+import { ChampAeroportTerminal, ChampChangementAvion, useAeroportsDeVille } from './AeroportsLigne';
 
 /** Trajet du retour, déjà inversé par rapport à l'aller */
 export interface TrajetRetour {
@@ -26,6 +26,8 @@ interface Props {
   /** Arrivée (sinon départ) de l'aller, ISO ou datetime-local : départ du retour au plus tôt */
   finAller?: string | null;
   disabled?: boolean;
+  /** L'aller a un changement d'avion à l'escale : le retour saisit son propre 2e tronçon */
+  changementAvion?: boolean;
 }
 
 const focusCls = 'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
@@ -33,7 +35,7 @@ const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 te
 const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
 const requis = <span className="text-red-500">*</span>;
 
-export default function ChampsRetour({ value, onChange, trajet, finAller, disabled }: Props) {
+export default function ChampsRetour({ value, onChange, trajet, finAller, disabled, changementAvion }: Props) {
   const set = (champ: keyof SaisieRetour, v: string) => onChange({ ...value, [champ]: v });
   const ctrl = controlerDatesVol(value.dateHeureDepart, value.dateHeureArrive);
   // ISO du backend → heure locale ; une valeur datetime-local (« AAAA-MM-JJTHH:mm ») est déjà au bon format
@@ -43,14 +45,15 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
   const optionsArrivee = useAeroportsDeVille(trajet.villeArriveeId);
 
   return (
-    <div className="space-y-3">
+    <div className="@container space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
         <span className="font-medium">{trajet.villeDepart || '—'}</span>
         <ArrowRight size={14} className="text-slate-400" aria-hidden="true" />
         <span className="font-medium">{trajet.villeArrivee || '—'}</span>
         <span className="text-xs text-slate-400">· trajet inversé de l'aller ; classe, passagers et services repris de l'aller</span>
       </div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+      {/* Colonnes selon la largeur du bloc (modal étroite ou large), pas celle de l'écran */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @sm:grid-cols-2 @2xl:grid-cols-4">
         <div>
           <label className={labelCls}>N° vol retour {requis}</label>
           <input type="text" value={value.numeroVol} disabled={disabled} onChange={(e) => set('numeroVol', e.target.value)} placeholder="EK707" className={inputCls} />
@@ -94,7 +97,16 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
         <div>
           <label className={labelCls}>Durée escale</label>
           <input type="text" value={value.dureeEscale} disabled={disabled} onChange={(e) => set('dureeEscale', e.target.value)} placeholder="0h00" className={inputCls} />
+          <p className="mt-1 text-2xs text-slate-400">Aéroport d'escale : celui de l'aller{changementAvion ? ', avec changement d\'avion' : ''}</p>
         </div>
+        {changementAvion && (
+          <div className="@sm:col-span-2">
+            <label className={labelCls}>2e tronçon du retour (après l'escale)</label>
+            <ChampChangementAvion escale sansCase changementAvion disabled={disabled} inputCls={inputCls}
+              avionCorrespondance={value.avionCorrespondance} numeroVolCorrespondance={value.numeroVolCorrespondance}
+              onChange={(v) => onChange({ ...value, ...v })} />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -17,12 +17,17 @@ export interface ChampsAeroportsLigne {
   terminalArrivee: string;
   aeroportEscaleId: string;
   aeroportEscale: string;
+  /** Changement d'avion à l'escale (2026-12-16_ESCALE_CHANGEMENT_AVION) */
+  changementAvion: boolean;
+  avionCorrespondance: string;
+  numeroVolCorrespondance: string;
 }
 
 export const aeroportsVides = (): ChampsAeroportsLigne => ({
   aeroportDepartId: '', aeroportDepart: '', terminalDepart: '',
   aeroportArriveeId: '', aeroportArrivee: '', terminalArrivee: '',
   aeroportEscaleId: '', aeroportEscale: '',
+  changementAvion: false, avionCorrespondance: '', numeroVolCorrespondance: '',
 });
 
 const seul = <T,>(l?: T[] | null): T | null => (l && l.length === 1 ? l[0] : null);
@@ -43,6 +48,9 @@ export function defautsItineraire(it: Itineraire | null | undefined): ChampsAero
     terminalArrivee: seul(arr?.terminaux) ?? '',
     aeroportEscaleId: it?.aeroportEscale?.id ?? '',
     aeroportEscale: it?.aeroportEscale?.code ?? '',
+    changementAvion: !!it?.aeroportEscale && !!it?.changementAvion,
+    avionCorrespondance: '',
+    numeroVolCorrespondance: '',
     ...(it?.dureeVol ? { dureeVol: it.dureeVol } : {}),
     ...(it?.aeroportEscale && it.dureeEscale ? { dureeEscale: it.dureeEscale } : {}),
   };
@@ -58,7 +66,62 @@ export const versPayloadAeroports = (a: Partial<ChampsAeroportsLigne>) => ({
   terminalArrivee: a.terminalArrivee?.trim() || null,
   aeroportEscaleId: a.aeroportEscaleId || null,
   aeroportEscale: a.aeroportEscale?.trim() || null,
+  ...versPayloadChangementAvion(a),
 });
+
+/** Escale renseignée (aéroport du paramètre ou texte libre) */
+export const aUneEscale = (a: Partial<Pick<ChampsAeroportsLigne, 'aeroportEscaleId' | 'aeroportEscale'>>) =>
+  !!(a.aeroportEscaleId || a.aeroportEscale?.trim());
+
+/** Changement d'avion : envoyé seulement avec une escale (sinon le serveur le met à false) */
+export const versPayloadChangementAvion = (a: Partial<ChampsAeroportsLigne>) => {
+  if (!aUneEscale(a)) return {};
+  const chgt = !!a.changementAvion;
+  return {
+    changementAvion: chgt,
+    avionCorrespondance: chgt ? a.avionCorrespondance?.trim() || null : null,
+    numeroVolCorrespondance: chgt ? a.numeroVolCorrespondance?.trim() || null : null,
+  };
+};
+
+/**
+ * Sous l'escale : « Changement d'avion », puis l'appareil et le n° de vol du 2e tronçon (escale → arrivée),
+ * facultatifs. Rien sans escale. `sansCase` : retour (il suit le changement d'avion de son aller), seulement les champs.
+ */
+export function ChampChangementAvion({ escale, changementAvion, avionCorrespondance, numeroVolCorrespondance, onChange, inputCls, disabled, sansCase }: {
+  escale: boolean;
+  changementAvion: boolean;
+  avionCorrespondance: string;
+  numeroVolCorrespondance: string;
+  onChange: (v: { changementAvion?: boolean; avionCorrespondance?: string; numeroVolCorrespondance?: string }) => void;
+  inputCls: string;
+  disabled?: boolean;
+  sansCase?: boolean;
+}) {
+  if (!escale) return null;
+  return (
+    <div className="mt-1.5 flex flex-col gap-1">
+      {!sansCase && (
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
+          <input type="checkbox" checked={changementAvion} disabled={disabled}
+            onChange={(e) => onChange({ changementAvion: e.target.checked, ...(e.target.checked ? {} : { avionCorrespondance: '', numeroVolCorrespondance: '' }) })}
+            className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" />
+          Changement d'avion
+        </label>
+      )}
+      {changementAvion && (
+        <div className="grid grid-cols-2 gap-1">
+          <input type="text" value={avionCorrespondance} maxLength={60} disabled={disabled} placeholder="2e avion"
+            title="Appareil après l'escale (facultatif)" aria-label="Avion du 2e tronçon"
+            onChange={(e) => onChange({ avionCorrespondance: e.target.value })} className={inputCls} />
+          <input type="text" value={numeroVolCorrespondance} maxLength={20} disabled={disabled} placeholder="2e n° vol"
+            title="N° de vol après l'escale, s'il change (facultatif)" aria-label="N° de vol du 2e tronçon"
+            onChange={(e) => onChange({ numeroVolCorrespondance: e.target.value })} className={inputCls} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 const AUTRE = '__autre__';
 

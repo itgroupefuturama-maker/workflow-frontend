@@ -41,6 +41,9 @@ export interface BilletPassagerLigne {
   dateHeureArrive: string;
   dureeVol: string;
   dureeEscale: string;
+  /** Escale avec changement d'avion (2026-12-16_ESCALE_CHANGEMENT_AVION) */
+  changementAvion?: boolean;
+  avionCorrespondance?: string | null;
   devise: string;
   tauxEchange: number;
   puBilletCompagnieDevise: number;
@@ -594,12 +597,12 @@ function drawBilletSegment(
   doc.text(`${ville}, ${pays}`, MARGIN + 36, blockY + 6);
 
   // Escale info à droite du bandeau
-  if (l.dureeEscale && l.dureeEscale !== '0' && l.dureeEscale !== '') {
+  if (l.dureeEscale && l.dureeEscale !== '0' && l.dureeEscale !== '' && l.dureeEscale !== '—') {
     doc.setFontSize(6);
     doc.setFont('helvetica', 'normal');
     setColor(doc, [120, 120, 130], 'text');
     doc.text(
-      sanitize(`1 Escale (${l.dureeEscale})`),
+      sanitize(`1 Escale (${l.dureeEscale})${l.changementAvion ? ` - changement d'avion${l.avionCorrespondance ? ` (${l.avion} > ${l.avionCorrespondance})` : ''}` : ''}`),
       MARGIN + CONTENT_W,
       blockY + 6,
       { align: 'right' },

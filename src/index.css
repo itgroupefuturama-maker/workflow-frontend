@@ -49,3 +49,18 @@ html, body, #root {
 body.fiche-client-fixee .fixed.inset-0 {
   right: 23.75rem;
 }
+
+/* Barre de défilement toujours visible (macOS la masque sinon tant qu'on ne défile pas) :
+   tableaux larges où il faut voir qu'il y a des colonnes à droite. Chrome / Edge / Safari : barre dessinée ;
+   Firefox : barre fine (son affichage dépend du réglage système « Afficher les barres de défilement »). */
+@utility defilement-visible {
+  &::-webkit-scrollbar { width: 10px; height: 10px; }
+  &::-webkit-scrollbar-track { background: #f1f5f9; }
+  &::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; border: 2px solid #f1f5f9; }
+  &::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  &::-webkit-scrollbar-corner { background: #f1f5f9; }
+  @supports (-moz-appearance: none) {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f1f5f9;
+  }
+}

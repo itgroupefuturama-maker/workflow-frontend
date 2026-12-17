@@ -114,7 +114,16 @@ export interface DevisLigne {
   conditionModification?: 'MODIFIABLE' | 'MODIFIABLE_AVEC_PENALITE' | 'NON_MODIFIABLE' | null;
   franchiseBagageType?: 'PIECE' | 'KILO' | null;
   franchiseBagageValeur?: number | null;
+  franchiseBagagePoids?: number | null;
   billetPerduNoShow?: boolean | null;
+  /** Retour d'un aller-retour : son prix est compris dans celui de l'aller (montants à 0) */
+  typeTrajet?: 'SIMPLE' | 'ALLER_RETOUR' | 'RETOUR' | null;
+  ligneAllerId?: string | null;
+  // Escale avec changement d'avion (2026-12-16_ESCALE_CHANGEMENT_AVION)
+  aeroportEscale?: string | null;
+  changementAvion?: boolean | null;
+  avionCorrespondance?: string | null;
+  numeroVolCorrespondance?: string | null;
   devise: string;
   tauxEchange: number;
   puBilletCompagnieDevise: number;
@@ -160,6 +169,9 @@ export interface DevisLigne {
       type: string | null;
       // Non garanti par devisSlice.ServiceSpecifique (non lu par le générateur PDF) :
       typeService?: string;
+      /** Compris dans tout billet : toujours affiché au client (2026-12-16_SERVICES_INCLUS_PAR_DEFAUT_REPONSE) */
+      inclusParDefaut?: boolean;
+      valeurParDefaut?: string | null;
     };
   }[];
 }

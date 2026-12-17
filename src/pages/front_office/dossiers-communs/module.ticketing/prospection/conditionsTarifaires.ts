@@ -10,6 +10,8 @@ export interface ConditionsTarifaires {
   conditionModification: ConditionModification | null;
   franchiseBagageType: FranchiseBagageType | null;
   franchiseBagageValeur: string;
+  /** Poids par pièce (kg), seulement en pièces */
+  franchiseBagagePoids: string;
   billetPerduNoShow: boolean;
 }
 
@@ -34,6 +36,7 @@ export const conditionsTarifairesVides = (): ConditionsTarifaires => ({
   conditionModification: null,
   franchiseBagageType: null,
   franchiseBagageValeur: '',
+  franchiseBagagePoids: '',
   billetPerduNoShow: false,
 });
 
@@ -42,6 +45,7 @@ export const conditionsTarifairesDeLigne = (l: ConditionsTarifairesPayload): Con
   conditionModification: l.conditionModification ?? null,
   franchiseBagageType: l.franchiseBagageType ?? null,
   franchiseBagageValeur: l.franchiseBagageValeur ? String(l.franchiseBagageValeur) : '',
+  franchiseBagagePoids: l.franchiseBagagePoids ? String(l.franchiseBagagePoids) : '',
   billetPerduNoShow: !!l.billetPerduNoShow,
 });
 
@@ -57,6 +61,11 @@ export function validerConditionsTarifaires(c: ConditionsTarifaires, erreur: (m:
     erreur(`Bagage : nombre entier de 1 à ${b.max} ${b.unite}`);
     return false;
   }
+  const poids = c.franchiseBagagePoids.trim();
+  if (c.franchiseBagageType === 'PIECE' && poids) {
+    const p = Number(poids);
+    if (!Number.isInteger(p) || p <= 0 || p > 50) { erreur('Bagage : poids par pièce de 1 à 50 kg'); return false; }
+  }
   return true;
 }
 
@@ -64,22 +73,34 @@ export function validerConditionsTarifaires(c: ConditionsTarifaires, erreur: (m:
 export const versPayloadConditionsTarifaires = (c: ConditionsTarifaires): Required<ConditionsTarifairesPayload> => {
   const valeur = Number(c.franchiseBagageValeur.trim());
   const avecBagage = !!c.franchiseBagageType && Number.isInteger(valeur) && valeur > 0;
+  const poids = Number(c.franchiseBagagePoids.trim());
+  const avecPoids = avecBagage && c.franchiseBagageType === 'PIECE' && Number.isInteger(poids) && poids > 0;
   return {
     conditionRemboursement: c.conditionRemboursement,
     conditionModification: c.conditionModification,
     franchiseBagageType: avecBagage ? c.franchiseBagageType : null,
     franchiseBagageValeur: avecBagage ? valeur : null,
+    // Poids par pièce (2026-12-17_FRANCHISE_BAGAGE_PIECES_ET_POIDS_REPONSE) : null = vidé ; ignoré par le serveur hors PIECE
+    franchiseBagagePoids: avecPoids ? poids : null,
     billetPerduNoShow: c.billetPerduNoShow,
   };
 };
 
+/** « 2 PC de 20 kg », « 2 PC », « 23 kg » ('' sans franchise) */
+export const texteFranchiseBagage = (l: ConditionsTarifairesPayload): string => {
+  const b = BAGAGES.find((x) => x.value === l.franchiseBagageType);
+  if (!b || !l.franchiseBagageValeur) return '';
+  const poids = b.value === 'PIECE' && l.franchiseBagagePoids ? ` de ${l.franchiseBagagePoids} kg` : '';
+  return `${l.franchiseBagageValeur} ${b.unite}${poids}`;
+};
+
 /** « Non remboursable », « Bagage 2 PC »… dans l'ordre d'affichage ([] si rien n'est renseigné) */
 export const resumeConditionsTarifaires = (l: ConditionsTarifairesPayload): string[] => {
-  const b = BAGAGES.find((x) => x.value === l.franchiseBagageType);
+  const bagage = texteFranchiseBagage(l);
   return [
     REMBOURSEMENTS.find((x) => x.value === l.conditionRemboursement)?.label,
     MODIFICATIONS.find((x) => x.value === l.conditionModification)?.label,
-    b && l.franchiseBagageValeur ? `Bagage ${l.franchiseBagageValeur} ${b.unite}` : undefined,
+    bagage ? `Bagage ${bagage}` : undefined,
     l.billetPerduNoShow ? 'Billet perdu en cas de no show' : undefined,
   ].filter((x): x is string => !!x);
 };

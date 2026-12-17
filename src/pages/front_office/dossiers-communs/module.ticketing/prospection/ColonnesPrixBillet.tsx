@@ -254,7 +254,7 @@ export function CellulesBillet({
         ? 'Pas encore de billet'
         : vue === 'RESA' ? 'Pas encore réservée' : 'Pas encore émise';
     return (
-      <td colSpan={collapsed ? 1 : cols.length} className={`px-4 py-4 text-center text-xs italic text-slate-400 bg-slate-50/60`}>
+      <td colSpan={collapsed ? 1 : cols.length} className={`px-3 py-2 text-center text-xs italic text-slate-400 bg-slate-50/60`}>
         {msg}
       </td>
     );
@@ -264,7 +264,7 @@ export function CellulesBillet({
     const resume = vue === 'RESA'
       ? `${b.reservation || '—'} · ${fmtAriary(n(b.puResaMontantBilletClientAriary) as number)} Ar`
       : `Taux ${fmtNombre(n(b.emissionTauxChange) as number)} · ${fmtAriary(n(b.emissionMontantBilletClientAriary) as number)} Ar`;
-    return <td className={`px-4 py-4 text-center text-xs font-semibold whitespace-nowrap ${s.replie}`}>{resume}</td>;
+    return <td className={`px-3 py-2 text-center text-xs font-semibold whitespace-nowrap ${s.replie}`}>{resume}</td>;
   }
 
   const autres = (liee?.toutes.length ?? 1) - 1;
@@ -273,7 +273,7 @@ export function CellulesBillet({
   return (
     <>
       {cols.map((c, i) => (
-        <td key={c.key} className={`px-4 py-4 whitespace-nowrap text-sm font-medium ${alignCls(c.align)} ${fraisSeuls && !COLONNES_IDENTITE.has(c.key) ? 'text-slate-300' : s.cell}`}>
+        <td key={c.key} className={`px-3 py-2 whitespace-nowrap text-sm font-medium ${alignCls(c.align)} ${fraisSeuls && !COLONNES_IDENTITE.has(c.key) ? 'text-slate-300' : s.cell}`}>
           {fraisSeuls && !COLONNES_IDENTITE.has(c.key) ? '—' : c.render(b, { tauxTaxe })}
           {i === 0 && !fraisSeuls && fraisModifAr > 0 && (
             <span className="ml-1.5 block w-fit rounded bg-violet-50 px-1 text-2xs font-semibold text-violet-700"

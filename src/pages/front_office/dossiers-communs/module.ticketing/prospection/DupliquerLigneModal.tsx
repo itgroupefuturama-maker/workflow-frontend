@@ -19,6 +19,8 @@ import { validerDatesVol } from './datesVol';
 import { useCommissionProposee } from './commissionGrille';
 import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
 import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
+import ChampDuree from '../../../../../components/ui/ChampDuree';
+import { aUneEscale, ChampAeroportTerminal, ChampChangementAvion, ChampEscale, useAeroportsDeVille } from './AeroportsLigne';
 
 const focusCls = 'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
 const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 disabled:bg-slate-50 ${focusCls}`;
@@ -29,6 +31,9 @@ interface SaisieVol {
   numeroVol: string; avion: string; dateHeureDepart: string; dateHeureArrive: string;
   dureeVol: string; dureeEscale: string; aeroportDepart: string; aeroportArrivee: string;
   terminalDepart: string; terminalArrivee: string;
+  aeroportDepartId: string; aeroportArriveeId: string; aeroportEscaleId: string; aeroportEscale: string;
+  /** 'true' / 'false' (toutes les saisies sont du texte) */
+  changementAvion: string; avionCorrespondance: string; numeroVolCorrespondance: string;
   classe: string; typePassager: string; nombre: string;
   devise: string; tauxEchange: string;
   puBilletCompagnieDevise: string; puServiceCompagnieDevise: string; puPenaliteCompagnieDevise: string; tauxTaxe: string;
@@ -42,6 +47,10 @@ const saisieDeLigne = (l: ProspectionLigne): SaisieVol => ({
   dureeVol: s(l.dureeVol), dureeEscale: s(l.dureeEscale),
   aeroportDepart: s(l.aeroportDepart), aeroportArrivee: s(l.aeroportArrivee),
   terminalDepart: s(l.terminalDepart), terminalArrivee: s(l.terminalArrivee),
+  aeroportDepartId: s(l.aeroportDepartId), aeroportArriveeId: s(l.aeroportArriveeId),
+  aeroportEscaleId: s(l.aeroportEscaleId), aeroportEscale: s(l.aeroportEscale),
+  changementAvion: l.changementAvion ? 'true' : 'false',
+  avionCorrespondance: s(l.avionCorrespondance), numeroVolCorrespondance: s(l.numeroVolCorrespondance),
   classe: s(l.classe) || 'ECONOMIE', typePassager: s(l.typePassager) || 'ADULTE', nombre: s(l.nombre || 1),
   devise: s(l.devise) || 'EUR', tauxEchange: s(l.tauxEchange),
   puBilletCompagnieDevise: s(l.puBilletCompagnieDevise), puServiceCompagnieDevise: s(l.puServiceCompagnieDevise),
@@ -50,6 +59,11 @@ const saisieDeLigne = (l: ProspectionLigne): SaisieVol => ({
 
 const CHAMPS_NOMBRE: (keyof SaisieVol)[] = ['nombre', 'tauxEchange', 'puBilletCompagnieDevise', 'puServiceCompagnieDevise', 'puPenaliteCompagnieDevise', 'tauxTaxe'];
 const CHAMPS_DATE: (keyof SaisieVol)[] = ['dateHeureDepart', 'dateHeureArrive'];
+/** Aéroports : envoyés par paires (id + texte) plus bas, pas champ par champ */
+const CHAMPS_AEROPORT: (keyof SaisieVol)[] = ['aeroportDepartId', 'aeroportDepart', 'aeroportArriveeId', 'aeroportArrivee', 'aeroportEscaleId', 'aeroportEscale',
+  'changementAvion', 'avionCorrespondance', 'numeroVolCorrespondance'];
+/** Nombre saisi : espaces de milliers et virgule acceptés */
+const nombre = (v: string) => Number(v.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')) || 0;
 
 export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
   /** Ligne à dupliquer (un retour duplique son aller) */
@@ -77,9 +91,13 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
     numeroVol: s(retour.numeroVol), avion: s(retour.avion), dureeVol: s(retour.dureeVol), dureeEscale: s(retour.dureeEscale),
     aeroportDepartId: s(retour.aeroportDepartId), aeroportDepart: s(retour.aeroportDepart), terminalDepart: s(retour.terminalDepart),
     aeroportArriveeId: s(retour.aeroportArriveeId), aeroportArrivee: s(retour.aeroportArrivee), terminalArrivee: s(retour.terminalArrivee),
+    avionCorrespondance: s(retour.avionCorrespondance), numeroVolCorrespondance: s(retour.numeroVolCorrespondance),
   } : saisieRetourVide()), [retour]);
 
   const [vol, setVol] = useState<SaisieVol | null>(null);
+  // Aéroports des villes du trajet (le trajet n'est pas modifiable à la duplication)
+  const aeroportsDepart = useAeroportsDeVille(aller?.departId);
+  const aeroportsArrivee = useAeroportsDeVille(aller?.destinationId);
   // Devises du paramètre ; changer de devise propose son taux paramétré (2026-12-14_TAUX_CHANGE_PAR_DEFAUT)
   const taux = useTauxParDefaut();
   const [conditions, setConditions] = useState<ConditionsLigne | null>(null);
@@ -127,7 +145,9 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
 
   if (!ligne || !aller || !vol || !conditions || !initiale || !conditionsInitiales) return null;
 
-  const setV = (champ: keyof SaisieVol, v: string) => setVol({ ...vol, [champ]: v });
+  // Mise à jour fonctionnelle : plusieurs champs peuvent changer dans le même événement (devise + taux)
+  const setV = (champ: keyof SaisieVol, v: string) => setVol((p) => (p ? { ...p, [champ]: v } : p));
+  const setPlusieurs = (maj: Partial<SaisieVol>) => setVol((p) => (p ? { ...p, ...maj } : p));
 
   const valider = async (e: FormEvent) => {
     e.preventDefault();
@@ -148,15 +168,28 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
       });
       // Vol et tarifs : seulement les champs modifiés
       (Object.keys(vol) as (keyof SaisieVol)[]).forEach((k) => {
-        if (vol[k] === initiale[k]) return;
+        if (vol[k] === initiale[k] || CHAMPS_AEROPORT.includes(k)) return;
         const v = vol[k].trim();
-        if (CHAMPS_NOMBRE.includes(k)) Object.assign(body, { [k]: Number(v.replace(',', '.')) || 0 });
+        if (CHAMPS_NOMBRE.includes(k)) Object.assign(body, { [k]: nombre(v) });
         else if (CHAMPS_DATE.includes(k)) Object.assign(body, { [k]: v ? new Date(v).toISOString() : null });
         else Object.assign(body, { [k]: v });
-        // Aéroport retapé : il n'est plus celui du paramètre (sinon la copie garderait l'ancien lien)
-        if (k === 'aeroportDepart') Object.assign(body, { aeroportDepartId: null });
-        if (k === 'aeroportArrivee') Object.assign(body, { aeroportArriveeId: null });
       });
+      // Aéroports (départ, arrivée, escale) : id du paramètre et texte envoyés ensemble s'ils ont changé
+      // (id vide = saisie libre ; escale vide = vol direct)
+      ([['aeroportDepartId', 'aeroportDepart'], ['aeroportArriveeId', 'aeroportArrivee'], ['aeroportEscaleId', 'aeroportEscale']] as const)
+        .forEach(([kId, kTexte]) => {
+          if (vol[kId] === initiale[kId] && vol[kTexte] === initiale[kTexte]) return;
+          Object.assign(body, { [kId]: vol[kId] || null, [kTexte]: vol[kTexte].trim() || null });
+        });
+      // Changement d'avion : seulement avec une escale (sans escale, le serveur le met à false)
+      if (aUneEscale(vol) && (['changementAvion', 'avionCorrespondance', 'numeroVolCorrespondance'] as const).some((k) => vol[k] !== initiale[k])) {
+        const chgt = vol.changementAvion === 'true';
+        Object.assign(body, {
+          changementAvion: chgt,
+          avionCorrespondance: chgt ? vol.avionCorrespondance.trim() || null : null,
+          numeroVolCorrespondance: chgt ? vol.numeroVolCorrespondance.trim() || null : null,
+        });
+      }
       // Retour : seulement les champs modifiés
       if (retour) {
         const r: Record<string, string> = {};
@@ -200,7 +233,9 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
       sousTitre={estPackage
         ? 'Toutes les lignes et articles du package sont copiés tels quels'
         : 'Les champs sont repris de la ligne d’origine : changez ce qui doit l’être'}
-      icone={<Copy size={16} aria-hidden="true" />} largeur="max-w-4xl">
+      icone={<Copy size={16} aria-hidden="true" />} largeur="max-w-6xl">
+      {/* Mise en page selon la largeur de la fenêtre (container queries), pas celle de l'écran */}
+      <div className="@container space-y-5">
 
       {/* Destination */}
       <section>
@@ -250,20 +285,51 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
 
         <section>
           <h3 className={titreCls}>Vol et passagers</h3>
-          <p className="mb-2 text-xs text-slate-500">
-            Trajet repris : {aller.departVoyage?.ville ?? '—'} → {aller.destinationVoyage?.ville ?? '—'}{aller.itineraire ? ` (${aller.itineraire})` : ''}. Services spécifiques repris.
+          <p className="mb-3 text-xs text-slate-500">
+            Trajet repris : <span className="font-medium text-slate-700">{aller.departVoyage?.ville ?? '—'} → {aller.destinationVoyage?.ville ?? '—'}</span>{aller.itineraire ? ` (${aller.itineraire})` : ''}. Services spécifiques et conditions tarifaires repris.
           </p>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 @sm:grid-cols-2 @3xl:grid-cols-4">
             {champ('N° vol', 'numeroVol')}
             {champ('Avion', 'avion')}
             {champ('Départ', 'dateHeureDepart', { type: 'datetime-local' })}
             {champ('Arrivée', 'dateHeureArrive', { type: 'datetime-local' })}
-            {champ('Durée vol', 'dureeVol', { placeholder: '5h40' })}
-            {champ('Durée escale', 'dureeEscale', { placeholder: '0h00' })}
-            {champ('Aéroport départ', 'aeroportDepart')}
-            {champ('Terminal départ', 'terminalDepart', { placeholder: 'Facultatif' })}
-            {champ('Aéroport arrivée', 'aeroportArrivee')}
-            {champ('Terminal arrivée', 'terminalArrivee', { placeholder: 'Facultatif' })}
+
+            <div>
+              <label className={labelCls}>Aéroport départ · terminal</label>
+              <ChampAeroportTerminal options={aeroportsDepart} inputCls={inputCls} placeholder="TNR"
+                villeId={aller.departId ?? null} villeNom={aller.departVoyage?.ville}
+                id={vol.aeroportDepartId} texte={vol.aeroportDepart} terminal={vol.terminalDepart}
+                onChange={(a) => setPlusieurs({ aeroportDepartId: a.id, aeroportDepart: a.texte, terminalDepart: a.terminal })} />
+            </div>
+            <div>
+              <label className={labelCls}>Aéroport arrivée · terminal</label>
+              <ChampAeroportTerminal options={aeroportsArrivee} inputCls={inputCls} placeholder="CDG"
+                villeId={aller.destinationId ?? null} villeNom={aller.destinationVoyage?.ville}
+                id={vol.aeroportArriveeId} texte={vol.aeroportArrivee} terminal={vol.terminalArrivee}
+                onChange={(a) => setPlusieurs({ aeroportArriveeId: a.id, aeroportArrivee: a.texte, terminalArrivee: a.terminal })} />
+            </div>
+            <div>
+              <label className={labelCls}>Escale</label>
+              <ChampEscale id={vol.aeroportEscaleId} texte={vol.aeroportEscale} inputCls={inputCls}
+                onChange={(a) => setPlusieurs({ aeroportEscaleId: a.id, aeroportEscale: a.texte, ...(a.id || a.texte ? {} : { dureeEscale: '' }) })} />
+              <ChampChangementAvion escale={aUneEscale(vol)} changementAvion={vol.changementAvion === 'true'} disabled={enCours}
+                avionCorrespondance={vol.avionCorrespondance} numeroVolCorrespondance={vol.numeroVolCorrespondance} inputCls={inputCls}
+                onChange={(v) => setPlusieurs({
+                  ...(v.changementAvion !== undefined ? { changementAvion: v.changementAvion ? 'true' : 'false' } : {}),
+                  ...(v.avionCorrespondance !== undefined ? { avionCorrespondance: v.avionCorrespondance } : {}),
+                  ...(v.numeroVolCorrespondance !== undefined ? { numeroVolCorrespondance: v.numeroVolCorrespondance } : {}),
+                })} />
+              {retour && <p className="mt-1 text-2xs text-slate-400">Le retour garde la même escale{vol.changementAvion === 'true' && aUneEscale(vol) ? ' et le changement d\'avion' : ''}</p>}
+            </div>
+            <div>
+              <label className={labelCls}>Durée escale</label>
+              <ChampDuree valeur={vol.dureeEscale} onChange={(v) => setV('dureeEscale', v)} disabled={enCours || (!vol.aeroportEscaleId && !vol.aeroportEscale)} />
+            </div>
+
+            <div>
+              <label className={labelCls}>Durée vol</label>
+              <ChampDuree valeur={vol.dureeVol} onChange={(v) => setV('dureeVol', v)} disabled={enCours} />
+            </div>
             <div>
               <label className={labelCls}>Classe</label>
               <select value={vol.classe} onChange={(e) => setV('classe', e.target.value)} disabled={enCours} className={inputCls}>
@@ -284,6 +350,7 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
           <section className="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
             <h3 className={titreCls}>Retour ({retour.numeroDosRef})</h3>
             <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={enCours}
+              changementAvion={aUneEscale(vol) && vol.changementAvion === 'true'}
               finAller={vol.dateHeureArrive || vol.dateHeureDepart || null}
               trajet={{
                 villeDepart: aller.destinationVoyage?.ville, villeArrivee: aller.departVoyage?.ville,
@@ -294,13 +361,12 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
 
         <section>
           <h3 className={titreCls}>Tarifs compagnie (par passager)</h3>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 @2xl:grid-cols-3 @4xl:grid-cols-6">
             <div>
               <label className={labelCls}>Devise</label>
               <select value={vol.devise} onChange={(e) => {
-                setV('devise', e.target.value);
                 const t = taux.parametre(e.target.value);
-                if (t) setV('tauxEchange', String(t));
+                setPlusieurs({ devise: e.target.value, ...(t ? { tauxEchange: String(t) } : {}) });
               }} disabled={enCours} className={inputCls}>
                 {[...new Set([...taux.codes, vol.devise].filter(Boolean))].map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
@@ -313,6 +379,7 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
           </div>
         </section>
       </>)}
+      </div>
     </ModalAdmin>
   );
 }

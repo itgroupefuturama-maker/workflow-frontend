@@ -28,6 +28,11 @@ export interface ServiceSpecifique {
   createdAt: string;
   updatedAt: string;
   servicePreference: ServicePreference[];
+  /** Compris dans tout billet (ex. bagage à main) : toujours affiché au client, coché d'office à la saisie
+   *  — 2026-12-16_SERVICES_INCLUS_PAR_DEFAUT */
+  inclusParDefaut?: boolean;
+  /** Précision affichée si la ligne n'en a pas (ex. « 7 kg ») */
+  valeurParDefaut?: string | null;
 }
 
 export interface CreateServiceSpecifiqueDto {
@@ -35,6 +40,16 @@ export interface CreateServiceSpecifiqueDto {
   // Optionnel : les services HOTEL n'ont pas de distinction SERVICE/SPECIFIQUE
   type?: 'SERVICE' | 'SPECIFIQUE';
   typeService: TypeService;
+  inclusParDefaut?: boolean;
+  valeurParDefaut?: string | null;
+}
+
+/** PATCH /service-specifique/:id : absent = inchangé, null = vidé */
+export interface UpdateServiceSpecifiqueDto {
+  libelle?: string;
+  type?: 'SERVICE' | 'SPECIFIQUE';
+  inclusParDefaut?: boolean;
+  valeurParDefaut?: string | null;
 }
 
 interface ServiceState {
@@ -78,6 +93,21 @@ export const createServiceSpecifique = createAsyncThunk(
     } catch (err: any) {
       return rejectWithValue(
         err.response?.data?.message || 'Erreur lors de la création du service'
+      );
+    }
+  }
+);
+
+export const updateServiceSpecifique = createAsyncThunk(
+  'serviceSpecifique/update',
+  async ({ id, ...data }: UpdateServiceSpecifiqueDto & { id: string }, { rejectWithValue }) => {
+    try {
+      const response = await axios.patch(`/service-specifique/${id}`, data);
+      if (!response.data.success) throw new Error('Échec de la modification');
+      return response.data.data as ServiceSpecifique;
+    } catch (err: any) {
+      return rejectWithValue(
+        err.response?.data?.message || 'Erreur lors de la modification du service'
       );
     }
   }
@@ -152,6 +182,19 @@ const serviceSpecifiqueSlice = createSlice({
       })
 
       .addCase(createServiceSpecifique.rejected, handleRejected)
+
+      // Modification : remplace le service partout (ses préférences sont gardées si la réponse ne les a pas)
+      .addCase(updateServiceSpecifique.fulfilled, (state, action: PayloadAction<ServiceSpecifique>) => {
+        const maj = (s: ServiceSpecifique) => (s.id === action.payload.id
+          ? { ...s, ...action.payload, servicePreference: action.payload.servicePreference ?? s.servicePreference ?? [] }
+          : s);
+        state.items = state.items.map(maj);
+        if (state.itemsByType) {
+          for (const type of Object.keys(state.itemsByType) as TypeService[]) {
+            state.itemsByType[type] = state.itemsByType[type].map(maj);
+          }
+        }
+      })
 
       .addCase(createServicePreference.pending, handlePending)
       .addCase(createServicePreference.fulfilled, (state, action: PayloadAction<ServicePreference>) => {

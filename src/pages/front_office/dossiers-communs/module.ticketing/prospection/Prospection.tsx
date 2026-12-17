@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { valeurInitialeService } from '../../../../../components/ChampsServicesLigne';
 import { useDispatch, useSelector } from 'react-redux';
 import { FiPlus, FiCheckSquare, FiX, FiSave } from 'react-icons/fi';
-import { ArrowLeftRight, Ban, Building2, Coins, Copy, PackageOpen, Pencil, Plane, PlaneLanding, PlaneTakeoff, Repeat, User } from 'lucide-react';
+import { ArrowLeftRight, Ban, Building2, ChevronDown, ChevronRight, Coins, Copy, CopyPlus, PackageOpen, Pencil, Plane, PlaneLanding, PlaneTakeoff, Repeat, Tag, User } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { fetchProspectionLignes, createProspectionLigne, creerLigneRetour, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { fmtPctCommission } from '../../../../../app/front_office/packageTypes';
@@ -24,6 +25,7 @@ import CommissionLigneModal from './CommissionLigneModal';
 import ConditionsTarifairesModal from './ConditionsTarifairesModal';
 import { resumeConditionsTarifaires, versPayloadConditionsTarifaires } from './conditionsTarifaires';
 import DupliquerLigneModal from './DupliquerLigneModal';
+import DupliquerPlusieursModal from './DupliquerPlusieursModal';
 import { commissionApercu, conditionsDeLigne, conditionsVides, libelleTypeVol, validerConditions, versPayloadConditions, type ConditionsLigne } from './conditionsLigne';
 import { ligneBloqueeParCredit, montantClientLigne, useCreditClient } from '../../../../../components/clientPanel/credit/credit';
 import { BadgeCreditLigne, PastilleCredit } from '../../../../../components/clientPanel/credit/IndicateursCredit';
@@ -45,7 +47,7 @@ import BarreGroupes from './BarreGroupes';
 import { useGroupesMasques } from './groupesMasques';
 import { CellulesBillet, EnTeteGroupeBillet, SousEnTetesBillet } from './ColonnesPrixBillet';
 import { aEmission, aResa, useBilletLignesParProspection, useVuesPrix } from './vuesPrix';
-import { aeroportsVides, defautsItineraire, versPayloadAeroports } from './AeroportsLigne';
+import { aeroportsVides, aUneEscale, defautsItineraire, versPayloadAeroports } from './AeroportsLigne';
 import { useAppliqueeSuitProposee, useCommissionProposee } from './commissionGrille';
 import { useDureesRetourSuiventAller } from './retour';
 import { libelleClasse } from '../../../../../app/front_office/classeVol';
@@ -83,6 +85,21 @@ export default function ProspectionDossier({ onDevisCree }: {
   const [conditionsModal, setConditionsModal] = useState<ConditionsLigne | null>(null);
   const [ligneCommission, setLigneCommission] = useState<ProspectionLigne | null>(null);
   const [ligneConditionsTarifaires, setLigneConditionsTarifaires] = useState<ProspectionLigne | null>(null);
+  const [compagniesRepliees, setCompagniesRepliees] = useState<Set<string>>(new Set());
+  const [dupliquerPlusieursOuvert, setDupliquerPlusieursOuvert] = useState(false);
+  // Lignes retour masquées par défaut (l'aller porte la pastille A/R) ; choix gardé dans le navigateur
+  const [masquerRetours, setMasquerRetours] = useState<boolean>(() => {
+    try { return localStorage.getItem('prospection.masquerRetours') !== 'false'; } catch { return true; }
+  });
+  const basculerRetours = (v: boolean) => {
+    setMasquerRetours(v);
+    try { localStorage.setItem('prospection.masquerRetours', String(v)); } catch { /* stockage indisponible */ }
+  };
+  const basculerCompagnie = (cle: string) => setCompagniesRepliees((prev) => {
+    const suivant = new Set(prev);
+    if (suivant.has(cle)) suivant.delete(cle); else suivant.add(cle);
+    return suivant;
+  });
   const [ligneADupliquer, setLigneADupliquer] = useState<ProspectionLigne | null>(null);
 
   const [activeTabSousSection, setActiveTabSousSection] = useState('lignes');
@@ -197,7 +214,7 @@ export default function ProspectionDossier({ onDevisCree }: {
       ...prev,
       serviceValues: servicesDisponibles.map((sv) => ({
         serviceSpecifiqueId: sv.id,
-        valeur: prev.serviceValues?.find((p: { serviceSpecifiqueId: string }) => p.serviceSpecifiqueId === sv.id)?.valeur ?? '',
+        valeur: prev.serviceValues?.find((p: { serviceSpecifiqueId: string }) => p.serviceSpecifiqueId === sv.id)?.valeur ?? valeurInitialeService(sv),
       })),
     } : prev));
   }, [servicesDisponibles]);
@@ -563,9 +580,10 @@ export default function ProspectionDossier({ onDevisCree }: {
     });
     setShowPenalite(true);
 
+    // Services inclus dans tout billet : cochés d'office avec leur valeur par défaut
     const initialServiceValues = servicesDisponibles.map((s) => ({
       serviceSpecifiqueId: s.id,
-      valeur: '',
+      valeur: valeurInitialeService(s),
     }));
 
     setNewLine({
@@ -702,6 +720,8 @@ export default function ProspectionDossier({ onDevisCree }: {
     // Package avec un TOTAL : seul le TOTAL porte la vente et la commission
     // Retour d'un aller-retour : son prix est celui de l'aller (montants à 0 côté serveur)
     const retour = ligne.typeTrajet === 'RETOUR' || !!ligne.ligneAllerId;
+    // « Masquer les retours » : le retour reste visible sur l'aller (pastille A/R) ; pas dans un package
+    if (retour && masquerRetours && !groupe) return null;
     const inclus = !!groupe?.avecTotal || retour;
     const marque = retour
       ? <span className="italic font-normal text-slate-400" title={`Compris dans le prix de l'aller ${ligne.ligneAller?.numeroDosRef ?? ''}`}>Inclus</span>
@@ -713,7 +733,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   const vendue = estEmise(ligne);
                                   const retire = groupe?.statut === 'ANNULE';
                                   return (
-                                    <td className="px-4 py-4 text-center"
+                                    <td className="px-3 py-2 text-center"
                                       title={vendue ? 'Ligne émise : seules la modification et l’annulation du billet restent possibles'
                                         : retire ? 'Package retiré' : groupe ? 'Un package se met en devis en entier'
                                         : (retour || ligne.ligneRetour) ? 'Un aller et son retour se mettent en devis ensemble' : undefined}>
@@ -726,101 +746,88 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   );
                                 })()}
 
-                                {/* Colonnes fixes */}
-                                <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-900">
-                                  <div className="flex items-center gap-1.5">
-                                    {ligne.numeroDosRef || '—'}
-                                    {/* Dupliquer : visible sans faire défiler le tableau (aussi dans la colonne Actions) */}
-                                    {ligne.status !== 'SUPPRIMER' && groupe?.statut !== 'ANNULE' && !selectionMode && (
-                                      <button type="button" onClick={() => setLigneADupliquer(ligne)} disabled={!!newLine}
-                                        title={groupe ? 'Dupliquer tout le package' : (retour || ligne.ligneRetour) ? "Dupliquer l'aller-retour" : 'Dupliquer la ligne (ici ou dans un autre dossier)'}
-                                        aria-label={`Dupliquer ${ligne.numeroDosRef}`}
-                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-2xs font-semibold text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40">
-                                        <Copy size={11} aria-hidden="true" /> Dupliquer
-                                      </button>
-                                    )}
-                                  </div>
-                                  {ligne.ligneRetour && (
-                                    <div className="mt-1">
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
-                                        title={`Aller-retour : retour ${ligne.ligneRetour.numeroDosRef} (${ligne.ligneRetour.numeroVol})`}>
-                                        <Repeat size={10} aria-hidden="true" /> A/R · {ligne.ligneRetour.numeroDosRef}
-                                      </span>
-                                    </div>
-                                  )}
-                                  {retour && (
-                                    <div className="mt-1">
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-2xs font-semibold text-sky-800"
-                                        title="Prix compris dans celui de l'aller">
-                                        <Repeat size={10} aria-hidden="true" /> Retour de {ligne.ligneAller?.numeroDosRef ?? '—'}
-                                      </span>
-                                    </div>
-                                  )}
-                                  {ligne.role && (
-                                    <div className="mt-1">
-                                      <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-2xs font-semibold text-indigo-800"
-                                        title={ligne.qualiteAttendue ? `Qualité attendue : ${ligne.qualiteAttendue.libelle}` : 'Rôle dans le package'}>
-                                        {ligne.role}
-                                      </span>
-                                    </div>
-                                  )}
-                                  {/* Avancement : devis, réservation, émission */}
-                                  {(ligne.avancement?.devis?.length || ligne.avancement?.reservee || ligne.avancement?.emise) ? (
-                                    <div className="mt-1 flex flex-wrap gap-1">
-                                      {(ligne.avancement?.devis?.length ?? 0) > 0 && (
-                                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200"
-                                          title={ligne.avancement!.devis.map((d) => d.reference).join(', ')}>
-                                          {ligne.avancement!.devis.length} devis
-                                        </span>
-                                      )}
-                                      {ligne.avancement?.emise ? (
-                                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-2xs font-medium text-emerald-800 ring-1 ring-inset ring-emerald-200">Émise</span>
-                                      ) : ligne.avancement?.reservee ? (
-                                        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-2xs font-medium text-sky-800 ring-1 ring-inset ring-sky-200"
-                                          title={ligne.avancement.reservations.map((r) => r.numeroBillet).join(', ')}>Réservée</span>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                  {/* Conditions tarifaires : modifiables jusqu'à l'émission ; le retour suit son aller */}
+                                {/* Colonnes fixes : n° + actions rapides, puis une ligne de pastilles (détail au survol) */}
+                                <td className="px-3 py-2 align-top text-sm font-medium text-slate-900">
                                   {(() => {
-                                    const resume = resumeConditionsTarifaires(ligne);
-                                    const modifiable = !retour && !estEmise(ligne) && ligne.status !== 'SUPPRIMER'
-                                      && groupe?.statut !== 'ANNULE' && !selectionMode;
-                                    if (!resume.length && !modifiable) return null;
-                                    return (
-                                      <div className="mt-1 flex max-w-xs flex-wrap items-center gap-1">
-                                        {resume.map((c) => (
-                                          <span key={c} className="whitespace-normal rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-700"
-                                            title={retour ? "Conditions de l'aller" : 'Condition tarifaire (affichée au client sous le prix)'}>{c}</span>
-                                        ))}
-                                        {modifiable && (
-                                          <button type="button" onClick={() => setLigneConditionsTarifaires(ligne)} disabled={!!newLine}
-                                            title={ligne.ligneRetour ? 'Conditions tarifaires (le retour suit)' : 'Conditions tarifaires'}
-                                            aria-label={`Conditions tarifaires de ${ligne.numeroDosRef}`}
-                                            className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 px-1.5 py-0.5 text-2xs font-medium text-slate-500 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40">
-                                            <Pencil size={10} aria-hidden="true" /> {resume.length ? 'Conditions' : '+ Conditions'}
+                                    const actif = ligne.status !== 'SUPPRIMER' && groupe?.statut !== 'ANNULE' && !selectionMode;
+                                    const conditions = resumeConditionsTarifaires(ligne);
+                                    const conditionsModifiables = actif && !retour && !estEmise(ligne);
+                                    const pastille = 'inline-flex items-center gap-1 rounded-full px-1.5 py-px text-2xs font-semibold';
+                                    const iconeBtn = 'inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40';
+                                    return (<>
+                                      <div className="flex items-center gap-0.5 whitespace-nowrap">
+                                        <span className="mr-1">{ligne.numeroDosRef || '—'}</span>
+                                        {actif && (
+                                          <button type="button" onClick={() => setLigneADupliquer(ligne)} disabled={!!newLine} className={iconeBtn}
+                                            title={groupe ? 'Dupliquer tout le package' : (retour || ligne.ligneRetour) ? "Dupliquer l'aller-retour" : 'Dupliquer la ligne (ici ou dans un autre dossier)'}
+                                            aria-label={`Dupliquer ${ligne.numeroDosRef}`}>
+                                            <Copy size={13} aria-hidden="true" />
+                                          </button>
+                                        )}
+                                        {conditionsModifiables && (
+                                          <button type="button" onClick={() => setLigneConditionsTarifaires(ligne)} disabled={!!newLine} className={iconeBtn}
+                                            title={conditions.length ? `Modifier les conditions tarifaires${ligne.ligneRetour ? ' (le retour suit)' : ''}` : 'Ajouter des conditions tarifaires'}
+                                            aria-label={`Conditions tarifaires de ${ligne.numeroDosRef}`}>
+                                            <Tag size={13} aria-hidden="true" />
                                           </button>
                                         )}
                                       </div>
-                                    );
+                                      <div className="mt-0.5 flex max-w-[260px] flex-wrap gap-1">
+                                        {ligne.ligneRetour && (
+                                          <span className={`${pastille} bg-sky-100 text-sky-800`} title={`Aller-retour : retour ${ligne.ligneRetour.numeroDosRef} (${ligne.ligneRetour.numeroVol})`}>
+                                            <Repeat size={10} aria-hidden="true" /> A/R
+                                          </span>
+                                        )}
+                                        {retour && (
+                                          <span className={`${pastille} bg-sky-100 text-sky-800`} title={`Retour de ${ligne.ligneAller?.numeroDosRef ?? '—'} : prix compris dans celui de l'aller`}>
+                                            <Repeat size={10} aria-hidden="true" /> Retour
+                                          </span>
+                                        )}
+                                        {ligne.role && (
+                                          <span className={`${pastille} bg-indigo-100 text-indigo-800`}
+                                            title={ligne.qualiteAttendue ? `Qualité attendue : ${ligne.qualiteAttendue.libelle}` : 'Rôle dans le package'}>
+                                            {ligne.role}
+                                          </span>
+                                        )}
+                                        {(ligne.avancement?.devis?.length ?? 0) > 0 && (
+                                          <span className={`${pastille} bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200`}
+                                            title={`Devis : ${ligne.avancement!.devis.map((d) => d.reference).join(', ')}`}>
+                                            {ligne.avancement!.devis.length} devis
+                                          </span>
+                                        )}
+                                        {ligne.avancement?.emise ? (
+                                          <span className={`${pastille} bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200`}>Émise</span>
+                                        ) : ligne.avancement?.reservee ? (
+                                          <span className={`${pastille} bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200`}
+                                            title={`Réservations : ${ligne.avancement.reservations.map((r) => r.numeroBillet).join(', ')}`}>Réservée</span>
+                                        ) : null}
+                                        {conditions.length > 0 && (
+                                          <button type="button" disabled={!conditionsModifiables || !!newLine}
+                                            onClick={() => setLigneConditionsTarifaires(ligne)}
+                                            title={`Conditions tarifaires${retour ? " (celles de l'aller)" : ''} :\n• ${conditions.join('\n• ')}`}
+                                            className={`${pastille} bg-slate-100 text-slate-700 enabled:hover:bg-indigo-50 enabled:hover:text-indigo-700 disabled:cursor-help`}>
+                                            <Tag size={10} aria-hidden="true" /> {conditions.length} condition{conditions.length > 1 ? 's' : ''}
+                                          </button>
+                                        )}
+                                        {ligne.ligneOrigineId && (
+                                          <span className={`${pastille} bg-slate-50 text-slate-500 ring-1 ring-inset ring-slate-200`}
+                                            title={`Copie de ${lignes.find((x) => x.id === ligne.ligneOrigineId)?.numeroDosRef ?? 'une autre ligne'}`}>Copie</span>
+                                        )}
+                                        {/* Une ligne déjà vendue est déjà dans l'encours Odoo : pas de double comptage */}
+                                        {!venteEnVigueur(ligne.billetLignes) && (
+                                          <BadgeCreditLigne compact credit={credit.credit} montant={montantClientLigne(ligne)} />
+                                        )}
+                                      </div>
+                                    </>);
                                   })()}
-                                  {ligne.ligneOrigineId && (
-                                    <div className="mt-1 text-2xs text-slate-400" title="Copie d'une autre ligne">
-                                      Copie de {lignes.find((x) => x.id === ligne.ligneOrigineId)?.numeroDosRef ?? 'une ligne'}
-                                    </div>
-                                  )}
-                                  {/* Une ligne déjà vendue est déjà dans l'encours Odoo : pas de double comptage */}
-                                  {!venteEnVigueur(ligne.billetLignes) && (
-                                    <div><BadgeCreditLigne credit={credit.credit} montant={montantClientLigne(ligne)} /></div>
-                                  )}
                                 </td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700 uppercase">
+                                <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-700 uppercase">
                                   {formatStatut(ligne.status)}
                                 </td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">{ligne.nombre || '—'}</td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{libelleTypeVol(ligne.typeVol)}</td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{fmtCredit(ligne.credit)}</td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm">
+                                <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-700">{ligne.nombre || '—'}</td>
+                                <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{libelleTypeVol(ligne.typeVol)}</td>
+                                <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{fmtCredit(ligne.credit)}</td>
+                                <td className="px-3 py-2 whitespace-nowrap text-sm">
                                   {groupe ? (
                                     <span className="text-xs text-slate-400" title="Commission par article du package">Par article</span>
                                   ) : retour ? (
@@ -853,35 +860,41 @@ export default function ProspectionDossier({ onDevisCree }: {
                                 {/* Infos Vol */}
                                 {!collapsedGroups.infosVol && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-700">{ligne.numeroVol || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm font-medium text-slate-700">{ligne.numeroVol || '—'}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">
                                       {ligne.dateHeureDepart ? formatDateISO(ligne.dateHeureDepart) : '—'}
                                     </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">
                                       {ligne.dateHeureArrive ? formatDateISO(ligne.dateHeureArrive) : '—'}
                                     </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">
                                       <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">{libelleClasse(ligne.classe) || '—'}</span>
                                     </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">
                                       {ligne.role
                                         ? <><span className="font-medium text-indigo-800">{ligne.role}</span> <span className="text-xs text-slate-400">({ligne.typePassager || '—'})</span></>
                                         : (ligne.typePassager || '—')}
                                     </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.avion || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.departVoyage?.ville || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.destinationVoyage?.ville || '—'}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.itineraire || '—'}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{ligne.avion || '—'}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{ligne.departVoyage?.ville || '—'}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{ligne.destinationVoyage?.ville || '—'}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{ligne.itineraire || '—'}</td>
                                     
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">{ligne.dureeVol || '—'}</td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600">
+                                  <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">{ligne.dureeVol || '—'}</td>
+                                  <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600">
                                     {ligne.aeroportEscale ? <span className="mr-1.5 font-mono text-xs font-semibold text-slate-700">{ligne.aeroportEscale}</span> : null}
                                     {ligne.dureeEscale || (ligne.aeroportEscale ? '' : '—')}
+                                    {ligne.changementAvion && (
+                                      <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-px text-2xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
+                                        title={`Changement d'avion à l'escale${ligne.avionCorrespondance ? ` : ${ligne.avion || '?'} → ${ligne.avionCorrespondance}` : ''}${ligne.numeroVolCorrespondance ? ` · vol ${ligne.numeroVolCorrespondance}` : ''}`}>
+                                        Chgt avion
+                                      </span>
+                                    )}
                                   </td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600" title={ligne.aeroportDepartRef?.nom}>
+                                  <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600" title={ligne.aeroportDepartRef?.nom}>
                                     {ligne.aeroportDepart || '—'}{ligne.terminalDepart && <span className="ml-1 text-xs text-slate-400">T{ligne.terminalDepart}</span>}
                                   </td>
-                                  <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-600" title={ligne.aeroportArriveeRef?.nom}>
+                                  <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-600" title={ligne.aeroportArriveeRef?.nom}>
                                     {ligne.aeroportArrivee || '—'}{ligne.terminalArrivee && <span className="ml-1 text-xs text-slate-400">T{ligne.terminalArrivee}</span>}
                                   </td>
                                 </>
@@ -889,58 +902,58 @@ export default function ProspectionDossier({ onDevisCree }: {
 
                                 {afficher.PROSPECTION && (<>
                                 {/* Devise + Taux */}
-                                <td className="px-4 py-4 whitespace-nowrap text-sm font-mono font-semibold text-slate-600">{ligne.devise || '—'}</td>
-                                <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium">{fmtNombre(ligne.tauxEchange)}</td>
+                                <td className="px-3 py-2 whitespace-nowrap text-sm font-mono font-semibold text-slate-600">{ligne.devise || '—'}</td>
+                                <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium">{fmtNombre(ligne.tauxEchange)}</td>
 
                                 {/* Tarifs Cie Devise */}
                                 {!collapsedGroups.tarifsCieDevise && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puBilletCompagnieDevise))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puServiceCompagnieDevise))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtNombre(ligne.tauxTaxe))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantTaxeDevise))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantTaxeAriary))}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puPenaliteCompagnieDevise))}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantBilletCompagnieDevise))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantServiceCompagnieDevise))}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantPenaliteCompagnieDevise))}</td>}
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puBilletCompagnieDevise))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puServiceCompagnieDevise))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtNombre(ligne.tauxTaxe))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantTaxeDevise))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantTaxeAriary))}</td>
+                                    {showPenalite && <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.puPenaliteCompagnieDevise))}</td>}
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantBilletCompagnieDevise))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantServiceCompagnieDevise))}</td>
+                                    {showPenalite && <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtDevise(ligne.montantPenaliteCompagnieDevise))}</td>}
                                   </>
                                 )}
 
                                 {/* Tarifs Cie Ariary */}
                                 {!collapsedGroups.tarifsCieAriary && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puBilletCompagnieAriary))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puServiceCompagnieAriary))}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puPenaliteCompagnieAriary))}</td>}
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantBilletCompagnieAriary))}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantServiceCompagnieAriary))}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantPenaliteCompagnieAriary))}</td>}
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puBilletCompagnieAriary))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puServiceCompagnieAriary))}</td>
+                                    {showPenalite && <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.puPenaliteCompagnieAriary))}</td>}
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantBilletCompagnieAriary))}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantServiceCompagnieAriary))}</td>
+                                    {showPenalite && <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{v(fmtAriary(ligne.montantPenaliteCompagnieAriary))}</td>}
                                   </>
                                 )}
 
                                 {/* Tarifs Client Devise */}
                                 {!collapsedGroups.tarifsClientDevise && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantBilletClientDevise)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantServiceClientDevise)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantPenaliteClientDevise)}</td>}
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantBilletClientDevise)}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantServiceClientDevise)}</td>
+                                    {showPenalite && <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtDevise(ligne.montantPenaliteClientDevise)}</td>}
                                   </>
                                 )}
 
                                 {/* Tarifs Client Ariary */}
                                 {!collapsedGroups.tarifsClientAriary && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantBilletClientAriary)}</td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantServiceClientAriary)}</td>
-                                    {showPenalite && <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantPenaliteClientAriary)}</td>}
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantBilletClientAriary)}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantServiceClientAriary)}</td>
+                                    {showPenalite && <td className="px-3 py-2 whitespace-nowrap text-sm text-right font-medium text-emerald-800">{inclus ? marque : fmtAriary(ligne.montantPenaliteClientAriary)}</td>}
                                   </>
                                 )}
 
                                 {/* Commissions */}
                                 {!collapsedGroups.commissions && (
                                   <>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
                                       {inclus ? marque : fmtDevise(ligne.commissionEnDevise)}
                                       {inclus && ligne.commissionDetaillee && (
                                         <span className="block cursor-help text-2xs font-normal text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
@@ -951,7 +964,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                         <span className="block text-2xs font-medium text-violet-700" title="% de commission propre à cette ligne du package">{fmtPctCommission(ligne.commissionPct)}</span>
                                       )}
                                     </td>
-                                    <td className="px-4 py-4 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
+                                    <td className="px-3 py-2 whitespace-nowrap text-sm font-bold text-emerald-800 text-right">
                                       {inclus ? marque : fmtAriary(ligne.commissionEnAriary)}
                                       {inclus && ligne.commissionDetaillee && (
                                         <span className="block cursor-help text-2xs font-normal text-emerald-700/80" title={TITRE_COMMISSION_INCLUSE}>
@@ -962,7 +975,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   </>
                                 )}
 
-                                {/* <td className="px-4 py-4 whitespace-nowrap text-sm text-slate-700">
+                                {/* <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-700">
                                   <span className="px-2 py-1 bg-slate-100 rounded text-xs font-medium">
                                     {ligne.modePaiement || '—'}
                                   </span>
@@ -980,26 +993,26 @@ export default function ProspectionDossier({ onDevisCree }: {
                                     collapsed={false} showPenalite={showPenalite} loading={loadingBillets} />
                                 )}
 
-                                {/* Services */}
-                                <td className="px-4 py-4 text-sm">
-                                  <div className="flex flex-row gap-1 flex-wrap">
-                                    {ligne.serviceProspectionLigne?.length > 0 ? (
-                                      ligne.serviceProspectionLigne.map((service) => (
-                                        <span key={service.id}
-                                          className="inline-flex items-center px-2 py-0.5 bg-blue-100 text-blue-800 text-xs font-medium rounded"
-                                          title={`${service.serviceSpecifique?.libelle} = ${service.valeur}`}
-                                        >
-                                          {service.serviceSpecifique?.libelle?.slice(0, 6) || '?'}: {service.valeur == 'true' ? 'Oui' : service.valeur == 'false' ? 'Non' : service.valeur}
-                                        </span>
-                                      ))
-                                    ) : (
-                                      <span className="text-slate-400 italic text-xs">Aucun</span>
-                                    )}
-                                  </div>
+                                {/* Services : seulement ceux choisis (les autres valent « false ») */}
+                                <td className="px-3 py-2 text-sm">
+                                  {(() => {
+                                    const choisis = (ligne.serviceProspectionLigne ?? []).filter((sv) => sv.valeur && sv.valeur !== 'false');
+                                    if (!choisis.length) return <span className="text-xs text-slate-400">—</span>;
+                                    return (
+                                      <div className="flex max-w-[260px] flex-wrap gap-1">
+                                        {choisis.map((sv) => (
+                                          <span key={sv.id} className="inline-flex items-center rounded bg-blue-50 px-1.5 py-px text-2xs font-medium text-blue-800"
+                                            title={`${sv.serviceSpecifique?.libelle ?? ''}${sv.valeur !== 'true' ? ` : ${sv.valeur}` : ''}`}>
+                                            {sv.serviceSpecifique?.libelle ?? '?'}{sv.valeur !== 'true' ? ` · ${sv.valeur}` : ''}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    );
+                                  })()}
                                 </td>
 
                                 {/* Actions */}
-                                <td className="px-4 py-4 whitespace-nowrap text-center text-sm">
+                                <td className="px-3 py-2 whitespace-nowrap text-center text-sm">
                                   {ligne.status !== 'SUPPRIMER' && groupe?.statut !== 'ANNULE' && (
                                     <button type="button" onClick={() => setLigneADupliquer(ligne)} disabled={!!newLine || selectionMode}
                                       title={groupe ? 'Dupliquer tout le package' : (retour || ligne.ligneRetour) ? "Dupliquer l'aller-retour" : 'Dupliquer la ligne (ici ou dans un autre dossier)'}
@@ -1011,6 +1024,221 @@ export default function ProspectionDossier({ onDevisCree }: {
                               </tr>
     );
   };
+
+  // En-tête du tableau (répété dans le bloc de chaque compagnie)
+  const enTeteTableau = () => (
+                        <thead className="sticky top-0 z-10 bg-slate-50">
+                          {/* Ligne 1 : en-têtes de groupes */}
+                          <tr className="border-b-2 border-slate-300">
+                            {selectionMode && <th rowSpan={2} className="px-3 py-1.5 w-12 bg-slate-100" />}
+
+                            {/* Colonnes fixes */}
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[240px]">N° Dos Ref</th>
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[100px]">Statut</th>
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[80px]">Nb pax</th>
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[120px]">Type vol</th>
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[110px]">Crédit</th>
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[130px]">Commission</th>
+
+                            {/* Groupe : Infos Vol */}
+                            {!collapsedGroups.infosVol && (
+                            <th
+                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                              colSpan={13}
+                              className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-slate-700 border-x border-slate-500 cursor-pointer hover:bg-slate-600 transition-colors select-none"
+                              onClick={() => toggleGroup('infosVol')}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <Plane size={13} aria-hidden="true" className="inline shrink-0" /> Infos Vol
+                                <span className="text-slate-300 text-xs">✕</span>
+                              </div>
+                            </th>
+                            )}
+
+                            {afficher.PROSPECTION && (<>
+                            {/* Groupe : Devise + Taux */}
+                            <th colSpan={2} className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500">
+                              <ArrowLeftRight size={13} aria-hidden="true" className="inline shrink-0" /> Devise
+                            </th>
+
+                            {/* Groupe : Tarifs Cie Devise */}
+                            {!collapsedGroups.tarifsCieDevise && (
+                            <th
+                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                              colSpan={(showPenalite ? 9 : 7)}
+                              className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
+                              onClick={() => toggleGroup('tarifsCieDevise')}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <Building2 size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Cie Devise
+                                <span className="text-emerald-300 text-xs">✕</span>
+                              </div>
+                            </th>
+                            )}
+
+                            {/* Groupe : Tarifs Cie Ariary */}
+                            {!collapsedGroups.tarifsCieAriary && (
+                            <th
+                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                              colSpan={(showPenalite ? 6 : 4)}
+                              className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
+                              onClick={() => toggleGroup('tarifsCieAriary')}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <Building2 size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Cie Ariary
+                                <span className="text-emerald-300 text-xs">✕</span>
+                              </div>
+                            </th>
+                            )}
+
+                            {/* Groupe : Tarifs Client Devise */}
+                            {!collapsedGroups.tarifsClientDevise && (
+                            <th
+                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                              colSpan={(showPenalite ? 3 : 2)}
+                              className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
+                              onClick={() => toggleGroup('tarifsClientDevise')}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <User size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Client Devise
+                                <span className="text-emerald-300 text-xs">✕</span>
+                              </div>
+                            </th>
+                            )}
+
+                            {/* Groupe : Tarifs Client Ariary */}
+                            {!collapsedGroups.tarifsClientAriary && (
+                            <th
+                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                              colSpan={(showPenalite ? 3 : 2)}
+                              className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
+                              onClick={() => toggleGroup('tarifsClientAriary')}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <User size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Client Ariary
+                                <span className="text-emerald-300 text-xs">✕</span>
+                              </div>
+                            </th>
+                            )}
+
+                            {/* Groupe : Commissions */}
+                            {!collapsedGroups.commissions && (
+                            <th
+                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
+                              colSpan={2}
+                              className="px-3 py-1.5 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
+                              onClick={() => toggleGroup('commissions')}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <Coins size={13} aria-hidden="true" className="inline shrink-0" /> Commissions
+                                <span className="text-emerald-300 text-xs">✕</span>
+                              </div>
+                            </th>
+                            )}
+
+                            </>)}
+
+                            {/* Groupes Résa / Émission */}
+                            {afficher.RESA && (
+                              <EnTeteGroupeBillet vue="RESA" showPenalite={showPenalite} collapsed={false} />
+                            )}
+                            {afficher.EMISSION && (
+                              <EnTeteGroupeBillet vue="EMISSION" showPenalite={showPenalite} collapsed={false} />
+                            )}
+
+                            {/* Services + Actions */}
+                            {/* <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[140px]">
+                              Mode Paiement
+                            </th> */}
+                            <th rowSpan={2} className="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[600px]">Services</th>
+                            <th rowSpan={2} className="px-3 py-2 text-center text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[100px]">Actions</th>
+                          </tr>
+
+                          {/* Ligne 2 : sous-en-têtes */}
+                          <tr>
+                            {/* Infos Vol */}
+                            {!collapsedGroups.infosVol && (
+                              <>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[120px]">N° Vol</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[150px]">Date Départ Pays</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[150px]">Date Arrivée Pays</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[100px]">Classe</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[120px]">Type pax</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[120px]">Avion</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[140px]">Départ</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[140px]">Destination</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[180px]">Itinéraire</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[100px]">Durée vol</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[110px]">Escale</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[130px]">Aéroport Départ</th>
+                                <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[130px]">Aéroport Arrivée</th>
+                              </>
+                            )}
+
+                            {afficher.PROSPECTION && (<>
+                            {/* Devise + Taux */}
+                            <th className="px-3 py-1.5 text-left text-xs font-semibold text-slate-500 bg-emerald-50 min-w-[80px]">Devise</th>
+                            <th className="px-3 py-1.5 text-right text-xs font-semibold text-slate-500 bg-emerald-50 min-w-[120px]">Taux</th>
+
+                            {/* Tarifs Cie Devise */}
+                            {!collapsedGroups.tarifsCieDevise && (
+                              <>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Billet</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Service</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[110px]">Taux Taxe</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Devise</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Ariary</th>
+                                {showPenalite && <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Pénalité</th>}
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service</th>
+                                {showPenalite && <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité</th>}
+                              </>
+                            )}
+
+                            {/* Tarifs Cie Ariary */}
+                            {!collapsedGroups.tarifsCieAriary && (
+                              <>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Billet Ar</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Service Ar</th>
+                                {showPenalite && <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Pénalité Ar</th>}
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet Ar</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service Ar</th>
+                                {showPenalite && <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité Ar</th>}
+                              </>
+                            )}
+
+                            {/* Tarifs Client Devise */}
+                            {!collapsedGroups.tarifsClientDevise && (
+                              <>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service</th>
+                                {showPenalite && <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité</th>}
+                              </>
+                            )}
+
+                            {/* Tarifs Client Ariary */}
+                            {!collapsedGroups.tarifsClientAriary && (
+                              <>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet Ar</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service Ar</th>
+                                {showPenalite && <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité Ar</th>}
+                              </>
+                            )}
+
+                            {/* Commissions */}
+                            {!collapsedGroups.commissions && (
+                              <>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[150px]">Devise</th>
+                                <th className="px-3 py-1.5 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[150px]">Ariary</th>
+                              </>
+                            )}
+                            </>)}
+
+                            {afficher.RESA && <SousEnTetesBillet vue="RESA" collapsed={false} showPenalite={showPenalite} />}
+                            {afficher.EMISSION && <SousEnTetesBillet vue="EMISSION" collapsed={false} showPenalite={showPenalite} />}
+                          </tr>
+                        </thead>
+  );
 
   const PANEL_HEIGHT = 320; // hauteur estimée du panneau (max-h-72 = 288px + header + footer)
   const spaceBelow = window.innerHeight - ((suggestionAnchor?.bottom ?? 0) + 4);
@@ -1247,7 +1475,8 @@ export default function ProspectionDossier({ onDevisCree }: {
                             ) : (
                               <>
                                 {/* Actions d'Ajout - Groupées par style */}
-                                <div className="flex items-center gap-2 ml-auto">
+                                {/* Boutons : texte sur une ligne ; la barre passe à la ligne si l'écran est étroit */}
+                                <div className="ml-auto flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap [&>label]:whitespace-nowrap">
                                   {/* Actions de Sélection */}
                                   <button
                                     onClick={toggleSelectionMode}
@@ -1301,6 +1530,28 @@ export default function ProspectionDossier({ onDevisCree }: {
                                     <Repeat size={15} aria-hidden="true" />
                                     Billet retour
                                   </button>
+                                  <button type="button" onClick={() => setDupliquerPlusieursOuvert(true)}
+                                    disabled={!!newLine || loadingLignes || selectionMode || lignes.length === 0}
+                                    title="Copier plusieurs lignes en une fois (dates décalées, passagers, prix…)"
+                                    className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-all active:scale-95 ${
+                                      !!newLine || loadingLignes || selectionMode || lignes.length === 0
+                                        ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                                        : 'border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50'
+                                    }`}>
+                                    <CopyPlus size={15} aria-hidden="true" /> Dupliquer plusieurs
+                                  </button>
+                                  {(() => {
+                                    const nbRetours = lignes.filter((l) => (l.typeTrajet === 'RETOUR' || !!l.ligneAllerId) && !groupeDeLigne(l)).length;
+                                    if (!nbRetours) return null;
+                                    return (
+                                      <label className="flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/60 px-2.5 py-2 text-xs font-medium text-sky-800 hover:bg-sky-50"
+                                        title="Les retours restent indiqués sur leur aller (pastille A/R) et suivent l'aller dans les devis">
+                                        <input type="checkbox" checked={masquerRetours} onChange={(e) => basculerRetours(e.target.checked)}
+                                          className="h-3.5 w-3.5 rounded border-sky-300 text-sky-600" />
+                                        Masquer les retours <span className="text-sky-600/70">({nbRetours})</span>
+                                      </label>
+                                    );
+                                  })()}
                                   <button
                                     onClick={() => { setConditionsModal(null); setIsModalOpen(true); }}
                                     disabled={!!newLine || loadingLignes || selectionMode}
@@ -1413,251 +1664,51 @@ export default function ProspectionDossier({ onDevisCree }: {
                     </button>
                   </BarreGroupes>
 
-                    <div className="overflow-x-auto">
-                      <table className="min-w-full divide-y divide-slate-200">
-                        <thead className="bg-slate-50">
-                          {/* Ligne 1 : en-têtes de groupes */}
-                          <tr className="border-b-2 border-slate-300">
-                            {selectionMode && <th rowSpan={2} className="px-4 py-2 w-12 bg-slate-100" />}
-
-                            {/* Colonnes fixes */}
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[120px]">N° Dos Ref</th>
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[100px]">Statut</th>
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[80px]">Nb pax</th>
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[120px]">Type vol</th>
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[110px]">Crédit</th>
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[130px]">Commission</th>
-
-                            {/* Groupe : Infos Vol */}
-                            {!collapsedGroups.infosVol && (
-                            <th
-                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                              colSpan={13}
-                              className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-slate-700 border-x border-slate-500 cursor-pointer hover:bg-slate-600 transition-colors select-none"
-                              onClick={() => toggleGroup('infosVol')}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <Plane size={13} aria-hidden="true" className="inline shrink-0" /> Infos Vol
-                                <span className="text-slate-300 text-xs">✕</span>
-                              </div>
-                            </th>
-                            )}
-
-                            {afficher.PROSPECTION && (<>
-                            {/* Groupe : Devise + Taux */}
-                            <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500">
-                              <ArrowLeftRight size={13} aria-hidden="true" className="inline shrink-0" /> Devise
-                            </th>
-
-                            {/* Groupe : Tarifs Cie Devise */}
-                            {!collapsedGroups.tarifsCieDevise && (
-                            <th
-                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                              colSpan={(showPenalite ? 9 : 7)}
-                              className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
-                              onClick={() => toggleGroup('tarifsCieDevise')}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <Building2 size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Cie Devise
-                                <span className="text-emerald-300 text-xs">✕</span>
-                              </div>
-                            </th>
-                            )}
-
-                            {/* Groupe : Tarifs Cie Ariary */}
-                            {!collapsedGroups.tarifsCieAriary && (
-                            <th
-                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                              colSpan={(showPenalite ? 6 : 4)}
-                              className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
-                              onClick={() => toggleGroup('tarifsCieAriary')}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <Building2 size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Cie Ariary
-                                <span className="text-emerald-300 text-xs">✕</span>
-                              </div>
-                            </th>
-                            )}
-
-                            {/* Groupe : Tarifs Client Devise */}
-                            {!collapsedGroups.tarifsClientDevise && (
-                            <th
-                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                              colSpan={(showPenalite ? 3 : 2)}
-                              className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
-                              onClick={() => toggleGroup('tarifsClientDevise')}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <User size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Client Devise
-                                <span className="text-emerald-300 text-xs">✕</span>
-                              </div>
-                            </th>
-                            )}
-
-                            {/* Groupe : Tarifs Client Ariary */}
-                            {!collapsedGroups.tarifsClientAriary && (
-                            <th
-                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                              colSpan={(showPenalite ? 3 : 2)}
-                              className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
-                              onClick={() => toggleGroup('tarifsClientAriary')}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <User size={13} aria-hidden="true" className="inline shrink-0" /> Tarifs Client Ariary
-                                <span className="text-emerald-300 text-xs">✕</span>
-                              </div>
-                            </th>
-                            )}
-
-                            {/* Groupe : Commissions */}
-                            {!collapsedGroups.commissions && (
-                            <th
-                              title="Masquer ce groupe (réaffichable avec les puces « Groupes »)"
-                              colSpan={2}
-                              className="px-4 py-2 text-center text-xs font-bold text-white uppercase bg-emerald-700 border-x border-emerald-500 cursor-pointer hover:bg-emerald-600 transition-colors select-none"
-                              onClick={() => toggleGroup('commissions')}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <Coins size={13} aria-hidden="true" className="inline shrink-0" /> Commissions
-                                <span className="text-emerald-300 text-xs">✕</span>
-                              </div>
-                            </th>
-                            )}
-
-                            </>)}
-
-                            {/* Groupes Résa / Émission */}
-                            {afficher.RESA && (
-                              <EnTeteGroupeBillet vue="RESA" showPenalite={showPenalite} collapsed={false} />
-                            )}
-                            {afficher.EMISSION && (
-                              <EnTeteGroupeBillet vue="EMISSION" showPenalite={showPenalite} collapsed={false} />
-                            )}
-
-                            {/* Services + Actions */}
-                            {/* <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[140px]">
-                              Mode Paiement
-                            </th> */}
-                            <th rowSpan={2} className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[600px]">Services</th>
-                            <th rowSpan={2} className="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase bg-slate-100 min-w-[100px]">Actions</th>
-                          </tr>
-
-                          {/* Ligne 2 : sous-en-têtes */}
-                          <tr>
-                            {/* Infos Vol */}
-                            {!collapsedGroups.infosVol && (
-                              <>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[120px]">N° Vol</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[150px]">Date Départ Pays</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[150px]">Date Arrivée Pays</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[100px]">Classe</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[120px]">Type pax</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[120px]">Avion</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[140px]">Départ</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[140px]">Destination</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[180px]">Itinéraire</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[100px]">Durée vol</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[110px]">Escale</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[130px]">Aéroport Départ</th>
-                                <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-slate-800/10 min-w-[130px]">Aéroport Arrivée</th>
-                              </>
-                            )}
-
-                            {afficher.PROSPECTION && (<>
-                            {/* Devise + Taux */}
-                            <th className="px-4 py-2 text-left text-xs font-semibold text-slate-500 bg-emerald-50 min-w-[80px]">Devise</th>
-                            <th className="px-4 py-2 text-right text-xs font-semibold text-slate-500 bg-emerald-50 min-w-[120px]">Taux</th>
-
-                            {/* Tarifs Cie Devise */}
-                            {!collapsedGroups.tarifsCieDevise && (
-                              <>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Billet</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Service</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[110px]">Taux Taxe</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Devise</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">Mt Taxe Ariary</th>
-                                {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Pénalité</th>}
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service</th>
-                                {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité</th>}
-                              </>
-                            )}
-
-                            {/* Tarifs Cie Ariary */}
-                            {!collapsedGroups.tarifsCieAriary && (
-                              <>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Billet Ar</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Service Ar</th>
-                                {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[130px]">PU Pénalité Ar</th>}
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet Ar</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service Ar</th>
-                                {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité Ar</th>}
-                              </>
-                            )}
-
-                            {/* Tarifs Client Devise */}
-                            {!collapsedGroups.tarifsClientDevise && (
-                              <>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service</th>
-                                {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité</th>}
-                              </>
-                            )}
-
-                            {/* Tarifs Client Ariary */}
-                            {!collapsedGroups.tarifsClientAriary && (
-                              <>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Billet Ar</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Service Ar</th>
-                                {showPenalite && <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[140px]">Mt Pénalité Ar</th>}
-                              </>
-                            )}
-
-                            {/* Commissions */}
-                            {!collapsedGroups.commissions && (
-                              <>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[150px]">Devise</th>
-                                <th className="px-4 py-2 text-right text-xs font-semibold text-emerald-800 bg-emerald-50 min-w-[150px]">Ariary</th>
-                              </>
-                            )}
-                            </>)}
-
-                            {afficher.RESA && <SousEnTetesBillet vue="RESA" collapsed={false} showPenalite={showPenalite} />}
-                            {afficher.EMISSION && <SousEnTetesBillet vue="EMISSION" collapsed={false} showPenalite={showPenalite} />}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
-                          {loadingLignes ? (
-                            <tr>
-                              <td colSpan={99} className="px-6 py-10">
-                                <div className="space-y-2.5">
-                                  <Skeleton className="h-4 w-full" />
-                                  <Skeleton className="h-4 w-full" />
-                                  <Skeleton className="h-4 w-full" />
-                                </div>
-                              </td>
-                            </tr>
-                          ) : Array.isArray(lignes) && lignes.length > 0 ? (
-                            sectionsCompagnie.map((section) => (
-                            <Fragment key={section.cle}>
-                              <tr className="bg-slate-100/80">
-                                <td colSpan={99} className="border-y border-slate-300 p-0">
-                                  <div className="sticky left-0 flex w-full max-w-[calc(100vw-5rem)] flex-wrap items-center gap-3 px-4 py-2">
-                                    <Building2 size={15} className="text-slate-500" aria-hidden="true" />
-                                    <span className="text-sm font-semibold text-slate-900">{section.fournisseur?.libelle ?? 'Compagnie non renseignée'}</span>
-                                    {section.fournisseur?.code && <span className="font-mono text-xs text-slate-500">{section.fournisseur.code}</span>}
-                                    <span className="rounded-full bg-white px-2 py-0.5 text-2xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
-                                      {section.nbLignes} ligne{section.nbLignes > 1 ? 's' : ''}
-                                    </span>
-                                    <button type="button" onClick={() => handleAddNewLine(section.conditions ?? undefined)}
-                                      disabled={!!newLine || loadingLignes || selectionMode}
-                                      title="Nouvelle ligne pour cette compagnie (type de vol, crédit et commission repris)"
-                                      className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
-                                      <FiPlus size={13} /> Ligne
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
+                    {/* Un bloc par compagnie : son tableau, son défilement horizontal en bas, hauteur limitée (en-têtes figés) */}
+                    <div className="space-y-3 bg-slate-50/60 p-3">
+                      {loadingLignes ? (
+                        <div className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-6">
+                          <Skeleton className="h-4 w-full" />
+                          <Skeleton className="h-4 w-full" />
+                          <Skeleton className="h-4 w-full" />
+                        </div>
+                      ) : Array.isArray(lignes) && lignes.length > 0 ? (
+                        sectionsCompagnie.map((section) => {
+                          const replie = compagniesRepliees.has(section.cle);
+                          return (
+                          <div key={section.cle} className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                            <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-200 bg-slate-100/80 px-3 py-1.5">
+                              <button type="button" onClick={() => basculerCompagnie(section.cle)} aria-expanded={!replie}
+                                title={replie ? 'Afficher les lignes' : 'Replier les lignes'}
+                                className="inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-white">
+                                {replie ? <ChevronRight size={15} className="text-slate-500" aria-hidden="true" /> : <ChevronDown size={15} className="text-slate-500" aria-hidden="true" />}
+                                <Building2 size={14} className="text-slate-500" aria-hidden="true" />
+                                <span className="text-sm font-semibold text-slate-900">{section.fournisseur?.libelle ?? 'Compagnie non renseignée'}</span>
+                                {section.fournisseur?.code && <span className="font-mono text-xs text-slate-500">{section.fournisseur.code}</span>}
+                              </button>
+                              <span className="rounded-full bg-white px-2 py-0.5 text-2xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
+                                {section.nbLignes} ligne{section.nbLignes > 1 ? 's' : ''}
+                              </span>
+                              {(() => {
+                                const masques = masquerRetours
+                                  ? section.items.filter((it) => it.kind === 'ligne' && (it.ligne.typeTrajet === 'RETOUR' || !!it.ligne.ligneAllerId)).length
+                                  : 0;
+                                return masques > 0 ? (
+                                  <span className="text-2xs text-slate-400">dont {masques} retour{masques > 1 ? 's' : ''} masqué{masques > 1 ? 's' : ''}</span>
+                                ) : null;
+                              })()}
+                              <button type="button" onClick={() => handleAddNewLine(section.conditions ?? undefined)}
+                                disabled={!!newLine || loadingLignes || selectionMode}
+                                title="Nouvelle ligne pour cette compagnie (type de vol, crédit et commission repris)"
+                                className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
+                                <FiPlus size={13} /> Ligne
+                              </button>
+                            </div>
+                            {!replie && (
+                              <div className="defilement-visible max-h-[65vh] overflow-auto">
+                                <table className="min-w-full divide-y divide-slate-200">
+                                  {enTeteTableau()}
+                                  <tbody className="divide-y divide-slate-100 bg-white">
                               {section.items.map((item) => (item.kind === 'ligne' ? renderLigne(item.ligne) : (
                               <Fragment key={item.groupe.id}>
                                 <EnTeteGroupePackage
@@ -1679,19 +1730,27 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   ))}
                               </Fragment>
                             )))}
-                            </Fragment>
-                            ))
-                          ) : (
-                            <tr>
-                              <td colSpan={99} className="px-6 py-10 text-center text-slate-500">
-                                Aucune ligne trouvée
-                              </td>
-                            </tr>
-                          )}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                          );
+                        })
+                      ) : (
+                        <div className="rounded-lg border border-slate-200 bg-white px-6 py-10 text-center text-sm text-slate-500">Aucune ligne trouvée</div>
+                      )}
 
-                          {/* Portal suggestion — en dehors du tableau */}
-                          {suggestionPortal}
+                      {/* Portal suggestion — en dehors du tableau */}
+                      {suggestionPortal}
 
+                      {/* Nouvelle ligne : son propre bloc, avec les mêmes colonnes */}
+                      {newLine && (
+                        <div className="overflow-hidden rounded-lg border-2 border-blue-300 bg-white shadow-sm">
+                          <div className="defilement-visible overflow-x-auto">
+                            <table className="min-w-full divide-y divide-slate-200">
+                              {enTeteTableau()}
+                              <tbody className="divide-y divide-slate-100 bg-white">
                           {newLine && (
                             <tr className="bg-indigo-50/40">
                               <td colSpan={99} className="border-t-4 border-blue-400 p-0">
@@ -1751,6 +1810,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                     <Repeat size={13} aria-hidden="true" /> Retour de cette ligne
                                   </h3>
                                   <ChampsRetour value={newLine.saisieRetour} disabled={newLine.isSaving}
+                                    changementAvion={aUneEscale(newLine) && !!newLine.changementAvion}
                                     onChange={(v) => updateNewLineField('saisieRetour', v)}
                                     finAller={newLine.dateHeureArrive || newLine.dateHeureDepart || null}
                                     trajet={{
@@ -1765,8 +1825,11 @@ export default function ProspectionDossier({ onDevisCree }: {
                           )}
 
                           
-                        </tbody>
-                      </table>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
                     </div>
                 </section>
               )}
@@ -1803,6 +1866,7 @@ export default function ProspectionDossier({ onDevisCree }: {
         <CommissionLigneModal ligne={ligneCommission} onFermer={() => setLigneCommission(null)} onModifiee={recharger} />
         <ConditionsTarifairesModal ligne={ligneConditionsTarifaires} onFermer={() => setLigneConditionsTarifaires(null)} onModifiee={recharger} />
         <DupliquerLigneModal ligne={ligneADupliquer} lignes={lignes} onFermer={() => setLigneADupliquer(null)} />
+        <DupliquerPlusieursModal ouvert={dupliquerPlusieursOuvert} lignes={lignes} onFermer={() => setDupliquerPlusieursOuvert(false)} />
         <ConfirmDialog
           isOpen={!!groupeARetirer}
           title="Retirer le package"
