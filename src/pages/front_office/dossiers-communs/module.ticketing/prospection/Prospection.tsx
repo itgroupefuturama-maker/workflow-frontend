@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { valeurInitialeService } from '../../../../../components/ChampsServicesLigne';
 import { useDispatch, useSelector } from 'react-redux';
-import { FiPlus, FiCheckSquare, FiX, FiSave } from 'react-icons/fi';
+import { FiPlus, FiCheckSquare, FiX, FiSave, FiRefreshCw } from 'react-icons/fi';
 import { ArrowLeftRight, Ban, Building2, ChevronDown, ChevronRight, Coins, Copy, CopyPlus, PackageOpen, Pencil, Plane, PlaneLanding, PlaneTakeoff, Repeat, Tag, User } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { fetchProspectionLignes, createProspectionLigne, creerLigneRetour, retirerPackageGroupe, type CreateProspectionLignePayload, type ServiceProspectionLigne, type ModePaiement, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
@@ -751,7 +751,8 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   {(() => {
                                     const actif = ligne.status !== 'SUPPRIMER' && groupe?.statut !== 'ANNULE' && !selectionMode;
                                     const conditions = resumeConditionsTarifaires(ligne);
-                                    const conditionsModifiables = actif && !retour && !estEmise(ligne);
+                                    // Retour : ses propres conditions (2026-12-17_SERVICES_CONDITIONS_DU_RETOUR_REPONSE)
+                                    const conditionsModifiables = actif && !estEmise(ligne);
                                     const pastille = 'inline-flex items-center gap-1 rounded-full px-1.5 py-px text-2xs font-semibold';
                                     const iconeBtn = 'inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40';
                                     return (<>
@@ -766,7 +767,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                         )}
                                         {conditionsModifiables && (
                                           <button type="button" onClick={() => setLigneConditionsTarifaires(ligne)} disabled={!!newLine} className={iconeBtn}
-                                            title={conditions.length ? `Modifier les conditions tarifaires${ligne.ligneRetour ? ' (le retour suit)' : ''}` : 'Ajouter des conditions tarifaires'}
+                                            title={conditions.length ? `Modifier les conditions tarifaires${ligne.ligneRetour ? ' (le retour suit s\'il a les mêmes)' : retour ? ' du retour' : ''}` : 'Ajouter des conditions tarifaires'}
                                             aria-label={`Conditions tarifaires de ${ligne.numeroDosRef}`}>
                                             <Tag size={13} aria-hidden="true" />
                                           </button>
@@ -804,7 +805,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                         {conditions.length > 0 && (
                                           <button type="button" disabled={!conditionsModifiables || !!newLine}
                                             onClick={() => setLigneConditionsTarifaires(ligne)}
-                                            title={`Conditions tarifaires${retour ? " (celles de l'aller)" : ''} :\n• ${conditions.join('\n• ')}`}
+                                            title={`Conditions tarifaires${retour ? ' du retour' : ''} :\n• ${conditions.join('\n• ')}`}
                                             className={`${pastille} bg-slate-100 text-slate-700 enabled:hover:bg-indigo-50 enabled:hover:text-indigo-700 disabled:cursor-help`}>
                                             <Tag size={10} aria-hidden="true" /> {conditions.length} condition{conditions.length > 1 ? 's' : ''}
                                           </button>
@@ -1425,6 +1426,10 @@ export default function ProspectionDossier({ onDevisCree }: {
                             <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
                               {lignes.length} {lignes.length !== 1 ? 'lignes' : 'ligne'}
                             </span>
+                            <button type="button" onClick={recharger} disabled={loadingLignes} title="Recharger les lignes de prospection"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                              <FiRefreshCw size={12} className={loadingLignes ? 'animate-spin' : ''} aria-hidden="true" /> Actualiser
+                            </button>
                             <SelecteurVuesPrix
                               value={vues}
                               onChange={setVues}
@@ -1812,6 +1817,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                   <ChampsRetour value={newLine.saisieRetour} disabled={newLine.isSaving}
                                     changementAvion={aUneEscale(newLine) && !!newLine.changementAvion}
                                     classeAller={newLine.classe} typePassagerAller={newLine.typePassager}
+                                    servicesAller={newLine.serviceValues ?? []}
                                     onChange={(v) => updateNewLineField('saisieRetour', v)}
                                     finAller={newLine.dateHeureArrive || newLine.dateHeureDepart || null}
                                     trajet={{

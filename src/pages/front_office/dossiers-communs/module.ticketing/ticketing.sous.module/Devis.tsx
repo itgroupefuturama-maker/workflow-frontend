@@ -474,6 +474,10 @@ export default function Devis ({ onVoirReservation }: {
                             <h2 className="text-base font-semibold text-slate-900">Devis du dossier</h2>
                             <p className="text-xs text-slate-500">Envoi au client, approbation, puis transformation en réservation (une par devis).</p>
                           </div>
+                          <div className="flex items-center gap-2">
+                          <button type="button" onClick={recharger} title="Recharger les devis" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                            <FiRefreshCw size={12} aria-hidden="true" /> Actualiser
+                          </button>
                           <div className="relative w-64">
                             <FiSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input type="text" value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher une référence…"
@@ -482,6 +486,7 @@ export default function Devis ({ onVoirReservation }: {
                               <button type="button" onClick={() => setRecherche('')} title="Effacer"
                                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><FiX size={13} /></button>
                             )}
+                          </div>
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">

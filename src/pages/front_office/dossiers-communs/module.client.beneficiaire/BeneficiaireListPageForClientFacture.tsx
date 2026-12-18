@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FiUsers, FiLoader, FiSearch, FiX, FiChevronDown, FiList, FiGrid, FiHash, FiArrowRight } from 'react-icons/fi';
+import { FiUsers, FiLoader, FiSearch, FiX, FiChevronDown, FiList, FiGrid, FiHash, FiArrowRight, FiRefreshCw } from 'react-icons/fi';
 import DossierActifCard from '../../../../components/CarteDossierActif/DossierActifCard';
 import EnTeteDossier from '../../../../components/ui/EnTeteDossier';
 import { useDispatch, useSelector } from 'react-redux';
@@ -144,6 +144,12 @@ export default function BeneficiaireListPage({ clientFactureId }: Props) {
         onglets={SOUS_ONGLETS.map((o) => (o.id === 'beneficiaires' ? { ...o, compteur: beneficiaires.length } : o))}
         ongletActif={sousOnglet}
         onOngletChange={setSousOnglet}
+        actions={clientFactureId ? (
+          <button type="button" onClick={() => dispatch(fetchClientFactureById(clientFactureId))} disabled={loadingDetail}
+            title="Recharger la fiche client" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+            <FiRefreshCw size={12} className={loadingDetail ? 'animate-spin' : ''} aria-hidden="true" /> Actualiser
+          </button>
+        ) : undefined}
         infos={<DossierActifCard />}
       />
 

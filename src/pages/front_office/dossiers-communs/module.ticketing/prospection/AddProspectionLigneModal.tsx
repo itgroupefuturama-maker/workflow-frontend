@@ -453,6 +453,7 @@ export default function AddProspectionLigneModal({
                 <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={isSaving}
                   changementAvion={aUneEscale(form) && form.changementAvion}
                   classeAller={form.classe} typePassagerAller={form.typePassager}
+                  servicesAller={serviceValues} conditionsAller={conditionsTarifaires}
                   finAller={form.dateHeureArrive || form.dateHeureDepart || null}
                   trajet={{ villeDepart: villeArrivee, villeArrivee: villeDepart, villeDepartId: form.destinationId, villeArriveeId: form.departId }} />
               </div>

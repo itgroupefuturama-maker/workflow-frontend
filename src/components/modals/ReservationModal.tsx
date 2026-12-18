@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -30,6 +30,17 @@ import type { PiecePasseport } from '../../app/front_office/prospectionsLignesSl
 import type { PackageGroupeResume } from '../../app/front_office/packageTypes';
 import PassagersPackagePicker from './PassagersPackagePicker';
 import NouvelleIdentiteModal, { type IdentiteCreee } from './NouvelleIdentiteModal';
+import NouveauBeneficiaireModal, { type BeneficiaireCree } from './NouveauBeneficiaireModal';
+import { relancerSyncOdoo } from '../../app/front_office/parametre_ticketing/beneficiairesPackageApi';
+import ChampsServicesLigne, { serviceChoisi, type ValeurService } from '../ChampsServicesLigne';
+import ChampsConditionsTarifaires from '../../pages/front_office/dossiers-communs/module.ticketing/prospection/ChampsConditionsTarifaires';
+import {
+  conditionsTarifairesDeLigne, validerConditionsTarifaires, versPayloadConditionsTarifaires, type ConditionsTarifaires,
+} from '../../pages/front_office/dossiers-communs/module.ticketing/prospection/conditionsTarifaires';
+import { modifierConditionsTarifairesLigne, modifierServicesLigne } from '../../app/front_office/prospectionLigneApi';
+import ChampsVolReservation, {
+  changementsVol, erreurVol, saisieVolDeLigne, type SaisieVolResa,
+} from '../../pages/front_office/dossiers-communs/module.ticketing/prospection/ChampsVolReservation';
 import { estClientTemporaire } from '../../app/front_office/clientTemporaire';
 import { CATEGORIE_LABEL } from '../clientPanel/ficheUtils';
 import ChoisirClientFactureModal from './ChoisirClientFactureModal';
@@ -47,6 +58,8 @@ interface ReservationModalProps {
   onClose: () => void;
   onSubmit: (data: any) => void;
   ligne: any;
+  /** Retour de la ligne (aller-retour) : ses services et conditions se modifient ici aussi */
+  ligneRetour?: any;
   // Requête en cours : boutons d'envoi bloqués (évite le double envoi)
   loading?: boolean;
   /** Ligne de package : groupe (taux et devise figés), repli si la ligne ne l'inclut pas */
@@ -165,6 +178,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   loading = false,
   packageGroupe,
   credit,
+  ligneRetour = null,
 }) => {
   const dispatch = useDispatch<AppDispatch>();
   const [prefBeneficiaire, setPrefBeneficiaire] = useState<any>(null);
@@ -215,6 +229,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   const [formulairePersonneOuvert, setFormulairePersonneOuvert] = useState(false);
   // Nouvelle identité d'un bénéficiaire existant (le bénéficiaire lui-même ne se crée pas ici)
   const [identiteOuverte, setIdentiteOuverte] = useState(false);
+  // Nouveau bénéficiaire créé chez nous (depuis une fiche du devis ou à la main)
+  const [nouveauBenef, setNouveauBenef] = useState<{ fiche: PiecePasseport | null } | null>(null);
   // Client facturé du dossier dans l'en-tête ; « Client à définir » : bouton pour le choisir sans quitter la fenêtre
   const dossierActif = useSelector((state: RootState) => state.dossierCommun.currentClientFactureId);
   const [choixClientOuvert, setChoixClientOuvert] = useState(false);
@@ -227,6 +243,58 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   // Après un envoi à Odoo, le back remet alors le billet en CREER (à soumettre de nouveau).
   // La modal est remontée à chaque ouverture (key dans Billet.tsx) : initialisation directe.
   const estModification = ligne?.statut === 'FAIT';
+
+  // ── Modification : services et conditions tarifaires de l'aller et du retour (PATCH de la ligne de prospection,
+  //    possible jusqu'à l'émission). Enregistrés avec la modification, avant elle. ──
+  const servicesDeLigne = (pl: any): ValeurService[] =>
+    (pl?.serviceProspectionLigne ?? []).map((x: any) => ({ serviceSpecifiqueId: x.serviceSpecifiqueId, valeur: x.valeur }));
+  const cleServices = (v: ValeurService[]) => v.filter((x) => serviceChoisi(x.valeur)).map((x) => `${x.serviceSpecifiqueId}=${x.valeur}`).sort().join('|');
+  const cleConditions = (c: ConditionsTarifaires) => JSON.stringify(versPayloadConditionsTarifaires(c));
+  const plAller = ligne?.prospectionLigne;
+  const plRetour = ligneRetour?.prospectionLigne;
+  const [ongletVol, setOngletVol] = useState<'aller' | 'retour'>('aller');
+  // Vol (dates, vol, aéroports, classe…) : modifiable tant que la vente n'est pas chez Odoo
+  const ETAPES_VOL_MODIFIABLE = ['A_CONFIRMER', 'PRETE', 'ENVOYEE_CLIENT', 'ACCEPTEE_CLIENT', 'CONFIRMATION_A_MODIFIER'];
+  const volModifiable = estModification && (!ligne?.etape || ETAPES_VOL_MODIFIABLE.includes(ligne.etape))
+    && (!ligneRetour?.etape || ETAPES_VOL_MODIFIABLE.includes(ligneRetour.etape));
+  const volInitial = useMemo(() => ({ aller: saisieVolDeLigne(plAller), retour: saisieVolDeLigne(plRetour) }), [plAller, plRetour]);
+  const [saisieVol, setSaisieVol] = useState<{ aller: SaisieVolResa; retour: SaisieVolResa }>(() => ({
+    aller: saisieVolDeLigne(plAller), retour: saisieVolDeLigne(plRetour),
+  }));
+  const volChanges = {
+    aller: volModifiable ? changementsVol(saisieVol.aller, volInitial.aller) : {},
+    retour: volModifiable && plRetour ? changementsVol(saisieVol.retour, volInitial.retour, true) : {},
+  };
+  const [servicesVol, setServicesVol] = useState<{ aller: ValeurService[]; retour: ValeurService[] }>(() => ({
+    aller: servicesDeLigne(plAller), retour: servicesDeLigne(plRetour),
+  }));
+  const [conditionsVol, setConditionsVol] = useState<{ aller: ConditionsTarifaires; retour: ConditionsTarifaires }>(() => ({
+    aller: conditionsTarifairesDeLigne(plAller ?? {}), retour: conditionsTarifairesDeLigne(plRetour ?? {}),
+  }));
+  const volChange = (cote: 'aller' | 'retour') => {
+    const pl = cote === 'aller' ? plAller : plRetour;
+    if (!pl) return { services: false, conditions: false };
+    return {
+      services: cleServices(servicesVol[cote]) !== cleServices(servicesDeLigne(pl)),
+      conditions: cleConditions(conditionsVol[cote]) !== cleConditions(conditionsTarifairesDeLigne(pl)),
+    };
+  };
+  /** Enregistre services / conditions modifiés (aller puis retour) ; false = erreur affichée */
+  const enregistrerServicesConditions = async (): Promise<boolean> => {
+    for (const cote of ['aller', 'retour'] as const) {
+      const pl = cote === 'aller' ? plAller : plRetour;
+      if (!pl?.id) continue;
+      const ch = volChange(cote);
+      try {
+        if (ch.services) await modifierServicesLigne(pl.id, servicesVol[cote].filter((x) => x.valeur !== ''));
+        if (ch.conditions) await modifierConditionsTarifairesLigne(pl.id, versPayloadConditionsTarifaires(conditionsVol[cote]));
+      } catch (err) {
+        toast.error(`${cote === 'aller' ? 'Aller' : 'Retour'} : ${(err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? (err as Error)?.message ?? 'services / conditions non enregistrés'}`, 'Services et conditions');
+        return false;
+      }
+    }
+    return true;
+  };
 
   // ─── États ───────────────────────────────────────────────
   const [formData, setFormData] = useState(() => ({
@@ -258,6 +326,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       passeportPieceId?: string | null;
       /** Identité choisie (comparée à la fiche du devis) */
       identite?: { referenceDoc?: string | null; nom?: string | null; prenom?: string | null; dateValiditeDoc?: string | null; dateNaissance?: string | null };
+      /** Bénéficiaire créé chez nous : état de son envoi vers Odoo */
+      syncOdoo?: 'EN_ATTENTE' | 'OK' | 'ECHEC' | null;
+      syncOdooMessage?: string | null;
     }>
   >(() =>
     estModification
@@ -665,6 +736,30 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     setCurrentInfoId('');
   };
 
+  // Bénéficiaire créé (ou existant repris) depuis « Nouveau bénéficiaire » : ajouté tout de suite comme passager
+  const ajouterBeneficiaireCree = (b: BeneficiaireCree, fiche: PiecePasseport | null) => {
+    setNouveauBenef(null);
+    if (typeIncompatible(b.clientType)) {
+      toast.error(`Bénéficiaire enregistré mais pas ajouté. ${messageTypeIncompatible(b.nomComplet, b.clientType)}`, 'Type de passager');
+      return;
+    }
+    if (selectedPassagers.some((p) => p.infoId === b.infoId)) { toast.warning('Ce passager est déjà dans la liste'); return; }
+    if (selectedPassagers.length >= nombrePassagers) {
+      toast.warning(`Nombre maximum de passagers atteint (${nombrePassagers}) : bénéficiaire enregistré mais pas ajouté`);
+      return;
+    }
+    setSelectedPassagers((prev) => [...prev, {
+      beneficiaireId: b.beneficiaireId, infoId: b.infoId, nomComplet: b.nomComplet, servicePreferenceIds: [],
+      ...(fiche ? { passeportPieceId: fiche.id } : {}),
+      ...(b.identite ? { identite: b.identite } : {}),
+      ...(b.syncOdoo ? { syncOdoo: b.syncOdoo, syncOdooMessage: b.syncOdooMessage ?? null } : {}),
+    }]);
+    setPrefParPassager((prev) => ({ ...prev, [b.infoId]: [] }));
+    setFicheActiveId(null);
+    setCurrentBeneficiaireId('');
+    setCurrentInfoId('');
+  };
+
   const majPasseportPassager = (infoId: string, champs: { passeportVerifie?: boolean; passeportPieceId?: string | null }) =>
     setSelectedPassagers((prev) => prev.map((p) => (p.infoId === infoId ? { ...p, ...champs } : p)));
 
@@ -723,8 +818,24 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
     setShowConfirmation(true);
   };
 
-  const handleConfirmAndSubmit = () => {
+  const handleConfirmAndSubmit = async () => {
     if (loading) return;
+    if (estModification) {
+      // Vol : contrôles avant tout enregistrement
+      const eAller = Object.keys(volChanges.aller).length ? erreurVol(saisieVol.aller, 'Aller') : null;
+      const eRetour = Object.keys(volChanges.retour).length ? erreurVol(saisieVol.retour, 'Retour') : null;
+      if (eAller || eRetour) { toast.error((eAller ?? eRetour)!); return; }
+      if (plRetour && (Object.keys(volChanges.aller).length || Object.keys(volChanges.retour).length)
+        && saisieVol.retour.dateHeureDepart < saisieVol.aller.dateHeureArrive) {
+        toast.error("Le retour ne peut pas partir avant l'arrivée de l'aller");
+        return;
+      }
+      for (const cote of ['aller', 'retour'] as const) {
+        if (!(cote === 'aller' ? plAller : plRetour)) continue;
+        if (!validerConditionsTarifaires(conditionsVol[cote], (m) => toast.error(`${cote === 'aller' ? 'Aller' : 'Retour'} — ${m}`))) return;
+      }
+      if (!(await enregistrerServicesConditions())) return;
+    }
     if (rappelActif && !rappelValide(rappel)) {
       toast.warning("Renseignez l'objet et la date du rappel, ou décochez « Programmer un rappel ».");
       return;
@@ -753,6 +864,9 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
       ...(formData.dateEcheanceReservation || ligne?.dateEcheanceReservation
         ? { dateEcheanceReservation: formData.dateEcheanceReservation ? new Date(formData.dateEcheanceReservation).toISOString() : '' }
         : {}),
+      // Vol modifié (seulement les champs changés) ; retour en JSON
+      ...(Object.keys(volChanges.aller).length ? { vol: volChanges.aller } : {}),
+      ...(Object.keys(volChanges.retour).length ? { volRetour: volChanges.retour } : {}),
       // Créé par l'appelant une fois la confirmation réussie
       rappel: rappelActif ? { saisie: rappel, prospectionLigneId: ligne?.prospectionLigne?.id ?? ligne?.prospectionLigneId } : null,
     };
@@ -762,7 +876,7 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   };
 
   // Formulaire « Nouvelle personne » ouvert : Échap ne ferme que lui
-  useEscapeKey(isOpen && !formulairePersonneOuvert && !identiteOuverte && !choixClientOuvert, onClose);
+  useEscapeKey(isOpen && !formulairePersonneOuvert && !identiteOuverte && !choixClientOuvert && !nouveauBenef, onClose);
 
   if (!isOpen) return null;
 
@@ -899,11 +1013,19 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                                     Passeport « {libelleType(f.typePassager)} » : ligne « {libelleType(typeLigne)} »
                                   </span>
                                 ) : (
+                                  <>
                                   <button type="button" disabled={quotaAtteint}
                                     onClick={() => { setFicheActiveId(f.id); setCurrentInfoId(''); }}
                                     className="rounded-md bg-indigo-600 px-2 py-0.5 text-2xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">
                                     Choisir le passager
                                   </button>
+                                  <button type="button" disabled={quotaAtteint}
+                                    onClick={() => setNouveauBenef({ fiche: f })}
+                                    title="Le passager n'existe pas encore : le créer avec les informations de cette fiche"
+                                    className="rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-2xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-40">
+                                    Créer le bénéficiaire
+                                  </button>
+                                  </>
                                 )}
                                 {ecarts.length > 0 && (
                                   <span className="rounded bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-800"
@@ -983,7 +1105,14 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                       </p>
                     )}
                     <div>
-                      <Label required>Bénéficiaire</Label>
+                      <div className="flex items-center justify-between gap-2">
+                        <Label required>Bénéficiaire</Label>
+                        <button type="button" onClick={() => setNouveauBenef({ fiche: ficheActive })} disabled={quotaAtteint}
+                          title="Créer un bénéficiaire qui n'existe pas encore (lié au client facturé du dossier)"
+                          className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">
+                          <FiUserPlus size={13} /> Nouveau bénéficiaire
+                        </button>
+                      </div>
                       <button
                         ref={triggerRef}
                         type="button"
@@ -1224,7 +1353,33 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                             {idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-tableau font-medium text-slate-900">{p.nomComplet}</p>
+                            <p className="flex items-center gap-1.5 truncate text-tableau font-medium text-slate-900">
+                              {p.nomComplet}
+                              {p.syncOdoo === 'OK' && (
+                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-2xs font-medium text-emerald-700" title={p.syncOdooMessage ?? 'Créé chez nous et envoyé à Odoo'}>
+                                  Nouveau · Odoo{p.syncOdooMessage ? ' ⚠' : ''}
+                                </span>
+                              )}
+                              {(p.syncOdoo === 'EN_ATTENTE' || p.syncOdoo === 'ECHEC') && (
+                                <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium ${p.syncOdoo === 'ECHEC' ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-600'}`}
+                                  title={p.syncOdooMessage ?? 'Pas encore envoyé à Odoo'}>
+                                  {p.syncOdoo === 'ECHEC' ? 'Odoo : échec' : 'Odoo : en attente'}
+                                  <button type="button" className="font-semibold underline hover:no-underline"
+                                    onClick={async () => {
+                                      try {
+                                        const r = await relancerSyncOdoo(p.beneficiaireId);
+                                        setSelectedPassagers((prev) => prev.map((q) => (q.infoId === p.infoId ? { ...q, syncOdoo: r.syncOdoo, syncOdooMessage: r.syncOdooMessage } : q)));
+                                        if (r.syncOdoo === 'OK') toast.success(`${p.nomComplet} envoyé à Odoo`);
+                                        else toast.warning(r.syncOdooMessage ?? 'Odoo a refusé l\'envoi', 'Odoo');
+                                      } catch (err) {
+                                        toast.error(err instanceof Error ? err.message : 'Envoi impossible');
+                                      }
+                                    }}>
+                                    Relancer
+                                  </button>
+                                </span>
+                              )}
+                            </p>
                             <p className="font-mono text-2xs text-slate-400">Réf. {(p.infoId ?? "").slice(0, 8)}</p>
                             {/* Vérification du passeport (facultative, jamais bloquante) */}
                             <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1293,6 +1448,89 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
                   </div>
                 </div>
               </Section>
+
+              {/* Modification : le vol (aller / retour) tant que la vente n'est pas chez Odoo */}
+              {estModification && !groupe && plAller && (() => {
+                const cote = ligneRetour && ongletVol === 'retour' ? 'retour' : 'aller';
+                const nb = Object.keys(volChanges.aller).length + Object.keys(volChanges.retour).length;
+                return (
+                  <Section title="Vol"
+                    description={volModifiable
+                      ? "Dates, vol, aéroports, escale, classe et type de passager. Modifier le vol ramène la ligne à « Confirmée »."
+                      : 'La vente est chez Odoo : le vol se change par la modification de l\'onglet Émission.'}
+                    aside={
+                      <div className="flex items-center gap-2">
+                        {nb > 0 && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-2xs font-semibold text-indigo-700">{nb} champ{nb > 1 ? 's' : ''} modifié{nb > 1 ? 's' : ''}</span>}
+                        {ligneRetour && (
+                          <div className="flex rounded-lg border border-slate-200 p-0.5 text-xs">
+                            {(['aller', 'retour'] as const).map((c) => (
+                              <button key={c} type="button" onClick={() => setOngletVol(c)}
+                                className={`rounded-md px-3 py-1 font-medium ${cote === c ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                                {c === 'aller' ? `Aller ${ligne?.referenceLine ?? ''}` : `Retour ${ligneRetour?.referenceLine ?? ''}`}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    }>
+                    {volModifiable ? (
+                      <ChampsVolReservation key={cote} ligne={(cote === 'retour' ? plRetour : plAller) ?? {}}
+                        value={saisieVol[cote]} initiale={volInitial[cote]} disabled={loading}
+                        retour={cote === 'retour'} changementAvionAller={saisieVol.aller.changementAvion === 'true'}
+                        finAller={saisieVol.aller.dateHeureArrive}
+                        onChange={(v) => setSaisieVol((prev) => ({ ...prev, [cote]: v }))} />
+                    ) : (
+                      <p className="text-sm text-slate-500">Vol en lecture seule à cette étape.</p>
+                    )}
+                  </Section>
+                );
+              })()}
+
+              {/* Modification : services et conditions de l'aller et du retour, comme en prospection */}
+              {estModification && !groupe && plAller && (() => {
+                const cote = ligneRetour && ongletVol === 'retour' ? 'retour' : 'aller';
+                const ch = volChange(cote);
+                const nbChanges = (['aller', 'retour'] as const).reduce((n, c) => { const x = volChange(c); return n + (x.services ? 1 : 0) + (x.conditions ? 1 : 0); }, 0);
+                return (
+                  <Section title="Services & conditions tarifaires"
+                    description="Modifiables tant que le billet n'est pas émis ; enregistrés avec la modification."
+                    aside={
+                      <div className="flex items-center gap-2">
+                        {nbChanges > 0 && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-2xs font-semibold text-indigo-700">Modifié</span>}
+                        {ligneRetour && (
+                          <div className="flex rounded-lg border border-slate-200 p-0.5 text-xs">
+                            {(['aller', 'retour'] as const).map((c) => (
+                              <button key={c} type="button" onClick={() => setOngletVol(c)}
+                                className={`rounded-md px-3 py-1 font-medium ${cote === c ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                                {c === 'aller' ? `Aller ${ligne?.referenceLine ?? ''}` : `Retour ${ligneRetour?.referenceLine ?? ''}`}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    }>
+                    <div className="space-y-4">
+                      <div>
+                        <p className="mb-1.5 flex items-center gap-2 text-2xs font-medium uppercase tracking-wide text-slate-500">
+                          Services {ch.services && <span className="normal-case tracking-normal text-indigo-600">· modifiés</span>}
+                        </p>
+                        <ChampsServicesLigne services={servicesStore} valeurs={servicesVol[cote]} disabled={loading}
+                          onChange={(v) => setServicesVol((prev) => ({ ...prev, [cote]: v }))} />
+                      </div>
+                      <div>
+                        <p className="mb-1.5 flex items-center gap-2 text-2xs font-medium uppercase tracking-wide text-slate-500">
+                          Conditions tarifaires {ch.conditions && <span className="normal-case tracking-normal text-indigo-600">· modifiées</span>}
+                        </p>
+                        <ChampsConditionsTarifaires value={conditionsVol[cote]} disabled={loading}
+                          onChange={(c) => setConditionsVol((prev) => ({ ...prev, [cote]: c }))} />
+                      </div>
+                      {cote === 'aller' && ligneRetour && (
+                        <p className="text-2xs text-slate-500">Le retour suit l'aller là où il avait les mêmes valeurs ; ses valeurs propres sont gardées.</p>
+                      )}
+                    </div>
+                  </Section>
+                );
+              })()}
 
               {/* 2. Réservation */}
               <Section title="Réservation">
@@ -1757,6 +1995,17 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
           raison="Le dossier n’a pas encore de client facturé. Une fois choisi, les passagers se prennent parmi ses bénéficiaires."
           onFermer={() => setChoixClientOuvert(false)}
           onChoisi={() => { setChoixClientOuvert(false); setCurrentBeneficiaireId(''); setCurrentInfoId(''); }}
+        />
+      )}
+
+      {nouveauBenef && (
+        <NouveauBeneficiaireModal
+          fiche={nouveauBenef.fiche}
+          clientFactureId={clientFactureIdDossier ?? null}
+          typePassagerLigne={typeLigne}
+          jourDuVol={prospection?.dateHeureDepart ?? null}
+          onFermer={() => setNouveauBenef(null)}
+          onPret={(b) => ajouterBeneficiaireCree(b, nouveauBenef.fiche)}
         />
       )}
 

@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { FiX } from 'react-icons/fi';
 import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { ChampPreuve } from '../ui/Preuve';
+import { ChampPreuve, ChampPreuves } from '../ui/Preuve';
 import { Download } from 'lucide-react';
 import type { BilletEntete } from '../../app/front_office/billetSlice';
 import { useBilletPassagerPdf } from '../../pages/front_office/dossiers-communs/module.pdf/pdf.generation/hooks/usePdfGenerator';
@@ -26,15 +26,22 @@ const achatResaDe = (l: any): PrixUnitaires => ({
   service: Number(l?.puResaServiceCompagnieDevise) || 0,
   penalite: Number(l?.puResaPenaliteCompagnieDevise) || 0,
 });
-/** Saisie initiale : prix déjà saisis à un achat précédent, sinon ceux de la confirmation */
+/** Saisie initiale : prix déjà saisis à un achat précédent (s'ils diffèrent de la confirmation), sinon vide.
+ *  Vide = même prix que la confirmation (facultatif : à remplir seulement si le prix a changé). */
 const achatInitial = (l: any): Record<CleAchat, number | ''> => {
   const r = achatResaDe(l);
-  const v = (e: unknown, d: number) => (e === null || e === undefined || e === '' ? d : Number(e));
+  const v = (e: unknown, d: number) => (e === null || e === undefined || e === '' || Number(e) === d ? '' : Number(e));
   return {
     billet: v(l?.puEmissionBilletCompagnieDevise, r.billet),
     service: v(l?.puEmissionServiceCompagnieDevise, r.service),
     penalite: v(l?.puEmissionPenaliteCompagnieDevise, r.penalite),
   };
+};
+/** Prix d'achat retenus : la saisie, sinon celui de la confirmation */
+const achatEffectif = (saisie: Record<CleAchat, number | ''>, l: any): PrixUnitaires => {
+  const r = achatResaDe(l);
+  const v = (x: number | '', d: number) => (x === '' ? d : Number(x) || 0);
+  return { billet: v(saisie.billet, r.billet), service: v(saisie.service, r.service), penalite: v(saisie.penalite, r.penalite) };
 };
 
 interface PassagerEmission {
@@ -100,7 +107,10 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
   const [tauxChange, setTauxChange] = useState<number | ''>(() => tauxInitial(ligne, tauxPackage, tauxDuJour));
   const [passagers, setPassagers] = useState<PassagerEmission[]>([]);
   // Justificatif du paiement à la compagnie (un par ligne)
-  const [preuveAchat, setPreuveAchat] = useState<File | null>(null);
+  // Plusieurs preuves d'achat (2026-12-17_PREUVES_MULTIPLES_REPONSE) : nouvelles + existantes à retirer
+  const [preuvesAchat, setPreuvesAchat] = useState<File[]>([]);
+  const [preuvesRetirees, setPreuvesRetirees] = useState<string[]>([]);
+  const preuvesExistantes: string[] = ligne?.preuvesAchat?.length ? ligne.preuvesAchat : (ligne?.preuveAchat ? [ligne.preuveAchat] : []);
   // Correction : ligne déjà émise → tous les fichiers sont facultatifs (l'existant est gardé)
   const estCorrection = ligne?.statut === 'CLOTURER';
   // Prix d'achat saisi (2026-12-11_PASSAGERS_DEVIS_ET_PRIX_ACHAT_REPONSE §2) : vente figée, la commission absorbe
@@ -115,7 +125,8 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     setTauxChange(tauxInitial(ligne, tauxPackage, tauxDuJour));
     setAchat(achatInitial(ligne));
     setPerteConfirmee(false);
-    setPreuveAchat(null);
+    setPreuvesAchat([]);
+    setPreuvesRetirees([]);
     setPassagers(
       ligne.billet.map((b: any) => {
         const info = b.clientbeneficiaireInfo;
@@ -150,7 +161,7 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
     tauxResa: Number(ligne?.resaTauxEchange) || 0,
     commissionResaAriary: Number(ligne?.resaCommissionEnAriary) || 0,
     commissionResaDevise: Number(ligne?.resaCommissionEnDevise) || 0,
-    achat: { billet: Number(achat.billet) || 0, service: Number(achat.service) || 0, penalite: Number(achat.penalite) || 0 },
+    achat: achatEffectif(achat, ligne),
     tauxEmission: Number(tauxChange) || 0,
     nombre: nombreAchat,
   }) : null;
@@ -189,18 +200,18 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
         toast.warning(`L'e-billet de ${sansEbillet.nomComplet} est obligatoire`);
         return;
       }
-      if (!preuveAchat && !ligne?.preuveAchat) {
+      if (preuvesAchat.length === 0 && preuvesExistantes.filter((c) => !preuvesRetirees.includes(c)).length === 0) {
         toast.warning("La preuve d'achat est obligatoire");
         return;
       }
     }
 
     if (saisiePrix) {
-      if (POSTES_ACHAT.some(({ cle }) => achat[cle] === '' || Number(achat[cle]) < 0)) {
-        toast.warning("Saisissez les prix d'achat (0 si aucun)");
+      if (POSTES_ACHAT.some(({ cle }) => achat[cle] !== '' && Number(achat[cle]) < 0)) {
+        toast.warning("Un prix d'achat ne peut pas être négatif");
         return;
       }
-      if (!(Number(achat.billet) > 0)) {
+      if (!(achatEffectif(achat, ligne).billet > 0)) {
         toast.warning("Le prix d'achat du billet est obligatoire");
         return;
       }
@@ -210,7 +221,6 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
       }
     }
 
-    const preuveAchatEnvoyee = preuveAchat;
 
     const data = {
       emissionTauxChange: Number(tauxChange),
@@ -221,11 +231,13 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
       })),
       // Uniquement les nouveaux e-billets, dans l'ordre des passagers marqués nouveauPjBillet
       pjBillets: passagers.filter(p => p.pjBillet).map(p => p.pjBillet as File),
-      preuveAchat: preuveAchatEnvoyee,
+      preuvesAchat,
+      ...(preuvesRetirees.length ? { preuvesAchatRetirees: preuvesRetirees } : {}),
       ...(saisiePrix ? {
-        puEmissionBilletCompagnieDevise: Number(achat.billet),
-        puEmissionServiceCompagnieDevise: Number(achat.service),
-        puEmissionPenaliteCompagnieDevise: Number(achat.penalite),
+        // Champ vide = prix de la confirmation (inchangé)
+        puEmissionBilletCompagnieDevise: achatEffectif(achat, ligne).billet,
+        puEmissionServiceCompagnieDevise: achatEffectif(achat, ligne).service,
+        puEmissionPenaliteCompagnieDevise: achatEffectif(achat, ligne).penalite,
         ...(apercu?.perte ? { achatAPerteConfirme: true } : {}),
       } : {}),
     };
@@ -421,11 +433,11 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
           {saisiePrix && apercu && (
             <section>
               <h3 className="mb-1 text-sm font-semibold text-slate-900">
-                Prix d'achat compagnie <span className="text-red-500">*</span>
+                Prix d'achat compagnie <span className="text-xs font-normal text-slate-400">(facultatif)</span>
               </h3>
               <p className="mb-3 text-xs text-slate-500">
-                Prix unitaires payés à la compagnie, en {ligne?.devise || 'devise'}. La vente au client reste celle de la confirmation :
-                si l'achat monte, la commission baisse ; s'il baisse, elle monte.
+                À remplir seulement si le prix a changé depuis la confirmation : un champ vide reprend le prix de la confirmation.
+                Prix unitaires en {ligne?.devise || 'devise'} ; la vente au client ne change pas : si l'achat monte, la commission baisse ; s'il baisse, elle monte.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {POSTES_ACHAT.map(({ cle, libelle, resa }) => {
@@ -434,12 +446,14 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
                   return (
                     <div key={cle}>
                       <label htmlFor={`achat-${cle}`} className="mb-1.5 block text-xs font-medium text-slate-600">
-                        {libelle} {cle === 'billet' && <span className="text-red-500">*</span>}
+                        {libelle}
                       </label>
-                      <input id={`achat-${cle}`} type="number" min="0" step="0.01" value={achat[cle]}
+                      <input id={`achat-${cle}`} type="number" min="0" step="0.01" value={achat[cle]} placeholder={`${fmt(ref)} (confirmation)`}
                         onChange={(e) => { setAchat((a) => ({ ...a, [cle]: e.target.value === '' ? '' : Number(e.target.value) })); setPerteConfirmee(false); }}
                         className={`${inputClass} tabular-nums ${change ? 'border-amber-400 bg-amber-50/40' : ''}`} />
-                      <p className="mt-1 text-2xs text-slate-500">Confirmation : {fmt(ref)} {ligne?.devise || ''}</p>
+                      <p className="mt-1 text-2xs text-slate-500">
+                        {achat[cle] === '' ? <>Pris en compte : <strong>{fmt(ref)} {ligne?.devise || ''}</strong> (confirmation)</> : <>Confirmation : {fmt(ref)} {ligne?.devise || ''}</>}
+                      </p>
                     </div>
                   );
                 })}
@@ -480,25 +494,26 @@ const EmissionModal: React.FC<EmissionModalProps> = ({
             </section>
           )}
 
-          {/* Preuve d'achat (une pour la ligne) */}
-          {(
+          {/* Preuves d'achat (plusieurs fichiers pour la ligne) */}
           <section>
             <h3 className="mb-1 text-sm font-semibold text-slate-900">
-              Preuve d'achat {!estCorrection && <span className="text-red-500">*</span>}
+              Preuves d'achat {!estCorrection && <span className="text-red-500">*</span>}
             </h3>
             <p className="mb-2 text-xs text-slate-500">
-              Justificatif du paiement à la compagnie pour cette ligne : reçu, facture, capture du paiement.
+              Justificatifs du paiement à la compagnie pour cette ligne : reçu, facture, captures du paiement (plusieurs fichiers possibles).
             </p>
-            <ChampPreuve
+            <ChampPreuves
               libelleErreur="La preuve d'achat"
-              placeholder="Choisir la preuve d'achat"
-              file={preuveAchat}
-              onChange={setPreuveAchat}
-              existant={ligne?.preuveAchat ?? null}
+              placeholder="Choisir les preuves d'achat"
+              files={preuvesAchat}
+              onChange={setPreuvesAchat}
+              existants={preuvesExistantes}
+              retires={preuvesRetirees}
+              onRetirerExistant={(c, retirer) => setPreuvesRetirees((prev) => (retirer ? [...prev, c] : prev.filter((x) => x !== c)))}
+              aideExistants="Déjà enregistrées : les nouveaux fichiers s'ajoutent. La croix retire un fichier ajouté par erreur."
               onErreur={(m) => toast.error(m)}
             />
           </section>
-          )}
 
           {/* Passagers */}
           <section>

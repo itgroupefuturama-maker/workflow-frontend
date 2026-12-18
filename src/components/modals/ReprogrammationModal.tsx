@@ -4,7 +4,7 @@
 // (devise × taux, arrondi à l'entier) et envoyés tels quels : le backend ne recalcule rien.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  FiX, FiAlertTriangle, FiCheck, FiTrash2, FiChevronDown, FiChevronLeft, FiChevronRight, FiArrowRight, FiPlus,
+  FiX, FiAlertTriangle, FiCheck, FiTrash2, FiChevronDown, FiArrowRight, FiPlus,
 } from 'react-icons/fi';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../../app/store';
@@ -23,6 +23,8 @@ import { toast } from '../Toast/toast';
 import Button from '../ui/Button';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { OPTIONS_CLASSE_VOL } from '../../app/front_office/classeVol';
+import { fetchServicesByType } from '../../app/front_office/parametre_ticketing/serviceSpecifiqueSlice';
+import ChampsServicesLigne, { serviceChoisi } from '../ChampsServicesLigne';
 
 interface Props {
   isOpen: boolean;
@@ -33,9 +35,21 @@ interface Props {
   serviceById: Map<string, ServiceSpecifique>;
   /** Commission appliquée du billet (%) : aperçu de la commission et du prix de vente des frais */
   commissionPct?: number;
+  /** Ligne retour émise de l'aller modifié : modifiable dans la même fenêtre (2026-12-17_MODIFICATION_BILLET_EMIS_ALLER_RETOUR_REPONSE) */
+  ligneRetour?: BilletLigne | null;
 }
 
-type Step = 1 | 2 | 3;
+const OPTIONS_PASSAGER = [
+  { value: 'ADULTE', label: 'Adulte' }, { value: 'JEUNE', label: 'Jeune' }, { value: 'ENFANT', label: 'Enfant' }, { value: 'BEBE', label: 'Bébé' },
+];
+const libellePassager = (v?: string | null) => OPTIONS_PASSAGER.find((o) => o.value === v)?.label ?? v ?? '—';
+const servicesDe = (l?: BilletLigne | null) =>
+  (l?.prospectionLigne?.serviceProspectionLigne ?? []).map((s) => ({ serviceSpecifiqueId: s.serviceSpecifiqueId, valeur: s.valeur }));
+const cleServices = (v: { serviceSpecifiqueId: string; valeur: string }[]) =>
+  v.filter((x) => serviceChoisi(x.valeur)).map((x) => `${x.serviceSpecifiqueId}=${x.valeur}`).sort().join('|');
+
+/** Sections de la fenêtre (repliées au départ, sauf le motif) */
+type CleSection = 'motif' | 'vol' | 'classe' | 'services' | 'retour' | 'passagers' | 'frais';
 
 interface Passager {
   beneficiaireId: string;
@@ -67,11 +81,6 @@ const FRAIS_ORDER: TypeFraisReprogrammation[] = ['HAUSSE_BILLET', 'SURCLASSEMENT
 const AVEC_COMMISSION: TypeFraisReprogrammation[] = ['HAUSSE_BILLET', 'SURCLASSEMENT', 'SERVICE', 'PENALITE'];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-const STEPS: { id: Step; label: string }[] = [
-  { id: 1, label: 'Modification' },
-  { id: 2, label: 'Prix & frais' },
-  { id: 3, label: 'Récapitulatif' },
-];
 
 // Valeur d'un <input type="datetime-local"> en heure LOCALE (toISOString() décalerait de l'offset UTC).
 const toLocalInput = (iso?: string | null) => {
@@ -110,7 +119,7 @@ export default function ReprogrammationModal({
   onSubmit,
   ligne,
   loading = false,
-  serviceById, commissionPct = 0 }: Props) {
+  serviceById, commissionPct = 0, ligneRetour = null }: Props) {
   const dispatch = useDispatch<AppDispatch>();
 
   const beneficiaires = useSelector(
@@ -133,11 +142,37 @@ export default function ReprogrammationModal({
       classe: pl?.classe || 'ECONOMIE',
       depart: toLocalInput(pl?.dateHeureDepart),
       arrive: toLocalInput(pl?.dateHeureArrive),
+      typePassager: pl?.typePassager || '',
+      numeroVol: pl?.numeroVol || '',
+      avion: pl?.avion || '',
     }),
     [pl]
   );
+  // Retour d'un aller-retour : modifié avec l'aller (facultatif)
+  const rpl = ligneRetour?.prospectionLigne;
+  const origineRetour = useMemo(() => ({
+    classe: rpl?.classe || 'ECONOMIE',
+    depart: toLocalInput(rpl?.dateHeureDepart),
+    arrive: toLocalInput(rpl?.dateHeureArrive),
+    typePassager: rpl?.typePassager || '',
+    numeroVol: rpl?.numeroVol || '',
+    avion: rpl?.avion || '',
+  }), [rpl]);
+  const [retourModifie, setRetourModifie] = useState(false);
+  const [retour, setRetour] = useState(origineRetour);
+  const [servicesRetour, setServicesRetour] = useState(() => servicesDe(ligneRetour));
+  const setR = (k: keyof typeof origineRetour, v: string) => setRetour((r) => ({ ...r, [k]: v }));
+  const [typePassager, setTypePassager] = useState(origine.typePassager);
+  const [numeroVol, setNumeroVol] = useState(origine.numeroVol);
+  const [avion, setAvion] = useState(origine.avion);
 
-  const [step, setStep] = useState<Step>(1);
+  const [ouvertes, setOuvertes] = useState<Set<CleSection>>(() => new Set<CleSection>(['motif']));
+  const basculer = (c: CleSection) => setOuvertes((prev) => {
+    const n = new Set(prev);
+    if (n.has(c)) n.delete(c); else n.add(c);
+    return n;
+  });
+  const ouvrir = (c: CleSection) => setOuvertes((prev) => new Set(prev).add(c));
 
   // ─── Étape 1 : modification ───────────────────────────────
   const [raisonAnnulationId, setRaisonAnnulationId] = useState('');
@@ -186,6 +221,11 @@ export default function ReprogrammationModal({
   useEffect(() => {
     if (isOpen) dispatch(fetchRaisonsAnnulation());
   }, [isOpen, dispatch]);
+  // Liste des services (ajout d'un service, comme en prospection)
+  useEffect(() => {
+    if (isOpen && servicesStore.length === 0) dispatch(fetchServicesByType('TICKET'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, dispatch]);
 
   useEffect(() => {
     if (currentBeneficiaireId) dispatch(fetchClientBeneficiaireInfos(currentBeneficiaireId));
@@ -209,12 +249,24 @@ export default function ReprogrammationModal({
 
   const changements = {
     dates: dateHeureDepart !== origine.depart || dateHeureArrive !== origine.arrive,
-    classe: classe !== origine.classe,
+    classe: classe !== origine.classe || typePassager !== origine.typePassager,
+    vol: numeroVol !== origine.numeroVol || avion !== origine.avion,
   };
+  const retourChange = !!ligneRetour && retourModifie && (
+    (Object.keys(origineRetour) as (keyof typeof origineRetour)[]).some((k) => retour[k] !== origineRetour[k])
+    || cleServices(servicesRetour) !== cleServices(servicesDe(ligneRetour)));
 
-  const servicesActifs = (pl?.serviceProspectionLigne || []).filter(
-    (s) => s.valeur && s.valeur !== 'false' && s.valeur !== ''
-  );
+  // Services choisis dans la fenêtre (préférences des passagers, résumé)
+  const servicesActifs = services
+    .filter((s) => serviceChoisi(s.valeur))
+    .map((s) => ({
+      id: s.serviceSpecifiqueId,
+      serviceSpecifiqueId: s.serviceSpecifiqueId,
+      serviceSpecifique: { libelle: servicesStore.find((x) => x.id === s.serviceSpecifiqueId)?.libelle ?? serviceById.get(s.serviceSpecifiqueId)?.libelle ?? '—' },
+      valeur: s.valeur,
+    }));
+  const servicesOrigine = (pl?.serviceProspectionLigne || []).map((x) => `${x.serviceSpecifiqueId}=${x.valeur}`).sort().join('|');
+  const servicesChanges = services.map((x) => `${x.serviceSpecifiqueId}=${x.valeur}`).sort().join('|') !== servicesOrigine;
 
   // Le billet stocke les préférences en libellés ("Chien", "Chat") alors que l'API attend des ids :
   // on retrouve les ids parmi les préférences des services actifs de la ligne. Calculé à l'affichage
@@ -256,6 +308,12 @@ export default function ReprogrammationModal({
   // ─── Contrôles par étape ──────────────────────────────────
   const erreursEtape1 = (): string[] => {
     const e: string[] = [];
+    if (!numeroVol.trim() || !avion.trim()) e.push('Le n° de vol et l\'appareil sont obligatoires.');
+    if (retourChange) {
+      if (!retour.numeroVol.trim() || !retour.avion.trim()) e.push('Retour : n° de vol et appareil obligatoires.');
+      if (!retour.depart || !retour.arrive || new Date(retour.arrive) <= new Date(retour.depart)) e.push('Retour : l\'arrivée doit être après le départ.');
+      else if (dateHeureArrive && new Date(retour.depart) < new Date(dateHeureArrive)) e.push('Retour : il ne peut pas partir avant l\'arrivée de l\'aller.');
+    }
     if (!conditionModif.trim()) e.push('La condition de modification est obligatoire.');
     if (nbPassagers === 0) e.push('Au moins un passager est requis.');
     if (!classe) e.push('La classe est obligatoire.');
@@ -278,26 +336,26 @@ export default function ReprogrammationModal({
     return e;
   };
 
-  const goTo = (target: Step) => {
-    if (target > step) {
-      const e1 = erreursEtape1();
-      const e2 = target === 3 ? erreursEtape2() : [];
-      if (e1.length || e2.length) {
-        toast.warning([...e1, ...e2].join('\n'));
-        // Ramène sur la première étape en défaut
-        setStep(e1.length ? 1 : 2);
-        return;
-      }
-    }
-    setStep(target);
-  };
-
   const buildPayload = (): ReprogrammationPayload => ({
     id: ligne!.id,
     conditionModif: conditionModif.trim(),
     raisonAnnulationId: raisonAnnulationId || null,
     resaTauxEchange: taux,            // taux des frais (taux du jour de la modification)
     classe,
+    // Champs du vol : envoyés seulement s'ils changent (absents = repris de la ligne remplacée)
+    ...(typePassager && typePassager !== origine.typePassager ? { typePassager } : {}),
+    ...(numeroVol.trim() !== origine.numeroVol ? { numeroVol: numeroVol.trim() } : {}),
+    ...(avion.trim() !== origine.avion ? { avion: avion.trim() } : {}),
+    // Retour modifié avec l'aller : seulement ce qui change
+    ...(retourChange ? { retour: {
+      ...(retour.depart !== origineRetour.depart ? { dateHeureDepart: new Date(retour.depart).toISOString() } : {}),
+      ...(retour.arrive !== origineRetour.arrive ? { dateHeureArrive: new Date(retour.arrive).toISOString() } : {}),
+      ...(retour.classe !== origineRetour.classe ? { classe: retour.classe } : {}),
+      ...(retour.typePassager !== origineRetour.typePassager ? { typePassager: retour.typePassager } : {}),
+      ...(retour.numeroVol.trim() !== origineRetour.numeroVol ? { numeroVol: retour.numeroVol.trim() } : {}),
+      ...(retour.avion.trim() !== origineRetour.avion ? { avion: retour.avion.trim() } : {}),
+      ...(cleServices(servicesRetour) !== cleServices(servicesDe(ligneRetour)) ? { services: servicesRetour } : {}),
+    } } : {}),
     dateHeureDepart: new Date(dateHeureDepart).toISOString(),
     dateHeureArrive: new Date(dateHeureArrive).toISOString(),
     passagers: selectedPassagers.map((p) => ({
@@ -311,9 +369,17 @@ export default function ReprogrammationModal({
   });
 
   const handleConfirm = () => {
-    const erreurs = [...erreursEtape1(), ...erreursEtape2()];
-    if (erreurs.length) {
-      toast.error(erreurs.join('\n'));
+    const e1 = erreursEtape1();
+    const e2 = erreursEtape2();
+    if (e1.length || e2.length) {
+      // Ouvre les sections en défaut
+      if (e1.some((m) => m.includes('condition'))) ouvrir('motif');
+      if (e1.some((m) => m.includes('passager'))) ouvrir('passagers');
+      if (e1.some((m) => m.includes('ate') || m.includes('arrivée'))) ouvrir('vol');
+      if (e2.length) ouvrir('frais');
+      if (e1.some((m) => m.startsWith('Retour'))) ouvrir('retour');
+      if (e1.some((m) => m.includes('appareil'))) ouvrir('vol');
+      toast.error([...e1, ...e2].join('\n'));
       return;
     }
     onSubmit(buildPayload());
@@ -390,21 +456,20 @@ export default function ReprogrammationModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="reprog-modal-title"
-        className="flex w-full max-w-5xl max-h-[92vh] flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+        className="flex w-full max-w-6xl max-h-[92vh] flex-col overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-slate-900/5"
       >
         {/* Header */}
-        <div className="border-b border-slate-200 px-6 pt-4 pb-3">
+        <div className="border-b border-slate-200 px-6 py-3.5">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h2 id="reprog-modal-title" className="text-lg font-semibold text-slate-900">
-                Reprogrammer la ligne
+              <h2 id="reprog-modal-title" className="text-base font-semibold text-slate-900">
+                Modifier la ligne {ligne.referenceLine}
               </h2>
-              <p className="mt-0.5 truncate text-sm text-slate-500">
-                <span className="font-medium text-slate-700">{pl?.itineraire || '—'}</span>
-                <span className="mx-1.5 text-slate-300">|</span>
-                {classeLabel(origine.classe)}
-                <span className="mx-1.5 text-slate-300">|</span>
-                Départ {fmtDate(origine.depart)}
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                {[pl?.fournisseur?.libelle, pl?.numeroVol, pl?.itineraire, classeLabel(origine.classe), `Départ ${fmtDate(origine.depart)}`, `${nbPassagers} pax`]
+                  .filter(Boolean).map((t) => (
+                    <span key={t as string} className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600">{t}</span>
+                  ))}
               </p>
             </div>
             <button
@@ -418,53 +483,14 @@ export default function ReprogrammationModal({
             </button>
           </div>
 
-          {/* Stepper */}
-          <ol className="mt-4 flex items-center">
-            {STEPS.map((s, i) => {
-              const done = step > s.id;
-              const active = step === s.id;
-              return (
-                <li key={s.id} className={`flex items-center ${i < STEPS.length - 1 ? 'flex-1' : ''}`}>
-                  <button
-                    type="button"
-                    onClick={() => goTo(s.id)}
-                    aria-current={active ? 'step' : undefined}
-                    className="group flex items-center gap-2 rounded-md py-1 pr-2 text-sm"
-                  >
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition ${
-                        active
-                          ? 'bg-indigo-600 text-white'
-                          : done
-                          ? 'bg-indigo-100 text-indigo-700'
-                          : 'border border-slate-300 bg-white text-slate-500'
-                      }`}
-                    >
-                      {done ? <FiCheck size={13} strokeWidth={3} /> : s.id}
-                    </span>
-                    <span
-                      className={`font-medium ${
-                        active ? 'text-slate-900' : done ? 'text-slate-600' : 'text-slate-400'
-                      } group-hover:text-slate-900`}
-                    >
-                      {s.label}
-                    </span>
-                  </button>
-                  {i < STEPS.length - 1 && (
-                    <div className={`mx-3 h-px flex-1 ${done ? 'bg-indigo-200' : 'bg-slate-200'}`} />
-                  )}
-                </li>
-              );
-            })}
-          </ol>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50 px-6 py-5">
-          {/* ═══ Étape 1 : Modification ═══ */}
-          {step === 1 && (
-            <>
-              <Section title="Motif">
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_320px]">
+          <div className="min-h-0 space-y-2.5 overflow-y-auto bg-slate-50/70 px-6 py-4">
+              <Section cle="motif" title="Motif" ouvertes={ouvertes} onBasculer={basculer}
+                resume={conditionModif.trim() ? conditionModif.trim() : 'Condition de modification à saisir'}
+                badge={!conditionModif.trim() ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-2xs font-medium text-red-600">Obligatoire</span> : null}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
                     <label htmlFor="reprog-raison" className={labelCls}>Raison</label>
@@ -502,8 +528,19 @@ export default function ReprogrammationModal({
                 </div>
               </Section>
 
-              <Section title="Vol & dates" badge={<ChangeBadge changed={changements.dates} />}>
+              <Section cle="vol" title={ligneRetour ? 'Vol aller' : 'Vol & dates'} ouvertes={ouvertes} onBasculer={basculer} badge={<ChangeBadge changed={changements.dates || changements.vol} />}
+                resume={`${numeroVol || '—'} · ${fmtDate(dateHeureDepart)} → ${fmtDate(dateHeureArrive)}`}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="reprog-vol" className={labelCls}>N° de vol <Required /></label>
+                    <input id="reprog-vol" type="text" value={numeroVol} onChange={(e) => setNumeroVol(e.target.value)} className={inputCls} maxLength={20} />
+                    {numeroVol !== origine.numeroVol && <p className={hintCls}>Actuel : {origine.numeroVol || '—'}</p>}
+                  </div>
+                  <div>
+                    <label htmlFor="reprog-avion" className={labelCls}>Appareil <Required /></label>
+                    <input id="reprog-avion" type="text" value={avion} onChange={(e) => setAvion(e.target.value)} className={inputCls} maxLength={60} />
+                    {avion !== origine.avion && <p className={hintCls}>Actuel : {origine.avion || '—'}</p>}
+                  </div>
                   <div>
                     <label htmlFor="reprog-depart" className={labelCls}>
                       Départ <Required />
@@ -533,76 +570,108 @@ export default function ReprogrammationModal({
                 </div>
               </Section>
 
-              <Section title="Classe & services" badge={<ChangeBadge changed={changements.classe} />}>
-                <div className="space-y-5">
-                  <div className="md:w-1/2">
-                    <label htmlFor="reprog-classe" className={labelCls}>
-                      Classe <Required />
-                    </label>
-                    <select
-                      id="reprog-classe"
-                      value={classe}
-                      onChange={(e) => setClasse(e.target.value)}
-                      className={inputCls}
-                    >
-                      {CLASSES.map((c) => (
-                        <option key={c.value} value={c.value}>{c.label}</option>
-                      ))}
-                    </select>
-                    <p className={hintCls}>Actuelle : {classeLabel(origine.classe)}</p>
-                    {estSurclassement && (
-                      <Notice>La différence de prix se saisit en frais de surclassement (étape « Prix & frais »).</Notice>
-                    )}
-                  </div>
-
-                  {services.length > 0 && (
-                    <div>
-                      <p className={labelCls}>Services spécifiques</p>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {services.map((svc, index) => {
-                          const libelle = serviceById.get(svc.serviceSpecifiqueId)?.libelle || 'Service inconnu';
-                          const setValeur = (valeur: string) =>
-                            setServices((prev) => prev.map((s, i) => (i === index ? { ...s, valeur } : s)));
-                          // Les services oui/non sont stockés en 'true' / 'false' : case à cocher plutôt que texte libre
-                          const estBooleen = svc.valeur === 'true' || svc.valeur === 'false';
-                          return estBooleen ? (
-                            <label
-                              key={svc.serviceSpecifiqueId}
-                              className="flex h-10 cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 transition hover:border-slate-300"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={svc.valeur === 'true'}
-                                onChange={(e) => setValeur(e.target.checked ? 'true' : 'false')}
-                                className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
-                              />
-                              <span className="truncate">{libelle}</span>
-                            </label>
-                          ) : (
-                            <div
-                              key={svc.serviceSpecifiqueId}
-                              className="flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white pl-3 pr-1"
-                            >
-                              <span className="flex-1 truncate text-sm text-slate-700">{libelle}</span>
-                              <input
-                                type="text"
-                                value={svc.valeur}
-                                onChange={(e) => setValeur(e.target.value)}
-                                aria-label={libelle}
-                                className="h-8 w-24 rounded border border-slate-300 px-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+              <Section cle="classe" title="Classe & passager" ouvertes={ouvertes} onBasculer={basculer} badge={<ChangeBadge changed={changements.classe} />}
+                resume={`${classeLabel(classe)} · ${libellePassager(typePassager)}`}>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label htmlFor="reprog-classe" className={labelCls}>
+                    Classe <Required />
+                  </label>
+                  <select
+                    id="reprog-classe"
+                    value={classe}
+                    onChange={(e) => setClasse(e.target.value)}
+                    className={inputCls}
+                  >
+                    {CLASSES.map((c) => (
+                      <option key={c.value} value={c.value}>{c.label}</option>
+                    ))}
+                  </select>
+                  <p className={hintCls}>Actuelle : {classeLabel(origine.classe)}</p>
+                  {estSurclassement && (
+                    <Notice>La différence de prix se saisit en frais de surclassement (section « Prix & frais »).</Notice>
                   )}
+                </div>
+                <div>
+                  <label htmlFor="reprog-type-pax" className={labelCls}>Type de passager</label>
+                  <select id="reprog-type-pax" value={typePassager} onChange={(e) => setTypePassager(e.target.value)} className={inputCls}>
+                    {typePassager && !OPTIONS_PASSAGER.some((o) => o.value === typePassager) && <option value={typePassager}>{typePassager}</option>}
+                    {OPTIONS_PASSAGER.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <p className={hintCls}>Actuel : {libellePassager(origine.typePassager)} · doit correspondre aux passagers</p>
+                </div>
                 </div>
               </Section>
 
-              <Section
-                title="Passagers"
-                badge={<CountBadge>{nbPassagers} sélectionné{nbPassagers > 1 ? 's' : ''}</CountBadge>}
+              <Section cle="services" title="Services" ouvertes={ouvertes} onBasculer={basculer} badge={<ChangeBadge changed={servicesChanges} />}
+                resume={servicesActifs.length ? servicesActifs.map((x) => x.serviceSpecifique.libelle).join(', ') : 'Aucun service'}>
+                <ChampsServicesLigne
+                  services={servicesStore}
+                  valeurs={services}
+                  onChange={setServices}
+                  disabled={loading}
+                />
+              </Section>
+
+              {ligneRetour && (
+                <Section cle="retour" title="Vol retour" ouvertes={ouvertes} onBasculer={basculer}
+                  badge={retourChange ? <ChangeBadge changed /> : null}
+                  resume={retourModifie ? `${retour.numeroVol || '—'} · ${fmtDate(retour.depart)} · ${classeLabel(retour.classe)}` : `${ligneRetour.referenceLine} · inchangé, relié au nouvel aller`}>
+                  <label className="mb-3 flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={retourModifie} onChange={(e) => setRetourModifie(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+                    Modifier aussi le retour {ligneRetour.referenceLine}
+                  </label>
+                  {retourModifie ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                          <label className={labelCls}>Départ retour <Required /></label>
+                          <input type="datetime-local" value={retour.depart} min={dateHeureArrive || undefined} onChange={(e) => setR('depart', e.target.value)} className={inputCls} />
+                          <p className={hintCls}>Actuel : {fmtDate(origineRetour.depart)}</p>
+                        </div>
+                        <div>
+                          <label className={labelCls}>Arrivée retour <Required /></label>
+                          <input type="datetime-local" value={retour.arrive} onChange={(e) => setR('arrive', e.target.value)} className={inputCls} />
+                          <p className={hintCls}>Actuelle : {fmtDate(origineRetour.arrive)}</p>
+                        </div>
+                        <div>
+                          <label className={labelCls}>N° de vol retour <Required /></label>
+                          <input type="text" value={retour.numeroVol} maxLength={20} onChange={(e) => setR('numeroVol', e.target.value)} className={inputCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Appareil retour <Required /></label>
+                          <input type="text" value={retour.avion} maxLength={60} onChange={(e) => setR('avion', e.target.value)} className={inputCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Classe du retour</label>
+                          <select value={retour.classe} onChange={(e) => setR('classe', e.target.value)} className={inputCls}>
+                            {CLASSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                          </select>
+                          {retour.classe !== classe && <p className={hintCls}>Différente de l'aller</p>}
+                        </div>
+                        <div>
+                          <label className={labelCls}>Type de passager du retour</label>
+                          <select value={retour.typePassager} onChange={(e) => setR('typePassager', e.target.value)} className={inputCls}>
+                            {retour.typePassager && !OPTIONS_PASSAGER.some((o) => o.value === retour.typePassager) && <option value={retour.typePassager}>{retour.typePassager}</option>}
+                            {OPTIONS_PASSAGER.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <p className={labelCls}>Services du retour</p>
+                        <ChampsServicesLigne services={servicesStore} valeurs={servicesRetour} onChange={setServicesRetour} disabled={loading} />
+                      </div>
+                      <p className="text-xs text-slate-500">Passagers repris de l'aller ; un seul jeu de frais, sur l'aller.</p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">Le retour garde ses dates, sa classe et ses services ; il est relié à la nouvelle ligne aller.</p>
+                  )}
+                </Section>
+              )}
+
+              <Section cle="passagers" title="Passagers" ouvertes={ouvertes} onBasculer={basculer}
+                badge={<CountBadge>{nbPassagers}</CountBadge>}
+                resume={selectedPassagers.map((p) => p.nomComplet).join(', ') || 'Aucun passager'}
               >
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                   {/* Ajout */}
@@ -642,7 +711,7 @@ export default function ReprogrammationModal({
                             <option value="">Choisir un document</option>
                             {infosList
                               // Un OCI n'est pas un document de voyage : refusé par le backend (DOCUMENT_NON_VOYAGE)
-                              .filter((info) => info.clientType === pl?.typePassager && info.typeDoc !== 'OCI')
+                              .filter((info) => (!info.clientType || info.clientType === typePassager) && info.typeDoc !== 'OCI')
                               .map((info) => (
                                 <option key={info.id} value={info.id}>
                                   {info.prenom} {info.nom} • {info.typeDoc} {info.referenceDoc}
@@ -778,13 +847,20 @@ export default function ReprogrammationModal({
                   </div>
                 )}
               </Section>
-            </>
-          )}
-
-          {/* ═══ Étape 2 : Prix & frais ═══ */}
-          {step === 2 && (
-            <>
-              <Section title="Taux de change des frais">
+              <Section cle="frais" title="Prix & frais" ouvertes={ouvertes} onBasculer={basculer}
+                badge={fraisPayload.length ? <CountBadge>{fraisPayload.length} frais</CountBadge> : null}
+                resume={fraisPayload.length ? `${fmtAr(totalClientAr)} à payer par le client` : 'Prix inchangé, sans frais'}>
+                <div className="mb-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm">
+                  <span className="text-slate-600">
+                    <span className="font-medium text-slate-900">Inchangé</span> — repris de la ligne {ligne.referenceLine}
+                  </span>
+                  <span className="tabular-nums text-slate-500">
+                    PU billet {fmtDev(ancienPuBillet, devise)} · PU service {fmtDev(ancienPuService, devise)}
+                  </span>
+                </div>
+                <p className={hintCls}>Ce que le client paie en plus (surclassement, pénalité, service, commission) se saisit dans les frais ci-dessous.</p>
+              
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-4">
                   <div className="w-full sm:w-56">
                     <label htmlFor="reprog-taux" className={labelCls}>
@@ -805,21 +881,7 @@ export default function ReprogrammationModal({
                   </div>
                   <p className="text-xs text-slate-500 sm:pb-3">Taux du jour de la modification, utilisé pour les frais en Ariary. La ligne garde le taux de la ligne remplacée.</p>
                 </div>
-              </Section>
-
-              <Section title="Prix du billet">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm">
-                  <span className="text-slate-600">
-                    <span className="font-medium text-slate-900">Inchangé</span> — repris de la ligne {ligne.referenceLine}
-                  </span>
-                  <span className="tabular-nums text-slate-500">
-                    PU billet {fmtDev(ancienPuBillet, devise)} · PU service {fmtDev(ancienPuService, devise)}
-                  </span>
-                </div>
-                <p className={hintCls}>Ce que le client paie en plus (surclassement, pénalité, service, commission) se saisit dans les frais ci-dessous.</p>
-              </Section>
-
-              <Section title="Frais de la modification">
+              </div>
                 <p className="mb-3 text-xs text-slate-500">
                   Saisir le <span className="font-medium text-slate-700">prix d'achat</span> (ce que la compagnie facture). La commission
                   ({pct.toLocaleString('fr-FR')} %, sauf sur la pénalité) et le prix de vente sont calculés. Laisser vide si le frais ne s'applique pas.
@@ -896,133 +958,75 @@ export default function ReprogrammationModal({
                 </div>
                 {!estSurclassement && (
                   <p className={hintCls}>
-                    Le surclassement n'apparaît que si une classe supérieure est choisie à l'étape 1.
+                    Le surclassement n'apparaît que si une classe supérieure est choisie (section « Classe »).
                   </p>
                 )}
 
               </Section>
-            </>
-          )}
+          </div>
 
-          {/* ═══ Étape 3 : Récapitulatif ═══ */}
-          {step === 3 && (
-            <>
-              <Section title="Ce qui change" collapsible={false}>
-                <dl className="divide-y divide-slate-100 text-sm">
-                  <RecapRow label="Départ" avant={fmtDate(origine.depart)} apres={fmtDate(dateHeureDepart)} />
-                  <RecapRow label="Arrivée" avant={fmtDate(origine.arrive)} apres={fmtDate(dateHeureArrive)} />
-                  <RecapRow label="Classe" avant={classeLabel(origine.classe)} apres={classeLabel(classe)} />
-                  <RecapLine label="Passagers">
-                    {selectedPassagers.map((p) => p.nomComplet).join(', ') || '—'}
-                  </RecapLine>
-                  <RecapLine label="Motif">
-                    {conditionModif}
-                    {raisonAnnulationId && (
-                      <span className="text-slate-500"> · {raisons.find((r) => r.id === raisonAnnulationId)?.libelle}</span>
-                    )}
-                  </RecapLine>
-                </dl>
-              </Section>
-
-              <Section title="Prix & frais" collapsible={false}>
-                <dl className="mb-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                  <MiniStat label="Taux des frais" value={`1 ${devise} = ${taux.toLocaleString('fr-FR')} Ar`} />
-                  <MiniStat label="Prix du billet" value={`Inchangé (${ligne.referenceLine})`} />
-                  <MiniStat label="PU billet + service" value={fmtDev(ancienPuBillet + ancienPuService, devise)} />
-                </dl>
-
-                {fraisPayload.length === 0 ? (
-                  <p className="rounded-md border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">
-                    Aucun frais : reprogrammation sans frais.
-                  </p>
-                ) : (
-                  <div className="overflow-hidden rounded-md border border-slate-200">
-                    <table className="w-full text-sm">
-                      <thead className="bg-slate-50">
-                        <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                          <th className="px-3 py-2 font-medium">Frais</th>
-                          <th className="px-3 py-2 text-right font-medium">Achat ({devise})</th>
-                          <th className="px-3 py-2 text-right font-medium">Commission</th>
-                          <th className="px-3 py-2 text-right font-medium">Vente ({devise})</th>
-                          <th className="px-3 py-2 text-right font-medium">Vente Ar</th>
-                          <th className="px-3 py-2 text-right font-medium">À la charge de</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {apercu.map((f) => (
-                          <tr key={f.typeFrais}>
-                            <td className="px-3 py-2.5 text-slate-800">{FRAIS_LABELS[f.typeFrais].label}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{fmtDev(f.achat, devise)}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{f.commission ? fmtDev(f.commission, devise) : '—'}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums font-medium text-slate-900">{fmtDev(f.vente, devise)}</td>
-                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(toAriary(f.vente, taux))}</td>
-                            <td className="px-3 py-2.5 text-right">
-                              <ChargeBadge value={f.aLaChargeDe} />
-                            </td>
-                          </tr>
-                        ))}
-                        <tr className="bg-slate-50 font-semibold">
-                          <td className="px-3 py-2.5 text-slate-900">Total</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtDev(totaux.achat, devise)}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtDev(totaux.commission, devise)}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtDev(totaux.vente, devise)}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{fmtAr(totalClientAr)}</td>
-                          <td />
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Section>
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <TotalCard label="À payer par le client" value={fmtAr(totalClientAr)} />
-                <TotalCard label="Coût agence (non refacturé)" value={fmtAr(totalAgenceAr)} tone="agence" />
+          {/* Récapitulatif, toujours visible */}
+          <aside className="min-h-0 space-y-4 overflow-y-auto border-t border-slate-200 bg-white px-5 py-4 lg:border-l lg:border-t-0">
+            <div>
+              <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-slate-400">Ce qui change</p>
+              <dl className="divide-y divide-slate-100 text-xs">
+                <RecapRow label="Départ" avant={fmtDate(origine.depart)} apres={fmtDate(dateHeureDepart)} />
+                <RecapRow label="Arrivée" avant={fmtDate(origine.arrive)} apres={fmtDate(dateHeureArrive)} />
+                <RecapRow label="Classe" avant={classeLabel(origine.classe)} apres={classeLabel(classe)} />
+                {typePassager !== origine.typePassager && <RecapRow label="Passager" avant={libellePassager(origine.typePassager)} apres={libellePassager(typePassager)} />}
+                {changements.vol && <RecapRow label="Vol" avant={`${origine.numeroVol} · ${origine.avion}`} apres={`${numeroVol} · ${avion}`} />}
+                {retourChange && <RecapLine label="Retour"><span className="text-indigo-700">{retour.numeroVol} · {fmtDate(retour.depart)} · {classeLabel(retour.classe)}</span></RecapLine>}
+                <RecapLine label="Services">{servicesChanges ? <span className="text-indigo-700">Modifiés</span> : <span className="font-normal text-slate-400">Inchangés</span>}</RecapLine>
+                <RecapLine label="Passagers">{selectedPassagers.map((p) => p.nomComplet).join(', ') || '—'}</RecapLine>
+              </dl>
+            </div>
+            <div>
+              <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-slate-400">Frais</p>
+              {apercu.length === 0 ? (
+                <p className="text-xs text-slate-500">Aucun frais : prix du billet inchangé.</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs">
+                  {apercu.map((f) => (
+                    <li key={f.typeFrais} className="flex items-center justify-between gap-2">
+                      <span className="text-slate-600">{FRAIS_LABELS[f.typeFrais].label} <ChargeBadge value={f.aLaChargeDe} /></span>
+                      <span className="tabular-nums font-medium text-slate-900">{fmtDev(f.vente, devise)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-slate-500">À payer par le client</span>
+                <span className="text-lg font-semibold tabular-nums text-slate-900">{fmtAr(totalClientAr)}</span>
               </div>
-            </>
-          )}
+              {totalAgenceAr > 0 && (
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs text-slate-500">Coût agence</span>
+                  <span className="text-sm font-semibold tabular-nums text-amber-700">{fmtAr(totalAgenceAr)}</span>
+                </div>
+              )}
+              <p className="text-2xs text-slate-400">Taux des frais : 1 {devise} = {taux.toLocaleString('fr-FR')} Ar</p>
+            </div>
+          </aside>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-3">
-          {step > 1 ? (
-            <Button
-              variant="secondary"
-              icon={<FiChevronLeft />}
-              onClick={() => setStep((step - 1) as Step)}
-              disabled={loading}
-            >
-              Précédent
-            </Button>
-          ) : (
-            <Button variant="ghost" onClick={onClose}>Annuler</Button>
-          )}
-
-          <span className="hidden text-xs text-slate-400 sm:block">
-            Étape {step} sur {STEPS.length}
-          </span>
-
-          {step < 3 ? (
-            <Button onClick={() => goTo((step + 1) as Step)}>
-              <span className="inline-flex items-center gap-1.5">
-                Suivant <FiChevronRight />
-              </span>
-            </Button>
-          ) : (
-            <Button
-              onClick={handleConfirm}
-              disabled={loading}
-              icon={
-                loading ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                ) : (
-                  <FiCheck />
-                )
-              }
-            >
-              {loading ? 'Enregistrement…' : 'Confirmer la reprogrammation'}
-            </Button>
-          )}
+        <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-white px-6 py-3">
+          <Button variant="ghost" onClick={onClose} disabled={loading}>Annuler</Button>
+          <Button
+            onClick={handleConfirm}
+            disabled={loading}
+            icon={
+              loading ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : (
+                <FiCheck />
+              )
+            }
+          >
+            {loading ? 'Enregistrement…' : 'Enregistrer la modification'}
+          </Button>
         </div>
       </div>
     </div>
@@ -1032,44 +1036,40 @@ export default function ReprogrammationModal({
 // ─── Sous-composants ────────────────────────────────────────
 
 function Section({
+  cle,
   title,
   badge,
-  defaultOpen = true,
-  collapsible = true,
+  resume,
+  ouvertes,
+  onBasculer,
   children,
 }: {
+  cle: CleSection;
   title: string;
   badge?: ReactNode;
-  defaultOpen?: boolean;
-  collapsible?: boolean;
+  /** Résumé affiché quand la section est repliée */
+  resume?: ReactNode;
+  ouvertes: Set<CleSection>;
+  onBasculer: (c: CleSection) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const isOpen = !collapsible || open;
-
-  const header = (
-    <span className="flex items-center gap-2">
-      <span className="text-sm font-semibold text-slate-900">{title}</span>
-      {badge}
-    </span>
-  );
-
+  const open = ouvertes.has(cle);
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
-      {collapsible ? (
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          className="flex w-full items-center justify-between gap-3 rounded-lg px-5 py-3.5 text-left hover:bg-slate-50/60"
-        >
-          {header}
+    <section className={`rounded-lg border bg-white transition-colors ${open ? 'border-slate-300 shadow-sm' : 'border-slate-200'}`}>
+      <button
+        type="button"
+        onClick={() => onBasculer(cle)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-left hover:bg-slate-50/70"
+      >
+        <span className="w-28 shrink-0 text-sm font-semibold text-slate-900">{title}</span>
+        {!open && resume && <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{resume}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {badge}
           <FiChevronDown className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button>
-      ) : (
-        <div className="px-5 py-3.5">{header}</div>
-      )}
-      {isOpen && <div className="border-t border-slate-100 px-5 py-4">{children}</div>}
+        </span>
+      </button>
+      {open && <div className="border-t border-slate-100 px-4 py-4">{children}</div>}
     </section>
   );
 }
@@ -1077,9 +1077,7 @@ function Section({
 function ChangeBadge({ changed }: { changed: boolean }) {
   return changed ? (
     <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">Modifié</span>
-  ) : (
-    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">Inchangé</span>
-  );
+  ) : null;
 }
 
 function CountBadge({ children }: { children: ReactNode }) {
@@ -1150,7 +1148,7 @@ function ChargeBadge({ value }: { value: ALaChargeDe }) {
 
 function RecapLine({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[8rem_1fr] gap-3 py-2.5">
+    <div className="grid grid-cols-[4.5rem_1fr] gap-2 py-1.5">
       <dt className="text-slate-500">{label}</dt>
       <dd className="font-medium text-slate-800">{children}</dd>
     </div>
@@ -1173,25 +1171,5 @@ function RecapRow({ label, avant, apres }: { label: string; avant: string; apres
         </span>
       )}
     </RecapLine>
-  );
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-0.5 font-medium tabular-nums text-slate-900">{value}</dd>
-    </div>
-  );
-}
-
-function TotalCard({ label, value, tone = 'client' }: { label: string; value: string; tone?: 'client' | 'agence' }) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone === 'agence' ? 'text-amber-700' : 'text-slate-900'}`}>
-        {value}
-      </p>
-    </div>
   );
 }

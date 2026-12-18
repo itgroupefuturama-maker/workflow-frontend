@@ -3,6 +3,7 @@ import type { ProspectionLigne, RetourPayload } from '../../../../../app/front_o
 import { venteEnVigueur } from '../../../../../components/modals/commissionEntete';
 import { useEffect, useRef } from 'react';
 import { validerDatesVol } from './datesVol';
+import { validerConditionsTarifaires, versPayloadConditionsTarifaires, type ConditionsTarifaires } from './conditionsTarifaires';
 
 /** Valeurs saisies (dates au format datetime-local) */
 export interface SaisieRetour {
@@ -25,12 +26,17 @@ export interface SaisieRetour {
   // Classe et type de passager du retour : ceux de l'aller par défaut, modifiables (ex. retour en Business)
   classe: string;
   typePassager: string;
+  /** Services du retour : null = identiques à l'aller (2026-12-17_SERVICES_CONDITIONS_DU_RETOUR_REPONSE) */
+  services?: { serviceSpecifiqueId: string; valeur: string }[] | null;
+  /** Conditions tarifaires du retour : null = identiques à l'aller */
+  conditions?: ConditionsTarifaires | null;
 }
 
 export const saisieRetourVide = (): SaisieRetour => ({
   dateHeureDepart: '', dateHeureArrive: '', numeroVol: '', avion: '', dureeVol: '', dureeEscale: '',
   aeroportDepartId: '', aeroportDepart: '', terminalDepart: '', aeroportArriveeId: '', aeroportArrivee: '', terminalArrivee: '',
   avionCorrespondance: '', numeroVolCorrespondance: '', classe: '', typePassager: '',
+  services: null, conditions: null,
 });
 
 /** Champs d'aéroport de l'aller (ligne ou saisie) */
@@ -74,6 +80,7 @@ export function validerSaisieRetour(s: SaisieRetour, finAller: string | null | u
     erreur('Le retour ne peut pas partir avant l\'arrivée de l\'aller');
     return false;
   }
+  if (s.conditions && !validerConditionsTarifaires(s.conditions, (m) => erreur(`Retour — ${m}`))) return false;
   return validerDatesVol(s.dateHeureDepart, s.dateHeureArrive, erreur);
 }
 
@@ -97,6 +104,9 @@ export const versPayloadRetour = (s: SaisieRetour): RetourPayload => ({
   // Classe / passager du retour (absents = ceux de l'aller côté serveur)
   ...(s.classe ? { classe: s.classe } : {}),
   ...(s.typePassager ? { typePassager: s.typePassager } : {}),
+  // Services / conditions propres au retour (absents = ceux de l'aller côté serveur)
+  ...(s.services ? { services: s.services.filter((x) => x.valeur !== '') } : {}),
+  ...(s.conditions ? versPayloadConditionsTarifaires(s.conditions) : {}),
 });
 
 /** Raison pour laquelle une ligne ne peut pas recevoir de retour (null = possible) */
@@ -119,19 +129,20 @@ export function useDureesRetourSuiventAller(
   retour: SaisieRetour | null | undefined,
   setRetour: (maj: (r: SaisieRetour) => SaisieRetour) => void,
 ) {
-  const valeurs: Partial<Record<keyof SaisieRetour, string>> = {
+  type ChampTexte = Exclude<keyof SaisieRetour, 'services' | 'conditions'>;
+  const valeurs: Partial<Record<ChampTexte, string>> = {
     dureeVol: aller?.dureeVol ?? '',
     dureeEscale: aller?.dureeEscale ?? '',
     classe: aller?.classe ?? '',
     typePassager: aller?.typePassager ?? '',
     ...aeroportsRetourDepuisAller(aller),
   };
-  const reprises = useRef<Partial<Record<keyof SaisieRetour, string>>>({});
+  const reprises = useRef<Partial<Record<ChampTexte, string>>>({});
   const cle = JSON.stringify(valeurs);
   useEffect(() => {
     if (!retour) return;
     const maj: Partial<SaisieRetour> = {};
-    (Object.keys(valeurs) as (keyof SaisieRetour)[]).forEach((champ) => {
+    (Object.keys(valeurs) as ChampTexte[]).forEach((champ) => {
       const valeurAller = valeurs[champ] ?? '';
       const actuelle = retour[champ] ?? '';
       if ((actuelle === '' || actuelle === (reprises.current[champ] ?? '')) && actuelle !== valeurAller) maj[champ] = valeurAller;

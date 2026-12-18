@@ -254,6 +254,15 @@ export interface RetourPayload {
   /** Propres au retour (2026-12-17_CLASSE_ET_PASSAGER_DU_RETOUR_REPONSE) ; absents = ceux de l'aller */
   classe?: string;
   typePassager?: string;
+  /** Services propres au retour, liste complète (2026-12-17_SERVICES_CONDITIONS_DU_RETOUR_REPONSE) ; absente = ceux de l'aller */
+  services?: { serviceSpecifiqueId: string; valeur: string }[];
+  /** Conditions tarifaires propres au retour ; champ absent = celui de l'aller */
+  conditionRemboursement?: string | null;
+  conditionModification?: string | null;
+  franchiseBagageType?: string | null;
+  franchiseBagageValeur?: number | null;
+  franchiseBagagePoids?: number | null;
+  billetPerduNoShow?: boolean | null;
 }
 
 // Pour le state Redux (inchangé, mais typé plus strictement)

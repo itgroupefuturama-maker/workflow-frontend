@@ -36,6 +36,10 @@ export interface ServiceSpecifique {
 // Interfaces
 // ────────────────────────────────────────────────
 export interface ReservationPayload {
+  /** Vol modifié avant l'envoi à Odoo (2026-12-18_MODIFIER_LIGNE_RESERVEE_AVANT_ODOO_REPONSE) : champs changés seulement */
+  vol?: Record<string, string>;
+  /** Idem pour le retour (aller d'un aller-retour), envoyé en texte JSON */
+  volRetour?: Record<string, string>;
   /** Échéance de la réservation : ISO, '' = effacer, absente = inchangée */
   dateEcheanceReservation?: string;
   passagers: Array<{
@@ -404,6 +408,9 @@ export interface BilletLigne {
   preuveResa: string;
   /** Preuve d'acceptation de la réservation par le client (null sur les anciennes lignes) */
   preuveAcceptationClient?: string | null;
+  /** Tous les fichiers de l'accord / de l'achat (2026-12-17_PREUVES_MULTIPLES_REPONSE) ; `preuve…` = le premier */
+  preuvesAcceptationClient?: string[];
+  preuvesAchat?: string[];
   /** Document (PDF ou image) envoyé au client à « Envoyer au client », joint à la vente Odoo ; effacé si la ligne
    *  confirmée est modifiée (2026-12-17_DOCUMENT_CLIENT_VERS_ODOO_REPONSE). Ouvrir par urlFichier. */
   documentEnvoyeClient?: string | null;
@@ -577,6 +584,15 @@ export interface ReprogrammationPayload {
     servicePreferenceIds: string[];
   }>;
   services: Array<{ serviceSpecifiqueId: string; valeur: string }>;
+  /** Champs du vol modifiables (2026-12-17_MODIFICATION_BILLET_EMIS_ALLER_RETOUR_REPONSE) ; absents = repris */
+  typePassager?: string;
+  numeroVol?: string;
+  avion?: string;
+  /** Aller d'un aller-retour : retour modifié dans la même transaction ; absent = relié au nouvel aller */
+  retour?: {
+    dateHeureDepart?: string; dateHeureArrive?: string; classe?: string; typePassager?: string;
+    numeroVol?: string; avion?: string; services?: Array<{ serviceSpecifiqueId: string; valeur: string }>;
+  };
   /** Plus envoyés : une autre valeur que celle de la ligne remplacée → 400 PRIX_LIGNE_MODIFIEE */
   puResaBilletCompagnieDevise?: number;
   puResaServiceCompagnieDevise?: number;
@@ -734,6 +750,9 @@ export const addReservationToLigne = createAsyncThunk(
         formData.append('preuveResa', payload.preuveResa);
       }
       (payload.passeports ?? []).forEach((f) => formData.append('passeports', f));
+      // Vol (champs à plat) et retour (JSON) : seulement ce qui change
+      Object.entries(payload.vol ?? {}).forEach(([k, v]) => formData.append(k, v));
+      if (payload.volRetour && Object.keys(payload.volRetour).length) formData.append('retour', JSON.stringify(payload.volRetour));
 
       const response = await axios.put(
         `/billet/ligne/${ligneId}/addreservation`,
@@ -866,13 +885,15 @@ export const envoyerReservationClient = createAsyncThunk<
 /** « Accord du client » (2026-12-11) : lignes ENVOYEE_CLIENT → ACCEPTEE_CLIENT, preuve facultative (capture, e-mail) */
 export const accorderClient = createAsyncThunk<
   BilletEntete,
-  { billetId: string; billetLigneIds: string[]; preuve?: File | null },
+  { billetId: string; billetLigneIds: string[]; preuve?: File | null; preuves?: File[] },
   { rejectValue: ErreurConfirmation }
->('billet/accordClient', async ({ billetId, billetLigneIds, preuve }, { rejectWithValue }) => {
+>('billet/accordClient', async ({ billetId, billetLigneIds, preuve, preuves }, { rejectWithValue }) => {
   try {
     const fd = new FormData();
     fd.append('billetLigneIds', JSON.stringify(billetLigneIds));
     if (preuve) fd.append('preuveAcceptationClient', preuve);
+    // Plusieurs fichiers (2026-12-17_PREUVES_MULTIPLES_REPONSE) : champ répété, remplacent la preuve actuelle
+    (preuves ?? []).forEach((f) => fd.append('preuvesAcceptationClient', f));
     const response = await axios.put(`/billet/${billetId}/accord-client`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
     if (response.data?.success === false) throw new Error(response.data?.message || "L'accord du client n'a pas été enregistré");
     return (response.data?.data ?? response.data) as BilletEntete;
@@ -1029,6 +1050,9 @@ export const emitBilletLigne = createAsyncThunk<
       if (payload.preuveAchat) {
         formData.append('preuveAchat', payload.preuveAchat);
       }
+      // Plusieurs preuves : ajoutées aux existantes ; retraits par chemin (2026-12-17_PREUVES_MULTIPLES_REPONSE)
+      (payload.preuvesAchat ?? []).forEach((f: File) => formData.append('preuvesAchat', f));
+      if (payload.preuvesAchatRetirees?.length) formData.append('preuvesAchatRetirees', JSON.stringify(payload.preuvesAchatRetirees));
 
       // E-billets : un fichier par passager marqué nouveauPjBillet, dans le même ordre que `billets`
       payload.pjBillets.forEach((file: File) => {

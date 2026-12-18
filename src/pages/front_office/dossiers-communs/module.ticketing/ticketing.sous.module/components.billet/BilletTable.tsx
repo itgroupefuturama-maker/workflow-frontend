@@ -197,6 +197,17 @@ const ServicesSpecifiquesCell = ({
   );
 };
 
+/** Plusieurs preuves d'une ligne : petites miniatures côte à côte (2026-12-17_PREUVES_MULTIPLES_REPONSE) */
+const PreuvesLigne = ({ chemins, premier, libelle }: { chemins?: string[]; premier?: string | null; libelle: string }) => {
+  const liste = chemins?.length ? chemins : premier ? [premier] : [];
+  if (liste.length <= 1) return <MiniaturePreuve chemin={liste[0]} libelle={libelle} taille="sm" />;
+  return (
+    <span className="flex items-center gap-1">
+      {liste.map((c, i) => <MiniaturePreuve key={c} chemin={c} libelle={`${libelle} (${i + 1}/${liste.length})`} taille="sm" />)}
+    </span>
+  );
+};
+
 const BilletTable: React.FC<BilletTableProps> = ({
   loading = false,
   lignes,
@@ -1502,7 +1513,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           )}
                           <div>
                             <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400">Accept. client</p>
-                            <MiniaturePreuve chemin={ligne.preuveAcceptationClient} libelle="Preuve d'acceptation de la réservation" taille="sm" />
+                            <PreuvesLigne chemins={ligne.preuvesAcceptationClient} premier={ligne.preuveAcceptationClient} libelle="Preuve d'acceptation de la réservation" />
                           </div>
                           <div>
                             <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400" title="Facultative">N° résa (facult.)</p>
@@ -1510,7 +1521,7 @@ const BilletTable: React.FC<BilletTableProps> = ({
                           </div>
                           <div>
                             <p className="mb-1 whitespace-nowrap text-2xs font-medium uppercase tracking-wide text-slate-400">Achat</p>
-                            <MiniaturePreuve chemin={ligne.preuveAchat} libelle="Preuve d'achat (paiement à la compagnie)" taille="sm" />
+                            <PreuvesLigne chemins={ligne.preuvesAchat} premier={ligne.preuveAchat} libelle="Preuve d'achat (paiement à la compagnie)" />
                           </div>
                           <button
                             type="button"

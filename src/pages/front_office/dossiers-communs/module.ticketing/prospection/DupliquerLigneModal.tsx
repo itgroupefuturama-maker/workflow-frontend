@@ -9,13 +9,14 @@ import { Copy, Search } from 'lucide-react';
 import type { AppDispatch, RootState } from '../../../../../app/store';
 import { ModalAdmin } from '../../../../../components/admin';
 import { toast } from '../../../../../components/Toast/toast';
-import { dupliquerLigne, type DuplicationPayload, type ErreurPackage, type ProspectionLigne } from '../../../../../app/front_office/prospectionsLignesSlice';
+import { dupliquerLigne, type DuplicationPayload, type ErreurPackage, type ProspectionLigne, type RetourPayload } from '../../../../../app/front_office/prospectionsLignesSlice';
 import { chercherDossiersCibles, type DossierCible } from '../../../../../app/front_office/prospectionLigneApi';
 import ChampsConditions from './ChampsConditions';
 import ChampsRetour from './ChampsRetour';
 import { conditionsDeLigne, validerConditions, versPayloadConditions, type ConditionsLigne } from './conditionsLigne';
 import { saisieRetourVide, validerSaisieRetour, versSaisieLocale, type SaisieRetour } from './retour';
 import { validerDatesVol } from './datesVol';
+import { conditionsTarifairesDeLigne, versPayloadConditionsTarifaires } from './conditionsTarifaires';
 import { useCommissionProposee } from './commissionGrille';
 import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
 import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
@@ -200,15 +201,19 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
       }
       // Retour : seulement les champs modifiés
       if (retour) {
-        const r: Record<string, string> = {};
+        const r: Record<string, unknown> = {};
         (Object.keys(saisieRetour) as (keyof SaisieRetour)[]).forEach((k) => {
+          if (k === 'services' || k === 'conditions') return; // envoyés à part, s'ils sont propres au retour
           if (saisieRetour[k] === retourInitial[k]) return;
           r[k] = k === 'dateHeureDepart' || k === 'dateHeureArrive' ? new Date(saisieRetour[k]).toISOString() : saisieRetour[k].trim();
           // Aéroport changé : id et texte envoyés ensemble (id vide = saisie libre)
           if (k === 'aeroportDepart' || k === 'aeroportDepartId') { r.aeroportDepart = saisieRetour.aeroportDepart.trim(); r.aeroportDepartId = saisieRetour.aeroportDepartId; }
           if (k === 'aeroportArrivee' || k === 'aeroportArriveeId') { r.aeroportArrivee = saisieRetour.aeroportArrivee.trim(); r.aeroportArriveeId = saisieRetour.aeroportArriveeId; }
         });
-        if (Object.keys(r).length) body.retour = r;
+        // Services / conditions propres au retour (2026-12-17_SERVICES_CONDITIONS_DU_RETOUR_REPONSE)
+        if (saisieRetour.services) r.services = saisieRetour.services.filter((x) => x.valeur !== '');
+        if (saisieRetour.conditions) Object.assign(r, versPayloadConditionsTarifaires(saisieRetour.conditions));
+        if (Object.keys(r).length) body.retour = r as Partial<RetourPayload>;
       }
     }
     if (versAutre && cible) body.dossierCommunIdCible = cible.dossierCommunId;
@@ -360,6 +365,8 @@ export default function DupliquerLigneModal({ ligne, lignes, onFermer }: {
             <ChampsRetour value={saisieRetour} onChange={setSaisieRetour} disabled={enCours}
               changementAvion={aUneEscale(vol) && vol.changementAvion === 'true'}
               classeAller={vol.classe} typePassagerAller={vol.typePassager}
+              servicesAller={(retour?.serviceProspectionLigne ?? []).map((s) => ({ serviceSpecifiqueId: s.serviceSpecifiqueId, valeur: s.valeur }))}
+              conditionsAller={retour ? conditionsTarifairesDeLigne(retour) : undefined}
               finAller={vol.dateHeureArrive || vol.dateHeureDepart || null}
               trajet={{
                 villeDepart: aller.destinationVoyage?.ville, villeArrivee: aller.departVoyage?.ville,

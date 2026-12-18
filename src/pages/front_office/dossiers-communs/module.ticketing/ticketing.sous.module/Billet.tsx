@@ -348,12 +348,20 @@ const Billet = ({ billetEnteteId: idIntegre, integre = false, mode, onEnvoyerCli
     try {
       // Aller-retour = une seule réservation : le serveur confirme aussi le retour, même n° de réservation,
       // dans la même opération (2026-12-11_ALLER_RETOUR_UNE_RESERVATION_REPONSE) ; tout ou rien (409 RETOUR_NON_CONFIRMABLE).
-      await dispatch(
+      const reponse = await dispatch(
         addReservationToLigne({
           ligneId: selectedLigne.id,
           payload: selectedLigne.statut === 'FAIT' && motifCorrection ? { ...data, motifCorrection } : data,
         })
       ).unwrap();
+      // Vol modifié : la ligne repart à « Confirmée » ; un devis déjà envoyé montrerait le nouveau vol
+      const volModifie = (reponse as { data?: { volModifie?: { prospectionLigneIds?: string[]; devisEnvoyes?: { reference: string }[] } } })?.data?.volModifie;
+      if (volModifie?.prospectionLigneIds?.length) {
+        toast.info('Vol modifié : la ligne repart à « Confirmée ». Renvoyez-la au client, puis notez son accord.', 'Vol modifié');
+        if (volModifie.devisEnvoyes?.length) {
+          toast.warning(`Devis déjà envoyé au client : ${volModifie.devisEnvoyes.map((d) => d.reference).join(', ')}. Il afficherait maintenant le nouveau vol.`, 'Devis déjà envoyé');
+        }
+      }
       if (selectedLigne.billetLigneRetourId) toast.success('Aller et retour confirmés avec le même n° de réservation.');
       const prestationRappel = prestationId || prestationTicketing || billet?.prospectionEntete?.prestationId;
       if (rappel && prestationRappel) {
@@ -1021,6 +1029,12 @@ const Billet = ({ billetEnteteId: idIntegre, integre = false, mode, onEnvoyerCli
                   loading={reprogSubmitting}
                   serviceById={serviceById}
                   commissionPct={commissionDeLigne(selectedLigneForReprog, billet)}
+                  // Aller d'un aller-retour : son retour émis se modifie dans la même fenêtre
+                  ligneRetour={(() => {
+                    const r = selectedLigneForReprog.billetLigneRetourId
+                      ? (billet?.billetLigne ?? []).find((x) => x.id === selectedLigneForReprog.billetLigneRetourId) : null;
+                    return r && r.statut === 'CLOTURER' ? r : null;
+                  })()}
                 />
               )}
               </>
@@ -1036,6 +1050,9 @@ const Billet = ({ billetEnteteId: idIntegre, integre = false, mode, onEnvoyerCli
                 onClose={() => setModalOpen(false)}
                 onSubmit={handleSubmitReservation}
                 ligne={selectedLigne}
+                // Aller d'un aller-retour : services et conditions du retour modifiables dans la même fenêtre
+                ligneRetour={selectedLigne.billetLigneRetourId
+                  ? (billet?.billetLigne ?? []).find((x) => x.id === selectedLigne.billetLigneRetourId) ?? null : null}
                 packageGroupe={groupeDeLigne(selectedLigne, billet)}
                 loading={ligneSubmitting === 'RESA'}
                 credit={{

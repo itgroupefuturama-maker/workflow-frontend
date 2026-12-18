@@ -1,7 +1,10 @@
 // src/components/modals/EmissionBilletModal.tsx
-import {useState } from 'react';
+// « Émettre » (en-tête) : simple confirmation. La référence BC client vient d'Odoo (vente validée) et ne change
+// pas : elle est affichée, pas saisie. Saisie seulement si aucune référence n'est connue (anciens dossiers).
+import { useState, type FormEvent } from 'react';
+import { FiCheck } from 'react-icons/fi';
 import { toast } from '../Toast/toast';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import ModalAdmin from '../admin/ModalAdmin';
 
 interface EmissionBilletModalProps {
   isOpen: boolean;
@@ -25,26 +28,25 @@ export default function EmissionBilletModal({
   nbLignesDirectes = 0,
   recap,
 }: EmissionBilletModalProps) {
-  const [reference, setReference] = useState(initialReference);
+  const referenceConnue = initialReference.trim();
+  const [saisie, setSaisie] = useState('');
+  const reference = referenceConnue || saisie.trim();
   // L'envoi à Odoo peut prendre jusqu'à ~10 s : boutons bloqués pendant ce temps
   const [submitting, setSubmitting] = useState(false);
+  const nbPartent = recap?.partent.length ?? 0;
 
-  useEscapeKey(isOpen, onClose);
-
-  if (!isOpen) return null;
-
-  const handleSubmit = async () => {
-    if (!reference.trim()) {
+  const confirmer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!reference) {
       toast.warning('La référence BC client est obligatoire');
       return;
     }
     setSubmitting(true);
     try {
-      await onConfirm(reference.trim());
-      setReference('');
+      await onConfirm(reference);
       onClose();
     } catch (err) {
-      // La modal reste ouverte : « Confirmer » relance le même envoi (renvoi après un 502)
+      // La fenêtre reste ouverte : « Confirmer » relance le même envoi (renvoi après un 502)
       toast.error(err instanceof Error ? err.message : "Échec de l'envoi à Odoo");
     } finally {
       setSubmitting(false);
@@ -52,80 +54,58 @@ export default function EmissionBilletModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl">
-        <h3 className="text-lg font-semibold mb-1">Valider l'émission</h3>
-        <p className="text-sm text-slate-500 mb-4">
-          L'achat est envoyé à Odoo. Le billet passera « émis » quand Odoo l'aura validé.
-        </p>
-        {recap && (
-          <div className="mb-4 space-y-2 text-xs">
-            <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-indigo-900">
-              <p className="font-semibold">{recap.partent.length} ligne{recap.partent.length > 1 ? 's' : ''} envoyée{recap.partent.length > 1 ? 's' : ''} à Odoo</p>
-              <ul className="mt-1 space-y-0.5">{recap.partent.map((t) => <li key={t}>{t}</li>)}</ul>
-            </div>
-            {recap.ignorees.length > 0 && (
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
-                <p className="font-semibold">Pas envoyées (billets pas encore saisis)</p>
-                <ul className="mt-1 space-y-0.5">{recap.ignorees.map((t) => <li key={t}>{t}</li>)}</ul>
-              </div>
-            )}
-          </div>
+    <ModalAdmin
+      ouvert={isOpen}
+      titre="Confirmer l'émission"
+      sousTitre="L'achat part à Odoo ; les billets passeront « émis » après sa validation."
+      icone={<FiCheck size={16} aria-hidden="true" />}
+      onFermer={onClose}
+      onSubmit={confirmer}
+      enCours={submitting}
+      libelleValider={nbPartent ? `Émettre ${nbPartent} ligne${nbPartent > 1 ? 's' : ''}` : 'Émettre'}
+      largeur="max-w-md"
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+        <dt className="text-slate-500">Référence BC client</dt>
+        <dd className="font-mono font-semibold text-slate-900">
+          {referenceConnue || (
+            <input
+              type="text"
+              value={saisie}
+              onChange={(e) => setSaisie(e.target.value.trimStart())}
+              placeholder="Référence du bon de commande"
+              disabled={submitting}
+              autoFocus
+              className="w-full rounded-md border border-slate-300 px-2 py-1 font-sans text-sm font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            />
+          )}
+        </dd>
+        {referenceConnue && origineReference && (
+          <dd className="col-span-2 -mt-1 text-2xs text-slate-500">
+            {origineReference === 'ODOO' ? 'Renvoyée par Odoo à la validation de la vente.' : 'Celle du dernier envoi de l\'achat.'}
+          </dd>
         )}
-        {nbLignesDirectes > 0 && (
-          <p className="-mt-2 mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Dont {nbLignesDirectes} ligne{nbLignesDirectes > 1 ? 's' : ''} en émission directe : Odoo {nbLignesDirectes > 1 ? 'les' : 'la'} traitera comme telle{nbLignesDirectes > 1 ? 's' : ''}.
-          </p>
-        )}
+        <dt className="text-slate-500">Lignes émises</dt>
+        <dd className="font-semibold text-slate-900">{nbPartent}</dd>
+        {nbLignesDirectes > 0 && (<>
+          <dt className="text-slate-500">Émission directe</dt>
+          <dd className="font-semibold text-amber-700">{nbLignesDirectes} ligne{nbLignesDirectes > 1 ? 's' : ''}</dd>
+        </>)}
+      </dl>
 
-        <label className="block text-sm font-medium text-slate-700 mb-2">
-          Référence BC client <span className="text-red-500">*</span>
-        </label>
-        <input
-          type="text"
-          value={reference}
-          onChange={(e) => setReference(e.target.value.trimStart())}
-          placeholder="Référence du bon de commande client"
-          disabled={submitting}
-          className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          autoFocus
-        />
-        {origineReference && reference === initialReference && (
-          <p className="mt-1.5 text-xs text-slate-500">
-            {origineReference === 'ODOO'
-              ? 'Pré-remplie avec la référence renvoyée par Odoo à la validation de la vente. Modifiable si besoin.'
-              : 'Pré-remplie avec la référence du dernier envoi de l\'achat.'}
-          </p>
-        )}
-
-        <div className="mt-6 flex justify-end gap-3">
-          <button
-            onClick={() => {
-              setReference('');
-              onClose();
-            }}
-            disabled={submitting}
-            className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50"
-          >
-            Annuler
-          </button>
-
-          <button
-            onClick={handleSubmit}
-            disabled={!reference.trim() || submitting}
-            className={`px-5 py-2.5 rounded-lg text-white font-medium flex items-center gap-2 ${
-              reference.trim() && !submitting
-                ? 'bg-indigo-600 hover:bg-indigo-700'
-                : 'bg-indigo-300 cursor-not-allowed'
-            }`}
-          >
-            {submitting && (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-            )}
-            {submitting ? 'Envoi à Odoo…' : 'Envoyer à Odoo'}
-          </button>
+      {recap && recap.partent.length > 0 && (
+        <ul className="space-y-1 text-xs text-slate-700">
+          {recap.partent.map((t) => (
+            <li key={t} className="flex items-start gap-1.5"><FiCheck size={12} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />{t}</li>
+          ))}
+        </ul>
+      )}
+      {recap && recap.ignorees.length > 0 && (
+        <div className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-500">
+          <p className="font-medium text-slate-600">Pas émises (billets pas encore saisis)</p>
+          <ul className="mt-1 space-y-0.5">{recap.ignorees.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
-      </div>
-    </div>
+      )}
+    </ModalAdmin>
   );
 }

@@ -1,5 +1,5 @@
 // Modification des conditions tarifaires d'une ligne (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE_REPONSE) :
-// possible jusqu'à l'émission, même en devis ou en réservation ; le retour d'un aller-retour suit l'aller.
+// possible jusqu'à l'émission, même en devis ou en réservation ; le retour a ses propres conditions (il suit l'aller tant qu'il a les mêmes).
 import { useEffect, useState, type FormEvent } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import { ModalAdmin } from '../../../../../components/admin';
@@ -46,7 +46,7 @@ export default function ConditionsTarifairesModal({ ligne, onFermer, onModifiee 
   return (
     <ModalAdmin ouvert onFermer={onFermer} onSubmit={valider} enCours={enCours}
       titre={`Conditions tarifaires de ${ligne.numeroDosRef}`}
-      sousTitre={`${ligne.fournisseur?.libelle ?? 'Compagnie'} · ${ligne.numeroVol || '—'}${ligne.ligneRetour ? ' · le retour suit' : ''} · affichées au client sous le prix`}
+      sousTitre={`${ligne.fournisseur?.libelle ?? 'Compagnie'} · ${ligne.numeroVol || '—'}${ligne.ligneRetour ? " · le retour suit s'il a les mêmes" : ligne.ligneAllerId ? ' · conditions propres au retour' : ''} · affichées au client sous le prix`}
       icone={<BadgeCheck size={16} aria-hidden="true" />} largeur="max-w-2xl">
       <ChampsConditionsTarifaires value={valeur} onChange={setValeur} disabled={enCours} />
     </ModalAdmin>

@@ -24,6 +24,10 @@ export interface IdentiteBeneficiaire {
 export interface BeneficiaireClientFacture {
   id: string;
   odooId: string | null;
+  /** Synchronisation vers Odoo : EN_ATTENTE tant que pas d'odooId (ECHEC à venir) */
+  syncOdoo?: 'EN_ATTENTE' | 'OK' | 'ECHEC' | null;
+  /** Erreur (ECHEC) ou avertissement d'Odoo (OK) — 2026-12-18_SYNCHRO_BENEFICIAIRE_ODOO */
+  syncOdooMessage?: string | null;
   code: string;
   libelle: string;
   categorieAge: string | null;
@@ -51,7 +55,11 @@ export async function fetchBeneficiairesParClientFacture(
 }
 
 export interface BeneficiaireExternePayload {
-  clientFactureId: string;
+  /** Facultatif avec passeportPieceId : client facturé du dossier de la fiche (2026-12-17_BENEFICIAIRE_CREE_CHEZ_NOUS_VERS_ODOO_REPONSE) */
+  clientFactureId?: string;
+  /** Fiche passager du devis : complète les champs absents et fournit le scan */
+  passeportPieceId?: string;
+  sexe?: string;
   nom: string;
   prenom: string;
   nationalite: string;
@@ -70,7 +78,13 @@ export interface BeneficiaireExternePayload {
 /** Erreur de création d'une personne externe ; existant rempli sur 409 BENEFICIAIRE_EXISTANT */
 export class ErreurBeneficiaireExterne extends Error {
   code?: string;
-  existant?: { clientbeneficiaireId: string; clientbeneficiaireInfoId: string };
+  existant?: {
+    clientbeneficiaireId: string; clientbeneficiaireInfoId: string;
+    nom?: string; prenom?: string; referenceDoc?: string; typeDoc?: string; dateNaissance?: string | null;
+    clientType?: string | null; odooId?: string | null; lieAuClientFacture?: boolean; critere?: 'DOCUMENT' | 'NOM_NAISSANCE';
+  };
+  /** 400 CHAMPS_OBLIGATOIRES : champs manquants */
+  champs?: string[];
   constructor(message: string, code?: string, existant?: ErreurBeneficiaireExterne['existant']) {
     super(message);
     this.code = code;
@@ -100,8 +114,20 @@ export async function createBeneficiaireExterne(
     throw new ErreurBeneficiaireExterne(
       messageErreurApi(err, 'Erreur lors de la création de la personne'),
       body?.code,
-      body?.code === 'BENEFICIAIRE_EXISTANT' ? (body?.data as ErreurBeneficiaireExterne['existant']) : undefined
+      body?.code === 'BENEFICIAIRE_EXISTANT'
+        ? ({ ...(body?.data as object), ...((body?.data as { existant?: object })?.existant ?? {}) } as ErreurBeneficiaireExterne['existant'])
+        : undefined
     );
+  }
+}
+
+/** Relance l'envoi vers Odoo d'un bénéficiaire créé chez nous (un refus d'Odoo = 200 avec syncOdoo ECHEC) */
+export async function relancerSyncOdoo(clientbeneficiaireId: string): Promise<{ syncOdoo: 'OK' | 'ECHEC' | 'EN_ATTENTE'; syncOdooMessage: string | null; odooId: number | string | null }> {
+  try {
+    const res = await axios.post(`/client-beneficiaires/${clientbeneficiaireId}/sync-odoo`);
+    return res.data?.data;
+  } catch (err) {
+    throw new Error(messageErreurApi(err, "Erreur lors de l'envoi vers Odoo"));
   }
 }
 

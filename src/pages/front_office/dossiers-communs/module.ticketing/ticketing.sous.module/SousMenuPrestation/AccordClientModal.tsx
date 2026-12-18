@@ -7,7 +7,7 @@ import { CheckCircle2 } from 'lucide-react';
 import type { AppDispatch } from '../../../../../../app/store';
 import { accorderClient, type BilletEntete, type BilletLigne } from '../../../../../../app/front_office/billetSlice';
 import { ModalAdmin } from '../../../../../../components/admin';
-import { ChampPreuve } from '../../../../../../components/ui/Preuve';
+import { ChampPreuves } from '../../../../../../components/ui/Preuve';
 import { toast } from '../../../../../../components/Toast/toast';
 
 export default function AccordClientModal({ reservation, lignes, onFermer, onAccorde }: {
@@ -19,7 +19,7 @@ export default function AccordClientModal({ reservation, lignes, onFermer, onAcc
 }) {
   const dispatch = useDispatch<AppDispatch>();
   const [coches, setCoches] = useState<Set<string>>(() => new Set(lignes.map((l) => l.id)));
-  const [preuve, setPreuve] = useState<File | null>(null);
+  const [preuves, setPreuves] = useState<File[]>([]);
   const [enCours, setEnCours] = useState(false);
 
   // Aller et retour se cochent ensemble
@@ -39,7 +39,7 @@ export default function AccordClientModal({ reservation, lignes, onFermer, onAcc
     if (coches.size === 0) { toast.warning('Cochez les lignes acceptées par le client.'); return; }
     setEnCours(true);
     try {
-      const res = await dispatch(accorderClient({ billetId: reservation.id, billetLigneIds: [...coches], preuve }));
+      const res = await dispatch(accorderClient({ billetId: reservation.id, billetLigneIds: [...coches], preuves }));
       if (accorderClient.rejected.match(res)) {
         const lignesManquantes = res.payload?.lignes ?? [];
         if (lignesManquantes.length) setCoches((prev) => new Set([...prev, ...lignesManquantes]));
@@ -74,9 +74,11 @@ export default function AccordClientModal({ reservation, lignes, onFermer, onAcc
         ))}
       </ul>
       <div>
-        <p className="mb-1.5 text-2xs font-medium uppercase tracking-wide text-slate-500">Preuve de l'accord (facultative)</p>
-        <ChampPreuve libelleErreur="La preuve" placeholder="Capture WhatsApp, e-mail du client…" file={preuve} onChange={setPreuve}
-          onErreur={(m) => toast.error(m)} />
+        <p className="mb-1.5 text-2xs font-medium uppercase tracking-wide text-slate-500">
+          Preuves de l'accord (facultatives{preuves.length ? ` · ${preuves.length} fichier${preuves.length > 1 ? 's' : ''}` : ''})
+        </p>
+        <ChampPreuves libelleErreur="La preuve" placeholder="Captures WhatsApp, e-mails du client… (plusieurs fichiers possibles)"
+          files={preuves} onChange={setPreuves} onErreur={(m) => toast.error(m)} />
       </div>
       <p className="text-2xs text-slate-500">
         Les lignes non cochées restent « envoyées au client ». Une ligne modifiée ensuite repart à « Confirmée » : il faudra la renvoyer au client.

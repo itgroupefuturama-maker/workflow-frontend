@@ -7,6 +7,7 @@ import type { ProspectionLigne } from '../../../../../app/front_office/prospecti
 import { toast } from '../../../../../components/Toast/toast';
 import { fmtAriary } from '../../../../../utils/format';
 import ChampsRetour from './ChampsRetour';
+import { conditionsTarifairesDeLigne } from './conditionsTarifaires';
 import { raisonSansRetour, saisieRetourVide, useDureesRetourSuiventAller, validerSaisieRetour, versPayloadRetour, type SaisieRetour } from './retour';
 import type { RetourPayload } from '../../../../../app/front_office/prospectionsLignesSlice';
 
@@ -130,6 +131,8 @@ export default function BilletRetourModal({ ouvert, onFermer, lignes, onCreer }:
           <ChampsRetour value={saisie} onChange={setSaisie} disabled={enCours} finAller={finAller}
             changementAvion={!!aller.changementAvion}
             classeAller={aller.classe} typePassagerAller={aller.typePassager}
+            servicesAller={(aller.serviceProspectionLigne ?? []).map((s) => ({ serviceSpecifiqueId: s.serviceSpecifiqueId, valeur: s.valeur }))}
+            conditionsAller={conditionsTarifairesDeLigne(aller)}
             trajet={{
               villeDepart: aller.destinationVoyage?.ville,
               villeArrivee: aller.departVoyage?.ville,

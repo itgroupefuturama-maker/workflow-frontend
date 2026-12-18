@@ -3,11 +3,17 @@
 // Les villes restent celles de l'aller inversées ; les aéroports et terminaux (repris de l'aller inversé) peuvent
 // changer, ex. retour par un autre terminal.
 // Son prix est celui de l'aller (prix aller-retour) : le retour est à 0 dans tous les totaux.
+import type { ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { controlerDatesVol, minArrivee } from './datesVol';
 import { versSaisieLocale, type SaisieRetour } from './retour';
 import { ChampAeroportTerminal, ChampChangementAvion, useAeroportsDeVille } from './AeroportsLigne';
 import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
+import { useSelector } from 'react-redux';
+import { selectServicesByType } from '../../../../../app/front_office/parametre_ticketing/serviceSpecifiqueSlice';
+import ChampsServicesLigne, { serviceChoisi, type ValeurService } from '../../../../../components/ChampsServicesLigne';
+import ChampsConditionsTarifaires from './ChampsConditionsTarifaires';
+import { resumeConditionsTarifaires, versPayloadConditionsTarifaires, type ConditionsTarifaires } from './conditionsTarifaires';
 
 const OPTIONS_PASSAGER = [
   { value: 'ADULTE', label: 'Adulte' }, { value: 'ENFANT', label: 'Enfant' }, { value: 'BEBE', label: 'Bébé' },
@@ -36,6 +42,10 @@ interface Props {
   /** Classe et type de passager de l'aller : signalés quand ceux du retour en diffèrent */
   classeAller?: string | null;
   typePassagerAller?: string | null;
+  /** Services de l'aller : affiche « Services du retour » (identiques par défaut, modifiables) */
+  servicesAller?: ValeurService[];
+  /** Conditions tarifaires de l'aller : affiche « Conditions du retour » (identiques par défaut, modifiables) */
+  conditionsAller?: ConditionsTarifaires;
 }
 
 const focusCls = 'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
@@ -43,7 +53,8 @@ const inputCls = `h-9 w-full rounded-lg border border-slate-300 bg-white px-3 te
 const labelCls = 'mb-1 block text-2xs font-medium uppercase tracking-wide text-slate-500';
 const requis = <span className="text-red-500">*</span>;
 
-export default function ChampsRetour({ value, onChange, trajet, finAller, disabled, changementAvion, classeAller, typePassagerAller }: Props) {
+export default function ChampsRetour({ value, onChange, trajet, finAller, disabled, changementAvion, classeAller, typePassagerAller, servicesAller, conditionsAller }: Props) {
+  const servicesDisponibles = useSelector(selectServicesByType('TICKET'));
   const set = (champ: keyof SaisieRetour, v: string) => onChange({ ...value, [champ]: v });
   const ctrl = controlerDatesVol(value.dateHeureDepart, value.dateHeureArrive);
   // ISO du backend → heure locale ; une valeur datetime-local (« AAAA-MM-JJTHH:mm ») est déjà au bon format
@@ -58,7 +69,7 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
         <span className="font-medium">{trajet.villeDepart || '—'}</span>
         <ArrowRight size={14} className="text-slate-400" aria-hidden="true" />
         <span className="font-medium">{trajet.villeArrivee || '—'}</span>
-        <span className="text-xs text-slate-400">· trajet inversé de l'aller ; passagers et services repris de l'aller</span>
+        <span className="text-xs text-slate-400">· trajet inversé de l'aller ; passagers repris de l'aller</span>
       </div>
       {/* Colonnes selon la largeur du bloc (modal étroite ou large), pas celle de l'écran */}
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 @sm:grid-cols-2 @2xl:grid-cols-4">
@@ -134,6 +145,54 @@ export default function ChampsRetour({ value, onChange, trajet, finAller, disabl
           </div>
         )}
       </div>
+
+      {/* Services et conditions propres au retour (2026-12-17_SERVICES_CONDITIONS_DU_RETOUR_REPONSE) */}
+      {servicesAller && (
+        <BlocPropreAuRetour
+          titre="Services du retour"
+          identique={value.services == null}
+          resumeAller={servicesAller.filter((s) => serviceChoisi(s.valeur))
+            .map((s) => servicesDisponibles.find((x) => x.id === s.serviceSpecifiqueId)?.libelle ?? '—').join(', ') || 'aucun service'}
+          disabled={disabled}
+          onIdentique={(oui) => onChange({ ...value, services: oui ? null : servicesAller.map((s) => ({ ...s })) })}
+        >
+          <ChampsServicesLigne services={servicesDisponibles} valeurs={value.services ?? []} disabled={disabled}
+            onChange={(services) => onChange({ ...value, services })} />
+        </BlocPropreAuRetour>
+      )}
+      {conditionsAller && (
+        <BlocPropreAuRetour
+          titre="Conditions du retour"
+          identique={value.conditions == null}
+          resumeAller={resumeConditionsTarifaires(versPayloadConditionsTarifaires(conditionsAller)).join(' · ') || 'aucune condition'}
+          disabled={disabled}
+          onIdentique={(oui) => onChange({ ...value, conditions: oui ? null : { ...conditionsAller } })}
+        >
+          <ChampsConditionsTarifaires value={value.conditions ?? conditionsAller} disabled={disabled}
+            onChange={(conditions) => onChange({ ...value, conditions })} />
+        </BlocPropreAuRetour>
+      )}
+    </div>
+  );
+}
+
+/** Bloc « identique à l'aller » (case cochée par défaut) ; décoché, la saisie propre au retour s'ouvre */
+function BlocPropreAuRetour({ titre, identique, resumeAller, disabled, onIdentique, children }: {
+  titre: string; identique: boolean; resumeAller: string; disabled?: boolean;
+  onIdentique: (oui: boolean) => void; children: ReactNode;
+}) {
+  return (
+    <div className={`rounded-lg border ${identique ? 'border-slate-200' : 'border-sky-200 bg-sky-50/30'}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        <span className="text-2xs font-semibold uppercase tracking-wide text-slate-600">{titre}</span>
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
+          <input type="checkbox" checked={identique} disabled={disabled} onChange={(e) => onIdentique(e.target.checked)}
+            className="h-3.5 w-3.5 accent-sky-600" />
+          Identiques à l'aller
+        </label>
+        {identique && <span className="min-w-0 flex-1 truncate text-2xs text-slate-400" title={resumeAller}>{resumeAller}</span>}
+      </div>
+      {!identique && <div className="border-t border-sky-100 px-3 py-2.5">{children}</div>}
     </div>
   );
 }

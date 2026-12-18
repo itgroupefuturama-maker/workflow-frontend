@@ -97,3 +97,7 @@ export const modifierNumeroReservationLigne = async (id: string, numeroReservati
  */
 export const modifierConditionsTarifairesLigne = async (id: string, conditions: ConditionsTarifairesPayload) =>
   donnees<ProspectionLigne>(await axios.patch(`/prospections/lignes/${id}`, conditions));
+
+/** Services d'une ligne, liste complète (aller ou retour) ; modifiables jusqu'à l'émission (2026-12-17_SERVICES_CONDITIONS_DU_RETOUR_REPONSE) */
+export const modifierServicesLigne = async (id: string, services: { serviceSpecifiqueId: string; valeur: string }[]) =>
+  donnees<ProspectionLigne>(await axios.patch(`/prospections/lignes/${id}`, { services }));
