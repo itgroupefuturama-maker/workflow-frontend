@@ -3,19 +3,23 @@
 // Remplace l'ancienne page factice (typographie, thème, langue… jamais appliqués) et l'ancienne page
 // « Paramètres PDF » (logo, cachet et design gardés dans le navigateur de chaque poste).
 // Lecture pour tous ; modification réservée aux administrateurs (le serveur renvoie 403 ADMIN_REQUIS sinon).
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  FiBell, FiBriefcase, FiCheck, FiFileText, FiImage, FiLoader, FiLock, FiPlus, FiRotateCcw,
+  FiBell, FiBriefcase, FiCheck, FiEye, FiFileText, FiImage, FiLoader, FiLock, FiPlus, FiRotateCcw,
   FiSave, FiSettings, FiShield, FiTrash2, FiUpload, FiX,
 } from 'react-icons/fi';
 import { PageAdmin, BoutonAdmin, ChampAdmin, MessageAdmin, inputAdmin, textareaAdmin } from '../../../../components/admin';
 import {
   POSITIONS_NOTIFICATION, envoyerImageAgence, modifierParametresAgence, nomModifiePar, retirerImageAgence,
   urlFichierAgence, useParametresAgence, chargerParametresAgence,
-  type ModificationAgence, type ParametresAgence, type PositionNotification,
+  MODELES_DEVIS_TICKETING, modeleDevisTicketingParDefaut, designPdfDe,
+  type ModificationAgence, type ParametresAgence, type PositionNotification, type ModeleDevisTicketing,
 } from '../../../../app/parametresAgence';
 import { PDF_DESIGNS } from '../module.pdf/pdf.generation/config/pdf-designs';
+import { DEVIS_EXEMPLE } from '../module.pdf/pdf.generation/config/devisExemple';
+import { generateDevisPdf } from '../module.pdf/pdf.generation/generators/devis.generator';
+import { pdfVersPng } from '../module.pdf/pdf.generation/lib/pdf-image';
 import { useEstAdmin } from '../../../../hooks/useEstAdmin';
 import { toast } from '../../../../components/Toast/toast';
 import { messageErreurApi } from '../../../../components/modals/commissionEntete';
@@ -42,14 +46,19 @@ interface Brouillon {
   validiteDevisJours: string;
   notificationDureeS: string;
   notificationPosition: PositionNotification;
+  modeleDevisTicketing: ModeleDevisTicketing;
 }
 
 const versBrouillon = (p: ParametresAgence): Brouillon => ({
-  texte: Object.fromEntries(CHAMPS_TEXTE.map((c) => [c, (p[c] as string | null) ?? ''])) as Record<ChampTexte, string>,
+  texte: {
+    ...Object.fromEntries(CHAMPS_TEXTE.map((c) => [c, (p[c] as string | null) ?? ''])) as Record<ChampTexte, string>,
+    modelePdfParDefaut: designPdfDe(p.modelePdfParDefaut) ?? '',
+  },
   telephones: p.telephones.length ? [...p.telephones] : [''],
   validiteDevisJours: String(p.validiteDevisJours),
   notificationDureeS: String(Math.round(p.notificationDureeMs / 100) / 10),
   notificationPosition: p.notificationPosition,
+  modeleDevisTicketing: modeleDevisTicketingParDefaut(p),
 });
 
 /** Champs modifiés uniquement (PUT partiel) ; erreurs de saisie bloquantes */
@@ -57,6 +66,7 @@ function differences(p: ParametresAgence, b: Brouillon): { modif: ModificationAg
   const modif: Record<string, unknown> = {};
   const erreurs: string[] = [];
   for (const c of CHAMPS_TEXTE) {
+    if (c === 'modelePdfParDefaut') continue; // comparé ci-dessous (ancien format « design|ticketing=… » à nettoyer)
     const v = b.texte[c].trim();
     if (v !== ((p[c] as string | null) ?? '')) modif[c] = v || null;
   }
@@ -71,6 +81,16 @@ function differences(p: ParametresAgence, b: Brouillon): { modif: ModificationAg
   if (!Number.isFinite(ms) || ms < 1000 || ms > 60000) erreurs.push('Durée des notifications : de 1 à 60 secondes.');
   else if (ms !== p.notificationDureeMs) modif.notificationDureeMs = ms;
   if (b.notificationPosition !== p.notificationPosition) modif.notificationPosition = b.notificationPosition;
+  // Design seul dans modelePdfParDefaut (l'ancien format provisoire « classique|ticketing=… » est remis au design seul)
+  const design = b.texte.modelePdfParDefaut.trim() || null;
+  if (design !== (p.modelePdfParDefaut || null)) modif.modelePdfParDefaut = design;
+  // Modèle de devis ticketing : champ serveur dédié (null = simple)
+  const modeleServeur = p.modeleDevisTicketing ?? null;
+  if (b.modeleDevisTicketing !== (modeleServeur ?? 'simple') || (!modeleServeur && b.modeleDevisTicketing !== 'simple')) {
+    modif.modeleDevisTicketing = b.modeleDevisTicketing;
+  } else if (!modeleServeur && modeleDevisTicketingParDefaut(p) !== 'simple') {
+    modif.modeleDevisTicketing = b.modeleDevisTicketing;
+  }
   return { modif: modif as ModificationAgence, erreurs };
 }
 
@@ -145,12 +165,50 @@ function ImageAgence({ type, libelle, aide, apercu, chemin, admin }: {
   );
 }
 
+// ─── Aperçu des modèles de devis ticketing (devis fictif, logo et cachet de l'agence) ──────────
+const pdfExemple = (modele: ModeleDevisTicketing, logo?: string, cachet?: string) =>
+  generateDevisPdf(DEVIS_EXEMPLE, PDF_DESIGNS.classique, 'client', logo, cachet, undefined, { returnDoc: true, variante: modele });
+
+/** Miniatures PNG des trois modèles, refaites quand le logo ou le cachet change */
+function useApercusModeles(actif: boolean, logo?: string, cachet?: string): Partial<Record<ModeleDevisTicketing, string>> {
+  const [urls, setUrls] = useState<Partial<Record<ModeleDevisTicketing, string>>>({});
+  useEffect(() => {
+    if (!actif) return;
+    let annule = false;
+    const crees: string[] = [];
+    (async () => {
+      for (const m of MODELES_DEVIS_TICKETING) {
+        try {
+          const doc = pdfExemple(m.id, logo, cachet);
+          if (!doc) continue;
+          const url = URL.createObjectURL(await pdfVersPng(doc));
+          crees.push(url);
+          if (annule) return;
+          setUrls((u) => ({ ...u, [m.id]: url }));
+        } catch { /* aperçu indisponible : la carte reste sans image */ }
+      }
+    })();
+    return () => { annule = true; crees.forEach((u) => URL.revokeObjectURL(u)); };
+  }, [actif, logo, cachet]);
+  return urls;
+}
+
+/** Ouvre le PDF d'exemple du modèle dans un nouvel onglet */
+function ouvrirExemple(modele: ModeleDevisTicketing, logo?: string, cachet?: string) {
+  const doc = pdfExemple(modele, logo, cachet);
+  if (!doc) return;
+  const url = URL.createObjectURL(doc.output('blob'));
+  window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 // ─── Page ───────────────────────────────────────────────────────────────────
 export default function Parametre() {
   const admin = useEstAdmin();
   const { parametres, images, charge } = useParametresAgence();
   const [params, setParams] = useSearchParams();
   const onglet: Onglet = estOnglet(params.get('onglet')) ? (params.get('onglet') as Onglet) : 'identite';
+  const apercus = useApercusModeles(onglet === 'documents', images.logo, images.cachet);
   const choisir = (o: Onglet) => setParams((p) => { const n = new URLSearchParams(p); n.set('onglet', o); return n; }, { replace: true });
 
   // Brouillon lié à la version du serveur : une mise à jour (autre poste, enregistrement) le réinitialise
@@ -340,6 +398,39 @@ export default function Parametre() {
                           <span className="text-2xs leading-snug text-slate-500">{d.description}</span>
                           {choisi && <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-marine text-white"><FiCheck size={10} /></span>}
                         </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-2xs font-medium uppercase tracking-wide text-slate-500">Modèle des devis ticketing par défaut</span>
+                  <span className="text-2xs text-slate-400">Proposé à l’envoi du devis au client (PDF, image, WhatsApp) ; l’agent peut toujours en choisir un autre.</span>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {MODELES_DEVIS_TICKETING.map((m) => {
+                      const choisi = brouillon.modeleDevisTicketing === m.id;
+                      return (
+                        <div key={m.id} className={`relative flex flex-col overflow-hidden rounded-lg border transition-colors ${
+                          choisi ? 'border-marine/40 bg-ciel-clair/40 ring-1 ring-marine/20' : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}>
+                          {/* Miniature : haut de la première page du devis d'exemple ; clic = PDF en grand */}
+                          <button type="button" onClick={() => ouvrirExemple(m.id, images.logo, images.cachet)}
+                            title="Voir l’exemple en grand (PDF)"
+                            className="group relative block h-44 overflow-hidden border-b border-slate-200 bg-slate-100">
+                            {apercus[m.id]
+                              ? <img src={apercus[m.id]} alt={`Aperçu du modèle ${m.libelle}`} className="h-full w-full object-cover object-top" />
+                              : <span className="flex h-full items-center justify-center text-2xs text-slate-400"><FiLoader className="mr-1.5 animate-spin" size={12} />Aperçu…</span>}
+                            <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-slate-900/60 py-1 text-2xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                              <FiEye size={11} /> Voir en grand
+                            </span>
+                          </button>
+                          <button type="button" disabled={!admin || envoi} aria-pressed={choisi}
+                            onClick={() => maj((b) => ({ ...b, modeleDevisTicketing: m.id }))}
+                            className="flex flex-1 flex-col gap-1 p-2.5 text-left disabled:cursor-default">
+                            <span className="text-xs font-medium text-slate-800">{m.libelle}</span>
+                            <span className="pr-4 text-2xs leading-snug text-slate-500">{m.aide}</span>
+                          </button>
+                          {choisi && <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-marine text-white shadow"><FiCheck size={11} /></span>}
+                        </div>
                       );
                     })}
                   </div>

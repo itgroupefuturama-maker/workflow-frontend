@@ -15,7 +15,7 @@ import type { Passager } from '../../../../../../app/front_office/parametre_list
 import { generatePassagerPdf, type PassagerPdfFilters } from '../generators/passager.generator';
 import { generateBilletPassagerPdf, type BilletPassagerData } from '../generators/billet-passager.generator';
 import { BILLET_STYLES } from '../config/billet-styles';
-import { agence, imagesAgence } from '../../../../../../app/parametresAgence';
+import { agence, designPdfDe, imagesAgence } from '../../../../../../app/parametresAgence';
 import { toast } from '../../../../../../components/Toast/toast';
 import { copierImage, copieImagePossible, pdfVersPng, telechargerBlob } from '../lib/pdf-image';
 
@@ -27,7 +27,7 @@ export function usePdfConfig() {
     getLogo:          () => imagesAgence().logo,
     getStamp:         () => imagesAgence().cachet,
     getDefaultDesign: (): PdfDesignId => {
-      const m = agence().modelePdfParDefaut;
+      const m = designPdfDe(agence().modelePdfParDefaut);
       return m && m in PDF_DESIGNS ? (m as PdfDesignId) : 'classique';
     },
   };
@@ -56,7 +56,7 @@ export const useDevisPdf = () => {
     try {
       const doc = creer(data, audience, variante);
       const base = (filename ?? `${data.reference}.pdf`).replace(/\.pdf$/i, '');
-      doc?.save(`${base}${audience === 'direction' ? '_direction' : ''}${variante === 'simple' ? '_simple' : ''}.pdf`);
+      doc?.save(`${base}${audience === 'direction' ? '_direction' : ''}${variante === 'simple' ? '_simple' : variante === 'moderne' ? '_moderne' : ''}.pdf`);
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,7 @@ export const useDevisPdf = () => {
     /** Pas de message « Image copiée » (l'appelant affiche le sien) */
     silencieux = false,
   ): Promise<'copiee' | 'telechargee' | null> => {
-    const base = `${(filename ?? `${data.reference}.pdf`).replace(/\.pdf$/i, '')}${audience === 'direction' ? '_direction' : ''}${variante === 'simple' ? '_simple' : ''}`;
+    const base = `${(filename ?? `${data.reference}.pdf`).replace(/\.pdf$/i, '')}${audience === 'direction' ? '_direction' : ''}${variante === 'simple' ? '_simple' : variante === 'moderne' ? '_moderne' : ''}`;
     setLoading(true);
     try {
       const doc = creer(data, audience, variante);

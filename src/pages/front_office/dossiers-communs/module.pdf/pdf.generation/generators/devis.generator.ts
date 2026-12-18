@@ -674,10 +674,6 @@ function servicesAffiches(l: DevisLigne, inclus: ServiceInclus[]): ServiceAffich
   return liste.filter(s => s.nom);
 }
 
-/** Services d'un vol en texte lisible : « Bagage à main : 7 kg, Repas » */
-const servicesTexte = (l: DevisLigne, inclus: ServiceInclus[]): string =>
-  servicesAffiches(l, inclus).map(s => (s.valeur ? `${s.nom} : ${s.valeur}` : s.nom)).join(', ');
-
 // --- Conditions tarifaires (2026-12-15_CONDITIONS_TARIFAIRES_LIGNE) ---
 const LIB_REMBOURSEMENT: Record<string, string> = {
   NON_REMBOURSABLE: 'Non remboursable',
@@ -746,23 +742,6 @@ function bandePassagers(ctx: Ctx, noms: string[]) {
 }
 
 // --- Sous-total d'une compagnie --------------------------------------
-function sousTotal(ctx: Ctx, g: GroupeCompagnie) {
-  const { doc } = ctx;
-  ensure(ctx, 11);
-  fillC(doc, C.soft);
-  drawC(doc, C.line);
-  doc.setLineWidth(0.25);
-  doc.roundedRect(M, ctx.y, CW, 8, 1.5, 1.5, 'FD');
-  font(doc, 8, 'bold', C.ink);
-  doc.text(fit(doc, `Sous-total ${g.nom}`, CW * 0.55), M + 4, ctx.y + 5.3);
-  if (ctx.direction) {
-    font(doc, 7, 'normal', C.muted);
-    doc.text(`Achat ${ar(g.achat)}   |   Commission ${ar(g.com)}`, M + CW * 0.42, ctx.y + 5.3);
-  }
-  font(doc, 9, 'bold', C.ink);
-  doc.text(ar(g.vente), PW - M - 4, ctx.y + 5.4, { align: 'right' });
-  ctx.y += 12;
-}
 
 /** Récapitulatif par compagnie, avant le total général (seulement s'il y en a plusieurs) */
 function recapCompagnies(ctx: Ctx, groupes: GroupeCompagnie[]) {
@@ -923,103 +902,415 @@ function detailDirection(ctx: Ctx, g: GroupeCompagnie, comDefaut: number) {
 }
 
 // --- Version simple : une ligne lisible par vol ----------------------
-function volSimple(ctx: Ctx, l: DevisLigne, comDefaut: number, lignesGroupe: DevisLigne[]) {
+
+
+
+// --- Version simple : format de l'agence (18/12) ----------------------
+// Par compagnie et par trajet : un titre « Air France TANA - PARIS - TANA Du 25 Décembre au 30 Novembre 2027 »,
+// les vols en lignes type GDS (« AF 935  25DEC  TNRCDG  0130 1110 »), puis chaque ligne du devis comme une option :
+// « Modifiable avec pénalité (01*23 Kg) = 6 293 220 MGA TTC (réservation siège à l'aéroport) », regroupées par
+// classe et trajet (« Éco aller simple », « Éco aller retour »). Prix par personne, et le total s'il y a plusieurs passagers.
+const BLEU: RGB = [47, 84, 150];
+const BANDE: RGB = [228, 231, 250];
+const MOIS_GDS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MOIS_FR = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+const mga = (v: number) => `${fmt.number(Math.round(v), 0)} MGA`;
+const villeDe = (l: DevisLigne, cote: 'dep' | 'arr') => {
+  const x = l as DevisLigne & { departVoyage?: { ville?: string } | null };
+  const v = cote === 'dep' ? x.departVoyage?.ville : x.destinationVoyage?.ville;
+  if (v) return t(v, '').toUpperCase();
+  const a = airport(l, cote);
+  if (a.code === 'TNR') return 'TANA';
+  return t(a.name.replace(/\s*\([A-Z]{3}\)\s*/g, ' ').trim() || a.code, '').toUpperCase();
+};
+/** « AF 935  25DEC  TNRCDG  0130 1110 » */
+const ligneGds = (l: DevisLigne) => {
+  const d = validDate(l.dateHeureDepart);
+  const a = validDate(l.dateHeureArrive);
+  const hh = (x: Date | null) => (x ? `${String(x.getHours()).padStart(2, '0')}${String(x.getMinutes()).padStart(2, '0')}` : '----');
+  const jour = d ? `${String(d.getDate()).padStart(2, '0')}${MOIS_GDS[d.getMonth()]}` : '-----';
+  return `${t(l.numeroVol, '').padEnd(9)} ${jour}   ${airport(l, 'dep').code}${airport(l, 'arr').code}   ${hh(d)} ${hh(a)}`;
+};
+const dateTitre = (iso?: string | null, annee = true) => {
+  const d = validDate(iso);
+  return d ? `${d.getDate()} ${MOIS_FR[d.getMonth()]}${annee ? ` ${d.getFullYear()}` : ''}` : '';
+};
+/** Conditions courtes d'une option : « Modifiable avec pénalité (01*23 Kg) » */
+const conditionsOption = (l: DevisLigne): string => {
+  const v = num(l.franchiseBagageValeur);
+  const bagage = l.franchiseBagageType && v > 0
+    ? (l.franchiseBagageType === 'PIECE'
+      ? `(${String(v).padStart(2, '0')}${num(l.franchiseBagagePoids) > 0 ? `*${num(l.franchiseBagagePoids)} Kg` : ' PC'})`
+      : `(${v} Kg)`)
+    : '';
+  const cond = l.conditionModification ? LIB_MODIFICATION[l.conditionModification]
+    : l.conditionRemboursement ? LIB_REMBOURSEMENT[l.conditionRemboursement] : 'Tarif';
+  const extra = [l.conditionModification && l.conditionRemboursement ? LIB_REMBOURSEMENT[l.conditionRemboursement] : '',
+    l.billetPerduNoShow ? 'billet perdu en cas de no show' : ''].filter(Boolean).join(', ');
+  return `${cond} ${bagage}`.trim() + (extra ? ` - ${extra}` : '');
+};
+
+/** Classe telle que l'agence l'écrit : « Éco », « Business »… */
+const classeCourte = (c?: string | null) => {
+  const k = t(c, '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (!k) return 'Classe';
+  if (k.startsWith('PREMIUM')) return 'Premium éco';
+  if (k.startsWith('ECO')) return 'Éco';
+  if (k.startsWith('BUS') || k.startsWith('AFFAIRE')) return 'Business';
+  if (k.startsWith('PREM') || k === 'FIRST') return 'Première';
+  return libelleClasse(c) || t(c, '');
+};
+
+interface TrajetAgence { cle: string; allers: DevisLigne[]; retours: Map<string, DevisLigne> }
+
+function devisAgence(ctx: Ctx, groupes: GroupeCompagnie[], comDefaut: number) {
   const { doc } = ctx;
-  const services = servicesTexte(l, ctx.inclus);
-  font(doc, 7.6, 'normal', C.muted);
-  const lignesServices = services
-    ? (doc.splitTextToSize(`Services : ${services}`, CW - 60) as string[]).slice(0, 3)
-    : [];
-  // Escale (et changement d'avion) : petite ligne à part, la ligne de résumé serait trop longue
-  const ligneEscale = [texteEscale(l), texteChangementAvion(l)].filter(Boolean).join('  ·  ');
-  // Réservation : noms des passagers sur leur propre ligne
-  const passagers = lignesPassagers(l);
-  const decalage = (ligneEscale ? 3.5 : 0) + passagers.length * 3.5;
-  // Conditions tarifaires de cet itinéraire, sous ses services
-  font(doc, 7.4, 'bold', C.amber);
-  const conditions = conditionsDuVol(l, lignesGroupe);
-  const lignesConditions = conditions ? (doc.splitTextToSize(conditions, CW - 60) as string[]).slice(0, 2) : [];
-  const h = Math.max(ctx.direction ? 15 : 12, 13 + decalage + (lignesServices.length + lignesConditions.length) * 3.5);
-  ensure(ctx, h + 2);
-  const y = ctx.y;
+  groupes.forEach(g => {
+    const retours = new Map(g.lignes.filter(l => estRetour(l)).map(l => [t(l.ligneAllerId, ''), l]));
+    // Trajets : allers (ou vols simples) qui ont le même vol aller
+    const trajets: TrajetAgence[] = [];
+    g.lignes.filter(l => !estRetour(l)).forEach(l => {
+      const cle = `${t(l.numeroVol, '')}|${t(l.dateHeureDepart, '')}|${airport(l, 'dep').code}|${airport(l, 'arr').code}`;
+      let tr = trajets.find(x => x.cle === cle);
+      if (!tr) { tr = { cle, allers: [], retours: new Map() }; trajets.push(tr); }
+      tr.allers.push(l);
+      const r = retours.get(l.id);
+      if (r) tr.retours.set(l.id, r);
+    });
+    // Retour sans son aller dans le devis : affiché seul
+    g.lignes.filter(l => estRetour(l) && !g.lignes.some(a => a.id === l.ligneAllerId))
+      .forEach(l => trajets.push({ cle: l.id, allers: [l], retours: new Map() }));
 
-  // Trajet + prix
-  font(doc, 11, 'bold', C.ink);
-  const dep = airport(l, 'dep');
-  const arr = airport(l, 'arr');
-  const villes = [dep.name, arr.name].every(Boolean) ? `   ${dep.name} - ${arr.name}` : '';
-  doc.text(`${dep.code}  >  ${arr.code}`, M + 2, y + 5);
-  const wTrajet = doc.getTextWidth(`${dep.code}  >  ${arr.code}`);
-  if (villes) {
-    font(doc, 7.5, 'normal', C.muted);
-    doc.text(fit(doc, villes, CW - wTrajet - 60), M + 2 + wTrajet, y + 5);
-  }
-  font(doc, 11, 'bold', C.ink);
-  if (estRetour(l)) {
-    font(doc, 8.5, 'normal', C.muted);
-    doc.text("Inclus dans l'aller", PW - M - 2, y + 5, { align: 'right' });
-  } else {
-    doc.text(ar(venteAr(l)), PW - M - 2, y + 5, { align: 'right' });
-  }
+    trajets.forEach(tr => {
+      const premier = tr.allers[0];
+      const vols = [premier, ...[...tr.retours.values()].filter((r, i, arr) => arr.findIndex(x => ligneGds(x) === ligneGds(r)) === i)];
+      const dernierRetour = vols.length > 1 ? vols[vols.length - 1] : null;
+      ensure(ctx, 34 + vols.length * 5);
 
-  // Vol, date, heure, passagers, classe
-  font(doc, 7.8, 'normal', C.text);
-  const infos = [
-    t(l.numeroVol, ''),
-    longDate(l.dateHeureDepart),
-    hour(l.dateHeureDepart),
-    pax(l),
-    l.classe ? `Classe ${libelleClasse(l.classe)}` : '',
-  ].filter(Boolean).join('  |  ');
-  doc.text(fit(doc, infos, CW - 60), M + 2, y + 10);
-  if (ligneEscale) {
-    font(doc, 7.4, l.changementAvion ? 'bold' : 'normal', l.changementAvion ? C.amber : C.muted);
-    doc.text(fit(doc, ligneEscale, CW - 60), M + 2, y + 14);
-  }
-  if (passagers.length) {
-    font(doc, 7.6, 'bold', C.ink);
-    passagers.forEach((n, k) => doc.text(fit(doc, n, CW - 60), M + 2, y + 14 + (ligneEscale ? 3.5 : 0) + k * 3.5));
-  }
+      // Titre : compagnie, villes, dates
+      const villes = [villeDe(premier, 'dep'), villeDe(premier, 'arr'), ...(dernierRetour ? [villeDe(dernierRetour, 'arr')] : [])].filter(Boolean).join(' - ');
+      const d1 = validDate(premier.dateHeureDepart);
+      const d2 = dernierRetour ? validDate(dernierRetour.dateHeureDepart) : null;
+      const dates = d2
+        ? `Du ${dateTitre(premier.dateHeureDepart, !!d1 && d1.getFullYear() !== d2.getFullYear())} au ${dateTitre(dernierRetour!.dateHeureDepart)}`
+        : `Le ${dateTitre(premier.dateHeureDepart)}`;
+      font(doc, 11, 'bold', C.ink);
+      doc.text(fit(doc, `${g.nom}  ${villes}  ${dates}`, CW), PW / 2, ctx.y + 4, { align: 'center' });
+      ctx.y += 8;
 
-  if (ctx.direction && !estRetour(l)) {
-    font(doc, 7.2, 'normal', C.muted);
-    doc.text(`Achat ${ar(achatAr(l))}`, PW - M - 2, y + 9.6, { align: 'right' });
-    font(doc, 7.2, 'bold', C.green);
-    doc.text(`Commission ${ar(l.commissionEnAriary)} (${pct(tauxCom(l, comDefaut))})`, PW - M - 2, y + 13.2, { align: 'right' });
-  }
+      // Vols, façon GDS
+      const hBande = vols.length * 4.6 + 2.4;
+      fillC(doc, BANDE);
+      doc.rect(M + 6, ctx.y, CW - 12, hBande, 'F');
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(9);
+      textC(doc, C.ink);
+      vols.forEach((v, i) => doc.text(`${i + 1}  ${t(ligneGds(v), '')}`, M + 9, ctx.y + 4.2 + i * 4.6));
+      ctx.y += hBande + 4;
 
-  if (lignesServices.length) {
-    font(doc, 7.6, 'normal', C.muted);
-    doc.text(lignesServices, M + 2, y + 14.2 + decalage);
-  }
-  if (lignesConditions.length) {
-    font(doc, 7.4, 'bold', C.amber);
-    doc.text(lignesConditions, M + 2, y + 14.2 + decalage + lignesServices.length * 3.5);
-  }
-
-  ctx.y = y + h;
-  drawC(doc, C.line);
-  doc.setLineWidth(0.2);
-  doc.line(M, ctx.y, PW - M, ctx.y);
-  ctx.y += 3;
+      // Options, regroupées par classe + trajet (+ type de passager s'il n'est pas adulte)
+      const titreOption = (l: DevisLigne) => {
+        const ar = tr.retours.has(l.id);
+        const pax = l.typePassager && l.typePassager !== 'ADULTE' ? ` - ${label(l.typePassager)}` : '';
+        return `${classeCourte(l.classe)} ${estRetour(l) ? 'retour' : ar ? 'aller retour' : 'aller simple'}${pax}`;
+      };
+      const sections: { titre: string; lignes: DevisLigne[] }[] = [];
+      tr.allers.forEach(l => {
+        const ti = titreOption(l);
+        const sct = sections.find(x => x.titre === ti);
+        if (sct) sct.lignes.push(l); else sections.push({ titre: ti, lignes: [l] });
+      });
+      sections.forEach(sct => {
+        ensure(ctx, 12);
+        font(doc, 10, 'bold', BLEU);
+        doc.text(sct.titre, M + 2, ctx.y + 4);
+        ctx.y += 6.5;
+        sct.lignes.forEach(l => {
+          const retour = tr.retours.get(l.id);
+          const total = venteAr(l) + (retour ? venteAr(retour) : 0);
+          const n = num(l.nombre) || 1;
+          const prix = `${mga(total / n)} TTC${n > 1 ? ` / pers. - ${mga(total)} pour ${n}` : ''}`;
+          const services = [...new Set([
+            ...servicesAffiches(l, []).filter(x => !x.inclus).map(x => (x.valeur ? `${x.nom} ${x.valeur}` : x.nom)),
+            ...(retour ? servicesAffiches(retour, []).filter(x => !x.inclus).map(x => `retour : ${x.valeur ? `${x.nom} ${x.valeur}` : x.nom}`) : []),
+          ])].join(', ');
+          const debut = `${conditionsOption(l)} = ${prix}`;
+          ensure(ctx, 6);
+          font(doc, 9.5, 'bold', C.ink);
+          const lignesDebut = doc.splitTextToSize(debut, CW - 4) as string[];
+          lignesDebut.forEach((x, i) => doc.text(x, M + 2, ctx.y + 4 + i * 4.4));
+          let y = ctx.y + 4 + (lignesDebut.length - 1) * 4.4;
+          if (services) {
+            const largeur = doc.getTextWidth(lignesDebut[lignesDebut.length - 1]);
+            font(doc, 9.5, 'bold', BLEU);
+            const reste = CW - 6 - largeur;
+            const txt = `(${services})`;
+            if (doc.getTextWidth(txt) <= reste) doc.text(txt, M + 4 + largeur, y);
+            else { y += 4.4; (doc.splitTextToSize(txt, CW - 4) as string[]).forEach((x, i) => doc.text(x, M + 2, y + i * 4.4)); }
+          }
+          ctx.y = y + 2;
+          // Réservation : passagers ; version interne : achat et commission
+          const passagers = lignesPassagers(l);
+          if (passagers.length) {
+            font(doc, 8, 'normal', C.muted);
+            doc.text(fit(doc, passagers.join('  |  '), CW - 6), M + 4, ctx.y + 3);
+            ctx.y += 4;
+          }
+          if (ctx.direction) {
+            font(doc, 7.5, 'normal', C.green);
+            doc.text(`Achat ${ar(achatAr(l))}  |  Commission ${ar(l.commissionEnAriary)} (${pct(tauxCom(l, comDefaut))})`, M + 4, ctx.y + 3);
+            ctx.y += 4;
+          }
+          ctx.y += 1.5;
+        });
+        ctx.y += 3;
+      });
+      ctx.y += 4;
+    });
+  });
 }
 
-function enteteCompagnie(ctx: Ctx, g: GroupeCompagnie) {
+
+// --- Version « Moderne » (18/12) : style facture -------------------------
+// Titre vertical « Devis N° » à gauche, agence en rouge, filets rouges, bloc d'infos en 3 colonnes,
+// tableau Qté / Désignation / Prix unitaire / Montant à en-tête rouge, total à droite, cachet, conditions en bas.
+const ROUGE: RGB = [204, 43, 43];
+const GRILLE: RGB = [200, 200, 200];
+
+interface ParamsModerne {
+  devis: DevisListItem;
+  lignes: DevisLigne[];
+  groupes: GroupeCompagnie[];
+  titre: string;
+  refsEnTete: string;
+  totalClient: number;
+  totaux: { achat: number; vente: number; com: number };
+  comDefaut: number;
+  stamp?: string;
+}
+
+function devisModerne(ctx: Ctx, p: ParamsModerne) {
   const { doc } = ctx;
-  ensure(ctx, 30);
-  fillC(doc, primary(ctx));
-  doc.roundedRect(M, ctx.y, CW, 8, 1.5, 1.5, 'F');
-  font(doc, 9, 'bold', C.white);
-  doc.text(fit(doc, g.nom, CW * 0.7), M + 4, ctx.y + 5.4);
-  font(doc, 7.5, 'normal', C.sub);
-  doc.text(`${g.lignes.length} vol${g.lignes.length > 1 ? 's' : ''}`, PW - M - 4, ctx.y + 5.4, { align: 'right' });
-  ctx.y += 11;
+  const X = 34; // marge gauche (la bande du titre vertical est à gauche)
+  const W = PW - M - X;
+  const titreVertical = () => {
+    font(doc, 26, 'normal', C.ink);
+    const mot = p.titre.charAt(0) + p.titre.slice(1).toLowerCase();
+    doc.text(mot, 22, 92, { angle: 90 });
+    const wMot = doc.getTextWidth(`${mot} `);
+    textC(doc, ROUGE);
+    doc.text(t(p.devis.reference, ''), 22, 92 - wMot, { angle: 90 });
+  };
+  const enTeteSuite = () => {
+    font(doc, 9, 'bold', ROUGE);
+    doc.text(AGENCE.nom, X, 14);
+    font(doc, 8, 'normal', C.muted);
+    doc.text(`${p.titre.charAt(0) + p.titre.slice(1).toLowerCase()} ${t(p.devis.reference, '')} (suite)`, PW - M, 14, { align: 'right' });
+    drawC(doc, ROUGE);
+    doc.setLineWidth(0.3);
+    doc.line(X, 17, PW - M, 17);
+    ctx.y = 24;
+  };
+  const place = (h: number) => {
+    if (ctx.y + h <= BOTTOM) return false;
+    doc.addPage();
+    enTeteSuite();
+    return true;
+  };
+
+  // En-tête : agence, logo
+  titreVertical();
+  font(doc, 17, 'normal', ROUGE);
+  doc.text(AGENCE.nom, X, 22);
+  font(doc, 8.5, 'normal', C.ink);
+  const coord = [t(ctx.design.staticTexts?.headerSubtitle, AGENCE.slogan), AGENCE.adresse, AGENCE.contact].filter(Boolean);
+  coord.forEach((l, i) => doc.text(fit(doc, l, W - 40), X, 29 + i * 4.6));
+  const cx = PW - M - 14;
+  if (ctx.logo) {
+    try { doc.addImage(ctx.logo, 'PNG', cx - 13, 12, 26, 26); } catch { /* logo illisible */ }
+  } else {
+    fillC(doc, [160, 160, 160]);
+    doc.circle(cx, 25, 13, 'F');
+    font(doc, 12, 'bold', C.white);
+    doc.text(AGENCE.nom.split(/\s+/).map(m => m.charAt(0)).join('').slice(0, 3), cx, 29, { align: 'center' });
+  }
+  let y = 52;
+  drawC(doc, ROUGE);
+  doc.setLineWidth(0.35);
+  doc.line(X, y, PW - M, y);
+
+  // Bloc d'infos : dossier | voyage | dates
+  y += 8;
+  const col = W / 3;
+  const premiere = p.lignes.find(l => !estRetour(l)) ?? p.lignes[0];
+  const derniere = [...p.lignes].sort((a, b) => t(a.dateHeureDepart, '').localeCompare(t(b.dateHeureDepart, ''))).pop();
+  const compagnies = p.groupes.map(g => g.nom).join(', ');
+  const blocs: { titre: string; lignes: string[] }[] = [
+    { titre: 'Dossier', lignes: p.refsEnTete ? p.refsEnTete.split('  |  ') : ['-'] },
+    {
+      titre: 'Voyage',
+      lignes: [
+        compagnies,
+        premiere ? `${villeDe(premiere, 'dep')} - ${villeDe(premiere, 'arr')}${p.lignes.some(estRetour) ? ` - ${villeDe(premiere, 'dep')}` : ''}` : '',
+        ...(premiere && derniere && derniere !== premiere
+          ? [`Du ${dateTitre(premiere.dateHeureDepart)}`, `au ${dateTitre(derniere.dateHeureDepart)}`]
+          : premiere ? [`Le ${dateTitre(premiere.dateHeureDepart)}`] : []),
+      ].filter(Boolean),
+    },
+  ];
+  blocs.forEach((b, i) => {
+    font(doc, 9, 'bold', ROUGE);
+    doc.text(b.titre, X + i * col, y);
+    font(doc, 8.5, 'normal', C.ink);
+    b.lignes.forEach((l, j) => doc.text(fit(doc, l, col - 4), X + i * col, y + 6 + j * 4.6));
+  });
+  const infos: [string, string][] = [
+    ['Date du devis', shortDate(p.devis.createdAt)],
+    [p.devis.libelleReference ?? 'Devis n°', t(p.devis.reference)],
+  ];
+  infos.forEach(([k, v], j) => {
+    font(doc, 9, 'bold', ROUGE);
+    doc.text(k, PW - M - 28, y + j * 6, { align: 'right' });
+    font(doc, 9, 'normal', C.ink);
+    doc.text(v, PW - M, y + j * 6, { align: 'right' });
+  });
+  ctx.y = y + 6 + Math.max(...blocs.map(b => b.lignes.length)) * 4.6 + 6;
+
+  if (ctx.direction) {
+    fillC(doc, C.red);
+    doc.rect(X, ctx.y, W, 6.5, 'F');
+    font(doc, 7.5, 'bold', C.white);
+    doc.text('DOCUMENT INTERNE DIRECTION  |  CONFIDENTIEL - NE PAS TRANSMETTRE AU CLIENT', X + W / 2, ctx.y + 4.4, { align: 'center' });
+    ctx.y += 10;
+  }
+
+  // Tableau
+  const cols = [
+    { label: 'Qté', w: 13, align: 'center' as Align },
+    { label: 'Désignation', w: W - 13 - 32 - 34, align: 'left' as Align },
+    { label: 'Prix unit. TTC', w: 32, align: 'right' as Align },
+    { label: 'Montant TTC', w: 34, align: 'right' as Align },
+  ];
+  const enTeteTableau = () => {
+    fillC(doc, ROUGE);
+    doc.rect(X, ctx.y, W, 8, 'F');
+    font(doc, 8.5, 'bold', C.white);
+    let cx2 = X;
+    cols.forEach(c => {
+      doc.text(c.label, c.align === 'right' ? cx2 + c.w - 3 : cx2 + c.w / 2, ctx.y + 5.3, { align: c.align === 'right' ? 'right' : 'center' });
+      cx2 += c.w;
+    });
+    ctx.y += 8;
+  };
+  const retourDe = (l: DevisLigne) => p.lignes.find(r => estRetour(r) && r.ligneAllerId === l.id);
+  const vol = (l: DevisLigne, prefixe = '') =>
+    `${prefixe}${t(l.numeroVol, '')}  ${trajet(l)}  le ${shortDate(l.dateHeureDepart)} à ${hour(l.dateHeureDepart)}`;
+  const rows = p.groupes.flatMap(g => g.lignes
+    .filter(l => !estRetour(l) || !p.lignes.some(a => a.id === l.ligneAllerId))
+    .map(l => {
+      const r = retourDe(l);
+      const n = num(l.nombre) || 1;
+      const total = venteAr(l) + (r ? venteAr(r) : 0);
+      const services = [...new Set([
+        ...servicesAffiches(l, ctx.inclus).map(x => (x.valeur ? `${x.nom} ${x.valeur}` : x.nom)),
+        ...(r ? servicesAffiches(r, []).filter(x => !x.inclus).map(x => `retour : ${x.valeur ? `${x.nom} ${x.valeur}` : x.nom}`) : []),
+      ])];
+      const desig: { txt: string; gras?: boolean; gris?: boolean }[] = [
+        { txt: `${g.nom} - ${classeCourte(l.classe)} ${estRetour(l) ? 'retour' : r ? 'aller-retour' : 'aller simple'} - ${label(l.typePassager)}`, gras: true },
+        { txt: vol(l, r ? 'Aller : ' : '') },
+        ...(r ? [{ txt: vol(r, 'Retour : ') }] : []),
+        { txt: conditionsOption(l), gris: true },
+        ...(services.length ? [{ txt: `Services : ${services.join(', ')}`, gris: true }] : []),
+        ...lignesPassagers(l).map(x => ({ txt: x, gris: true })),
+      ];
+      return { n, unit: total / n, total, desig, l };
+    }));
+
+  enTeteTableau();
+  rows.forEach(row => {
+    font(doc, 8.5, 'normal', C.ink);
+    const lignesTxt = row.desig.flatMap(d => (doc.splitTextToSize(sanitize(d.txt), cols[1].w - 5) as string[]).map(x => ({ ...d, txt: x })));
+    const h = Math.max(9, lignesTxt.length * 4.3 + 4.5);
+    if (place(h)) enTeteTableau();
+    drawC(doc, GRILLE);
+    doc.setLineWidth(0.2);
+    let cx2 = X;
+    cols.forEach(c => { doc.rect(cx2, ctx.y, c.w, h, 'S'); cx2 += c.w; });
+    const yt = ctx.y + 5.5;
+    font(doc, 8.5, 'normal', C.ink);
+    doc.text(String(row.n), X + cols[0].w / 2, yt, { align: 'center' });
+    lignesTxt.forEach((d, i) => {
+      font(doc, d.gras ? 8.5 : 8, d.gras ? 'bold' : 'normal', d.gris ? C.muted : C.ink);
+      doc.text(d.txt, X + cols[0].w + 2.5, yt + i * 4.3);
+    });
+    font(doc, 8.5, 'normal', C.ink);
+    const xPu = X + cols[0].w + cols[1].w;
+    doc.text(ar(row.unit), xPu + cols[2].w - 3, yt, { align: 'right' });
+    font(doc, 8.5, 'bold', C.ink);
+    doc.text(ar(row.total), xPu + cols[2].w + cols[3].w - 3, yt, { align: 'right' });
+    if (ctx.direction) {
+      font(doc, 7, 'normal', C.green);
+      doc.text(`Achat ${ar(achatAr(row.l))}`, xPu + cols[2].w - 3, yt + 4.5, { align: 'right' });
+      doc.text(`Com. ${ar(row.l.commissionEnAriary)}`, xPu + cols[2].w + cols[3].w - 3, yt + 4.5, { align: 'right' });
+    }
+    ctx.y += h;
+  });
+
+  // Totaux à droite
+  place(30);
+  ctx.y += 8;
+  const xLib = PW - M - 70;
+  const lignesTot: [string, string][] = p.groupes.length > 1 ? p.groupes.map(g => [`Total ${g.nom}`, ar(g.vente)]) : [];
+  if (ctx.direction) lignesTot.push(['Achat compagnies', ar(p.totaux.achat)], ['Commission', ar(p.totaux.com)]);
+  lignesTot.forEach(([k, v]) => {
+    font(doc, 9, 'normal', C.ink);
+    doc.text(k, xLib, ctx.y);
+    doc.text(v, PW - M, ctx.y, { align: 'right' });
+    ctx.y += 6.5;
+  });
+  font(doc, 12.5, 'bold', C.ink);
+  doc.text('Total TTC', xLib, ctx.y + 1);
+  doc.text(ar(p.totalClient), PW - M, ctx.y + 1, { align: 'right' });
+  ctx.y += 8;
+
+  // Cachet / signature
+  if (p.stamp) {
+    place(32);
+    try { doc.addImage(p.stamp, 'PNG', PW - M - 48, ctx.y, 46, 30); } catch { /* cachet illisible */ }
+    ctx.y += 32;
+  } else ctx.y += 6;
+
+  // Conditions et exigences en bas
+  const exigences = collectExigences(p.devis, p.lignes);
+  const conditions: string[] = [];
+  p.lignes.forEach(l => {
+    const ref = `${t(l.numeroVol)} ${trajet(l)}`;
+    if (l.conditionModif) conditions.push(`${ref} - Modification : ${t(l.conditionModif)}`);
+    if (l.conditionAnnul) conditions.push(`${ref} - Annulation : ${t(l.conditionAnnul)}`);
+  });
+  const blocsBas: { titre: string; lignes: string[] }[] = [
+    ...(conditions.length ? [{ titre: 'Conditions', lignes: conditions }] : []),
+    ...(exigences.length ? [{ titre: 'Exigences de voyage', lignes: exigences.map(e => `${label(e.type)} : ${t(e.description, '')}`) }] : []),
+  ];
+  blocsBas.forEach(b => {
+    font(doc, 8.5, 'normal', C.ink);
+    const txt = b.lignes.flatMap(l => doc.splitTextToSize(l, W) as string[]);
+    place(14 + txt.length * 4.4);
+    drawC(doc, ROUGE);
+    doc.setLineWidth(0.3);
+    doc.line(X, ctx.y, PW - M, ctx.y);
+    font(doc, 9, 'bold', ROUGE);
+    doc.text(b.titre, X, ctx.y + 7);
+    font(doc, 8.5, 'normal', C.ink);
+    txt.forEach((l, i) => doc.text(l, X, ctx.y + 13 + i * 4.4));
+    ctx.y += 16 + txt.length * 4.4;
+  });
 }
 
 // ---------------------------------------------------------------------
 // EXPORT PRINCIPAL
 // ---------------------------------------------------------------------
-export type VarianteDevisPdf = 'simple' | 'detaillee';
+export type VarianteDevisPdf = 'simple' | 'detaillee' | 'moderne';
 
 export function generateDevisPdf(
   devis: DevisListItem,
@@ -1033,12 +1324,12 @@ export function generateDevisPdf(
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const direction = audience === 'direction';
   const simple = options?.variante === 'simple';
+  const moderne = options?.variante === 'moderne';
   const ent = devis.prospectionEntete ?? devis.data?.entete;
   const lignes: DevisLigne[] = devis.prospectionLigne?.length
     ? devis.prospectionLigne
     : devis.data?.lignes ?? [];
   const ctx: Ctx = { doc, y: 0, design, logo, ref: t(devis.reference), direction, inclus: servicesInclusDuDevis(lignes) };
-  const texts = design.staticTexts ?? {};
 
   // --- Calculs ---------------------------------------------------------
   const comDefaut = num(ent?.commissionAppliquer);
@@ -1047,17 +1338,8 @@ export function generateDevisPdf(
   const totalClient = num(devis.totalGeneral) || totalVente;
   const totalAchat = groupes.reduce((s, g) => s + g.achat, 0);
   const totalCom = groupes.reduce((s, g) => s + g.com, 0);
-  const devises = Array.from(
-    new Map(lignes.filter(l => l.devise).map(l => [`${l.devise}|${l.tauxEchange}`, l])).values(),
-  );
 
-  // Plus de mention de validité du devis (10/12)
-  const noteTaux = devises.length
-    ? `Taux de change appliqué : ${devises
-        .map(l => `1 ${t(l.devise)} = ${fmt.number(num(l.tauxEchange), 2)} Ar`)
-        .join('  |  ')}. Les montants en Ariary peuvent évoluer avec le taux de change jusqu'à l'émission du billet.`
-    : '';
-  const legal = t(texts.footerLegal, "Devis établi sous réserve de disponibilité. Tarifs susceptibles de modification jusqu'à émission du billet.");
+  // Plus de mention de validité du devis (10/12), ni de note sur le taux de change ni de mention « sous réserve » (18/12)
   const titre = direction ? 'DEVIS INTERNE' : (devis.titrePdf ?? 'DEVIS');
 
   // --- Page 1 : en-tete + cartes ---------------------------------------
@@ -1067,19 +1349,24 @@ export function generateDevisPdf(
     ent?.prestation?.numeroDos ? `Dossier ${t(ent.prestation.numeroDos)}` : '',
     ...(devis.referencesSupplementaires ?? []).map(r => `${t(r.k)} ${t(r.v)}`),
   ].filter(Boolean).join('  |  ');
-  drawMainHeader(ctx, titre, shortDate(devis.createdAt), refsEnTete);
+  if (moderne) {
+    // Style facture : son propre en-tête (titre vertical, agence en rouge)
+    devisModerne(ctx, {
+      devis, lignes, groupes, titre, refsEnTete, totalClient, comDefaut, stamp,
+      totaux: { achat: totalAchat, vente: totalVente, com: totalCom },
+    });
+  } else {
+    drawMainHeader(ctx, titre, shortDate(devis.createdAt), refsEnTete);
+    ctx.y += 6;
+  }
 
-  ctx.y += 6;
-
-  if (simple) {
+  if (moderne) {
+    // déjà dessiné
+  } else if (simple) {
     // --- Version simple : trajet, services, prix, par compagnie --------
     if (direction) syntheseDirection(ctx, { achat: totalAchat, vente: totalVente, com: totalCom, taux: plageTaux(lignes, comDefaut) });
-    groupes.forEach(g => {
-      enteteCompagnie(ctx, g);
-      g.lignes.forEach(l => volSimple(ctx, l, comDefaut, g.lignes));
-      sousTotal(ctx, g);
-    });
-    recapCompagnies(ctx, groupes);
+    // Format de l'agence (18/12) : titre, vols façon GDS, options « conditions = prix MGA TTC »
+    devisAgence(ctx, groupes, comDefaut);
     // Devis client : plus de « MONTANT TOTAL À PAYER » (12/12), le total par compagnie suffit ; la version interne le garde
     if (direction) totalBand(
       ctx,
@@ -1087,8 +1374,6 @@ export function generateDevisPdf(
       groupes.length > 1 ? `${groupes.length} compagnies, billets et services inclus` : 'Billets et services inclus, en Ariary',
       ar(totalClient),
     );
-    if (noteTaux) note(ctx, noteTaux);
-    note(ctx, legal);
   } else {
     // --- Version détaillée : par compagnie, itinéraire + détail du prix --
     groupes.forEach(g => {
@@ -1164,7 +1449,6 @@ export function generateDevisPdf(
       groupes.length > 1 ? `${groupes.length} compagnies, billets et frais de service inclus` : 'Billets et frais de service inclus, en Ariary',
       ar(totalClient),
     );
-    if (noteTaux) note(ctx, noteTaux);
     ctx.y += 2;
     if (direction) syntheseDirection(ctx, { achat: totalAchat, vente: totalVente, com: totalCom, taux: plageTaux(lignes, comDefaut) });
 
@@ -1182,10 +1466,11 @@ export function generateDevisPdf(
       if (l.conditionModif) conditions.push(`${ref} - Modification : ${t(l.conditionModif)}`);
       if (l.conditionAnnul) conditions.push(`${ref} - Annulation : ${t(l.conditionAnnul)}`);
     });
-    conditions.push(legal);
-    section(ctx, 'Conditions');
-    conditions.forEach(c => note(ctx, `-  ${c}`));
-    ctx.y += 3;
+    if (conditions.length) {
+      section(ctx, 'Conditions');
+      conditions.forEach(c => note(ctx, `-  ${c}`));
+      ctx.y += 3;
+    }
 
     signatures(ctx, stamp);
   }
@@ -1194,9 +1479,9 @@ export function generateDevisPdf(
     ctx,
     direction
       ? `Document confidentiel - usage interne direction - généré le ${fmt.date(new Date().toISOString())}`
-      : `${devis.libelleReference ? 'Réf.' : 'Devis N°'} ${ctx.ref} - ${t(texts.footerLegal, 'Sous réserve de disponibilité')}`,
+      : `${devis.libelleReference ? 'Réf.' : 'Devis N°'} ${ctx.ref}`,
   );
 
   if (options?.returnDoc) return doc;
-  doc.save(filename ?? `${devis.reference}${direction ? '_direction' : ''}${simple ? '_simple' : ''}.pdf`);
+  doc.save(filename ?? `${devis.reference}${direction ? '_direction' : ''}${simple ? '_simple' : moderne ? '_moderne' : ''}.pdf`);
 }

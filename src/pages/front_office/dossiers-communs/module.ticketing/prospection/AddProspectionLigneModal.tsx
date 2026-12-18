@@ -1,9 +1,9 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { valeurInitialeService } from '../../../../../components/ChampsServicesLigne';
 import NouvelleDeviseRapide from '../../../../../components/tauxChange/NouvelleDeviseRapide';
 import { messageErreurApi } from '../../../../../components/modals/commissionEntete';
 import { controlerDatesVol, minArrivee, validerDatesVol } from './datesVol';
-import { FiX, FiSave } from 'react-icons/fi';
+import { FiX, FiSave, FiPlus, FiCopy } from 'react-icons/fi';
 import { toast } from '../../../../../components/Toast/toast';
 import Button from '../../../../../components/ui/Button';
 import { useEscapeKey } from '../../../../../hooks/useEscapeKey';
@@ -27,6 +27,14 @@ import { useAppliqueeSuitProposee, useCommissionProposee } from './commissionGri
 import { OPTIONS_CLASSE_VOL } from '../../../../../app/front_office/classeVol';
 import { useTauxParDefaut } from '../../../../../app/front_office/tauxChange/useTauxParDefaut';
 import AideTauxParDefaut from '../../../../../components/tauxChange/AideTauxParDefaut';
+// Options de prix (18/12) : même vol, plusieurs propositions (classe, passagers, aller simple ou AR, prix, conditions,
+// services). Chaque option devient une ligne du devis à l'enregistrement.
+const CHAMPS_OPTION = [
+  'classe', 'typePassager', 'nombre', 'puBilletCompagnieDevise', 'puServiceCompagnieDevise', 'puPenaliteCompagnieDevise',
+  'modeSaisieTaxe', 'tauxTaxe', 'montantTaxeDevise',
+] as const;
+type ChampOption = (typeof CHAMPS_OPTION)[number];
+
 interface AddProspectionLigneModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -90,6 +98,57 @@ export default function AddProspectionLigneModal({
     modePaiement: 'COMPTANT' as 'COMPTANT' | 'CREDIT' | 'CHEQUE' | 'VIREMENT',
   });
 
+  type OptionPrix = {
+    champs: Pick<typeof form, ChampOption>;
+    services: { serviceSpecifiqueId: string; valeur: string }[];
+    conditionsTarifaires: ConditionsTarifaires;
+    conditions: ConditionsLigne;
+    avecRetour: boolean;
+  };
+  // Les options non affichées sont gardées ici ; celle affichée vit dans le formulaire (son emplacement est à null ou périmé)
+  const [options, setOptions] = useState<(OptionPrix | null)[]>([null]);
+  const [optionActive, setOptionActive] = useState(0);
+  // Changer d'option ramène en haut du formulaire (on finit souvent la précédente tout en bas)
+  const corpsRef = useRef<HTMLDivElement>(null);
+  const remonter = () => corpsRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  const capturerOption = (): OptionPrix => ({
+    champs: Object.fromEntries(CHAMPS_OPTION.map((k) => [k, form[k]])) as Pick<typeof form, ChampOption>,
+    services: serviceValues, conditionsTarifaires, conditions, avecRetour,
+  });
+  const chargerOption = (o: OptionPrix) => {
+    setForm((f) => ({ ...f, ...o.champs }));
+    setServiceValues(o.services);
+    setConditionsTarifaires(o.conditionsTarifaires);
+    setConditions(o.conditions);
+    setAvecRetour(o.avecRetour);
+  };
+  const optionsCompletes = (): OptionPrix[] => options.map((o, i) => (i === optionActive || !o ? capturerOption() : o));
+  const basculerOption = (i: number) => {
+    if (i === optionActive) return;
+    const tout = optionsCompletes();
+    setOptions(tout);
+    chargerOption(tout[i]);
+    setOptionActive(i);
+    remonter();
+  };
+  /** Nouvelle option : reprend tout de l'option 1 (compagnie, classe, prix, conditions, services…), à ajuster ensuite */
+  const ajouterOption = () => {
+    const tout = optionsCompletes();
+    const copie = { ...tout[0] };
+    setOptions([...tout, copie]);
+    chargerOption(copie);
+    setOptionActive(tout.length);
+    remonter();
+  };
+  const supprimerOption = (i: number) => {
+    if (options.length < 2) return;
+    const tout = optionsCompletes().filter((_, j) => j !== i);
+    const suivante = i === optionActive ? Math.min(i, tout.length - 1) : (i < optionActive ? optionActive - 1 : optionActive);
+    setOptions(tout);
+    if (i === optionActive) { chargerOption(tout[suivante]); remonter(); }
+    setOptionActive(suivante);
+  };
+
   // Commission proposée par la grille dès que le prix est saisi ; l'appliquée la suit tant qu'elle n'est pas changée
   const apercuProposee = useCommissionProposee({
     typeVol: conditions.typeVol, typePassager: form.typePassager, classe: form.classe, credit: conditions.credit,
@@ -147,6 +206,8 @@ export default function AddProspectionLigneModal({
       setAvecRetour(false);
       setSaisieRetour(saisieRetourVide());
       setConditions(conditionsInitiales ?? conditionsVides());
+      setOptions([null]);
+      setOptionActive(0);
       cascade.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,6 +266,45 @@ export default function AddProspectionLigneModal({
   const set = (field: string, value: any) => setForm((prev) => ({ ...prev, [field]: value }));
   const ctrlDates = controlerDatesVol(form.dateHeureDepart, form.dateHeureArrive);
 
+  /** Payload d'une option : vol commun + champs, prix, conditions et services de l'option */
+  const payloadOption = (o: OptionPrix) => {
+    const f = { ...form, ...o.champs };
+    const prix = calculerPrixLigne({
+      nombre: f.nombre || 1,
+      tauxEchange: f.tauxEchange || 0,
+      commissionPct: commissionApercu(o.conditions),
+      puBilletCieDevise: f.puBilletCompagnieDevise,
+      puServiceCieDevise: f.puServiceCompagnieDevise,
+      puPenaliteCieDevise: f.puPenaliteCompagnieDevise,
+      modeSaisieTaxe: f.modeSaisieTaxe,
+      tauxTaxe: f.tauxTaxe,
+      montantTaxeBilletUnitaireDevise: f.montantTaxeDevise,
+    });
+    // Classe / type de passager du retour : suivent ceux de l'option tant qu'ils suivent l'aller affiché
+    const retour: SaisieRetour = {
+      ...saisieRetour,
+      ...(saisieRetour.classe === form.classe ? { classe: f.classe } : {}),
+      ...(saisieRetour.typePassager === form.typePassager ? { typePassager: f.typePassager } : {}),
+    };
+    return {
+      ...f,
+      conditions: o.conditions,
+      conditionsTarifaires: o.conditionsTarifaires,
+      dateHeureDepart: new Date(form.dateHeureDepart).toISOString(),
+      dateHeureArrive: form.dateHeureArrive ? new Date(form.dateHeureArrive).toISOString() : null,
+      // Le backend exige du texte (400 avec null) : '' si non renseigné.
+      dureeVol:    form.dureeVol || '',
+      dureeEscale: form.dureeEscale || '',
+      avion:       form.avion || null,
+      tauxTaxe: prix.tauxTaxe,
+      // Montant saisi pour 1 billet (mode « Saisir prix ») : buildPayload recalcule la taxe totale
+      montantTaxeDevise: f.montantTaxeDevise,
+      montantTaxeAriary: prix.montantTaxeAriary,
+      services:    o.services,   // ← on passe directement, buildPayload s'occupe du mapping
+      ...(o.avecRetour ? { avecRetour: true, retour: versPayloadRetour(retour) } : {}),
+    };
+  };
+
   const handleSubmit = async () => {
     if (!form.departId || !form.destinationId) {
       toast.error('Veuillez sélectionner un itinéraire complet (départ → arrivée)');
@@ -223,53 +323,65 @@ export default function AddProspectionLigneModal({
       toast.error('Veuillez renseigner les aéroports de départ et d\'arrivée');
       return;
     }
-    if (!form.classe || !form.typePassager) {
-      toast.error('Veuillez sélectionner une classe et un type de passager');
-      return;
-    }
-    if (!Number(form.puBilletCompagnieDevise) || Number(form.puBilletCompagnieDevise) <= 0) {
-      toast.error('Veuillez renseigner le PU Billet Compagnie');
-      return;
-    }
     if (!Number(form.tauxEchange) || Number(form.tauxEchange) <= 0) {
       toast.error('Veuillez renseigner le taux de change');
       return;
     }
-    if (avecRetour && !validerSaisieRetour(saisieRetour, form.dateHeureArrive || form.dateHeureDepart, (m) => toast.error(m))) return;
-    if (!validerConditions(conditions, (m) => toast.error(m))) return;
-    if (!validerConditionsTarifaires(conditionsTarifaires, (m) => toast.error(m))) return;
+    const tout = optionsCompletes();
+    const plusieurs = tout.length > 1;
+    for (let i = 0; i < tout.length; i++) {
+      const o = tout[i];
+      const erreur = (m: string) => toast.error(plusieurs ? `Option ${i + 1} — ${m}` : m);
+      const aller = (ok: boolean) => { if (!ok && i !== optionActive) basculerOption(i); return ok; };
+      if (!o.champs.classe || !o.champs.typePassager) {
+        aller(false); erreur('Veuillez sélectionner une classe et un type de passager'); return;
+      }
+      if (!Number(o.champs.puBilletCompagnieDevise) || Number(o.champs.puBilletCompagnieDevise) <= 0) {
+        aller(false); erreur('Veuillez renseigner le PU Billet Compagnie'); return;
+      }
+      if (o.avecRetour && !aller(validerSaisieRetour(saisieRetour, form.dateHeureArrive || form.dateHeureDepart, erreur))) return;
+      if (!aller(validerConditions(o.conditions, erreur))) return;
+      if (!aller(validerConditionsTarifaires(o.conditionsTarifaires, erreur))) return;
+    }
     if (depasseCredit) {
       toast.error('Avec cette ligne, le client dépasserait sa limite de crédit.', 'Limite de crédit dépassée');
     }
 
     setIsSaving(true);
+    let creees = 0;
     try {
-      await onSave({
-        ...form,
-        conditions,
-        conditionsTarifaires,
-        dateHeureDepart: new Date(form.dateHeureDepart).toISOString(),
-        dateHeureArrive: form.dateHeureArrive ? new Date(form.dateHeureArrive).toISOString() : null,
-        // Le backend exige du texte (400 avec null) : '' si non renseigné.
-        dureeVol:    form.dureeVol || '',
-        dureeEscale: form.dureeEscale || '',
-        avion:       form.avion || null,
-        tauxTaxe,
-        // Montant saisi pour 1 billet (mode « Saisir prix ») : buildPayload recalcule la taxe totale
-        montantTaxeDevise: form.montantTaxeDevise,
-        montantTaxeAriary,
-        services:    serviceValues,   // ← on passe directement, buildPayload s'occupe du mapping
-        ...(avecRetour ? { avecRetour: true, retour: versPayloadRetour(saisieRetour) } : {}),
-      });
+      // Une ligne par option, l'une après l'autre (ordre des options = ordre dans le devis)
+      for (const o of tout) {
+        await onSave(payloadOption(o));
+        creees++;
+      }
+      if (plusieurs) toast.success(`${creees} lignes créées pour le vol ${form.numeroVol}.`);
       onClose();
     } catch (err: any) {
-      toast.error(messageErreurApi(err, 'Erreur inconnue'), 'Erreur');
+      // Les options déjà créées sont retirées : un nouvel essai ne crée que les suivantes
+      if (creees > 0) {
+        const restantes = tout.slice(creees);
+        setOptions(restantes);
+        setOptionActive(0);
+        chargerOption(restantes[0]);
+      }
+      toast.error(
+        `${plusieurs ? `Option ${creees + 1} : ` : ''}${messageErreurApi(err, 'Erreur inconnue')}${creees ? ` (${creees} ligne${creees > 1 ? 's' : ''} déjà créée${creees > 1 ? 's' : ''})` : ''}`,
+        'Erreur',
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
-
+  /** Libellé court d'une option pour sa pastille : « Éco · 2 adultes · AR · 850 EUR » */
+  const resumeOption = (i: number) => {
+    const o = i === optionActive || !options[i] ? capturerOption() : options[i]!;
+    const classe = OPTIONS_CLASSE_VOL.find((c) => c.value === o.champs.classe)?.label ?? o.champs.classe;
+    const pax = { ADULTE: 'adulte', ENFANT: 'enfant', BEBE: 'bébé' }[o.champs.typePassager as 'ADULTE'] ?? o.champs.typePassager.toLowerCase();
+    const n = o.champs.nombre || 1;
+    return `${classe} · ${n} ${pax}${n > 1 ? 's' : ''} · ${o.avecRetour ? 'AR' : 'Aller simple'} · ${fmtDevise(o.champs.puBilletCompagnieDevise || 0)} ${form.devise}`;
+  };
 
   useEscapeKey(isOpen && !isSaving, onClose);
 
@@ -348,10 +460,52 @@ export default function AddProspectionLigneModal({
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto">
+        <div ref={corpsRef} className="flex-1 overflow-y-auto">
+          {/* ── Options de prix : même vol, plusieurs propositions (une ligne par option) ── */}
+          <section className="sticky top-0 z-10 border-b border-indigo-100 bg-indigo-50/95 px-6 py-2.5 backdrop-blur">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-2xs font-semibold uppercase tracking-wider text-indigo-900">Options de prix</span>
+              {options.map((_, i) => (
+                <span key={i} className={`inline-flex items-center rounded-full text-xs ring-1 ${i === optionActive
+                  ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-700 ring-slate-200 hover:ring-indigo-300'}`}>
+                  <button type="button" onClick={() => basculerOption(i)} disabled={isSaving}
+                    aria-pressed={i === optionActive} className="px-3 py-1 font-medium tabular-nums">
+                    {options.length > 1 && <span className="mr-1 opacity-70">{i + 1}.</span>}{resumeOption(i)}
+                  </button>
+                  {options.length > 1 && (
+                    <button type="button" onClick={() => supprimerOption(i)} disabled={isSaving}
+                      aria-label={`Retirer l'option ${i + 1}`} title="Retirer cette option"
+                      className={`mr-1 rounded-full p-0.5 ${i === optionActive ? 'hover:bg-white/20' : 'text-slate-400 hover:bg-slate-100 hover:text-red-600'}`}>
+                      <FiX size={12} />
+                    </button>
+                  )}
+                </span>
+              ))}
+              <button type="button" onClick={ajouterOption} disabled={isSaving}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-indigo-300 px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-white">
+                {options.length > 1 ? <FiPlus size={12} /> : <FiCopy size={12} />} Ajouter une option
+              </button>
+            </div>
+            <p className="mt-1 text-2xs text-indigo-900/60">
+              {options.length > 1
+                ? `Une nouvelle option reprend tout de l'option 1, à modifier selon le besoin. Vol, dates et devise communs. Propres à chaque option : classe, passagers, aller simple ou retour, prix, commission, conditions tarifaires et services. ${options.length} lignes seront créées.`
+                : 'Pour proposer ce même vol à d\'autres prix (autre classe, type de passager, conditions, services, aller simple ou aller-retour), ajoutez une option : chacune devient une ligne du devis.'}
+            </p>
+          </section>
+
           {/* ── Compagnie et commission (refonte : sur la ligne) ── */}
           <section className="px-6 py-4">
-            {titreSection('Compagnie')}
+            <div className="flex items-start justify-between gap-3">
+              {titreSection('Compagnie')}
+              {/* Option en cours de saisie, bien visible quand il y en a plusieurs */}
+              {options.length > 1 && (
+                <span key={optionActive} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1 text-white shadow-sm ring-4 ring-indigo-100 animate-[pulse_1s_ease-in-out_1]">
+                  <span className="text-2xs font-semibold uppercase tracking-wider text-indigo-100">Option</span>
+                  <span className="text-lg font-bold leading-none tabular-nums">{optionActive + 1}</span>
+                  <span className="text-xs text-indigo-200">/ {options.length}</span>
+                </span>
+              )}
+            </div>
             <div className="xl:max-w-4xl">
               <ChampsConditions value={conditions} onChange={setConditions} disabled={isSaving} partie="conditions" />
             </div>
@@ -593,7 +747,7 @@ export default function AddProspectionLigneModal({
               icon={isSaving
                 ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 : <FiSave size={15} />}>
-              {isSaving ? 'Enregistrement…' : 'Enregistrer la ligne'}
+              {isSaving ? 'Enregistrement…' : options.length > 1 ? `Enregistrer ${options.length} lignes` : 'Enregistrer la ligne'}
             </Button>
           </div>
         </footer>

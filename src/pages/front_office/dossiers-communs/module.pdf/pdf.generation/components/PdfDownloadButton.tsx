@@ -21,6 +21,7 @@ const SECTIONS: { audience: PdfAudience; titre: string; Icone: typeof FiUsers }[
 const VARIANTES: { id: VarianteDevisPdf; libelle: string; aide: string }[] = [
   { id: 'simple', libelle: 'Simple', aide: 'Trajet, services et prix par compagnie' },
   { id: 'detaillee', libelle: 'Détaillée', aide: 'Itinéraire complet, tableaux et conditions' },
+  { id: 'moderne', libelle: 'Moderne', aide: 'Détaillée en style facture : tableau Qté / désignation / prix' },
 ];
 
 export const PdfDownloadButton: React.FC<Props> = ({ data, filename }) => {

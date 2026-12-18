@@ -22,6 +22,25 @@ export const POSITIONS_NOTIFICATION: { value: PositionNotification; label: strin
   { value: 'BAS_GAUCHE', label: 'En bas à gauche' },
 ];
 
+export type ModeleDevisTicketing = 'simple' | 'detaillee' | 'moderne';
+export const MODELES_DEVIS_TICKETING: { id: ModeleDevisTicketing; libelle: string; aide: string }[] = [
+  { id: 'simple', libelle: 'Simple', aide: 'Format de l’agence : vols, puis une ligne par prix « conditions = prix MGA TTC »' },
+  { id: 'detaillee', libelle: 'Détaillée', aide: 'Itinéraire complet, tableaux, conditions et signatures' },
+  { id: 'moderne', libelle: 'Moderne', aide: 'Style facture : tableau Qté / désignation / prix, total à droite' },
+];
+// Champ serveur `modeleDevisTicketing` livré le 18/12 (98ecc29). Avant, le modèle était rangé quelques minutes dans
+// `modelePdfParDefaut` (« classique|ticketing=moderne ») : encore relu tant que l'agence n'a pas réenregistré.
+const SEP_TICKETING = '|ticketing=';
+const estModele = (v: unknown): v is ModeleDevisTicketing => MODELES_DEVIS_TICKETING.some((m) => m.id === v);
+/** Design PDF seul (« classique »…), sans le modèle de devis ticketing */
+export const designPdfDe = (v: string | null | undefined): string | null => (v ?? '').split(SEP_TICKETING)[0] || null;
+/** Modèle de devis ticketing par défaut (paramètre de l'agence, « simple » s'il n'est pas défini) */
+export const modeleDevisTicketingParDefaut = (p: ParametresAgence = agence()): ModeleDevisTicketing => {
+  if (estModele(p.modeleDevisTicketing)) return p.modeleDevisTicketing;
+  const enregistre = (p.modelePdfParDefaut ?? '').split(SEP_TICKETING)[1];
+  return estModele(enregistre) ? enregistre : 'simple';
+};
+
 export interface ParametresAgence {
   id?: string;
   nomCommercial: string;
@@ -46,6 +65,8 @@ export interface ParametresAgence {
   cachetUrl: string | null;
   /** Design PDF par défaut (classique, moderne…) ; null = classique */
   modelePdfParDefaut: string | null;
+  /** Modèle de devis ticketing proposé par défaut à l'envoi au client (2026-12-18_MODELE_DEVIS_TICKETING) ; null = simple */
+  modeleDevisTicketing?: ModeleDevisTicketing | null;
   notificationDureeMs: number;
   notificationPosition: PositionNotification;
   modifiePar?: { id: string; nom: string | null; prenom: string | null } | null;
@@ -157,7 +178,12 @@ export async function modifierParametresAgence(modif: ModificationAgence): Promi
 export async function envoyerImageAgence(type: 'logo' | 'cachet', fichier: File): Promise<ParametresAgence> {
   const form = new FormData();
   form.append('fichier', fichier);
-  const p = extraire(await axiosInstance.post(`/parametres-agence/${type}`, form));
+  // multipart obligatoire : avec le Content-Type JSON par défaut de axiosInstance, axios transforme le FormData
+  // en JSON et le fichier n'est jamais envoyé. Délai allongé : l'envoi d'une image dépasse vite les 8 s par défaut.
+  const p = extraire(await axiosInstance.post(`/parametres-agence/${type}`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  }));
   await appliquerParametresAgence(p);
   return p;
 }

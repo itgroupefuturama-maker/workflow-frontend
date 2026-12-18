@@ -8,6 +8,7 @@ import { Send } from 'lucide-react';
 import { ModalAdmin } from '../../../../../../components/admin';
 import { toast } from '../../../../../../components/Toast/toast';
 import type { RootState } from '../../../../../../app/store';
+import { modeleDevisTicketingParDefaut } from '../../../../../../app/parametresAgence';
 import { lienWhatsapp, numeroWhatsapp } from '../../../../../../utils/whatsapp';
 import { useDevisPdf } from '../../../module.pdf/pdf.generation/hooks/usePdfGenerator';
 import type { VarianteDevisPdf } from '../../../module.pdf/pdf.generation/generators/devis.generator';
@@ -25,6 +26,7 @@ const FORMATS: { id: Format; libelle: string; aide: string }[] = [
 const VARIANTES: { id: VarianteDevisPdf; libelle: string; aide: string }[] = [
   { id: 'simple', libelle: 'Simple', aide: 'Trajet, services et prix par compagnie' },
   { id: 'detaillee', libelle: 'Détaillée', aide: 'Itinéraire complet, tableaux et conditions' },
+  { id: 'moderne', libelle: 'Moderne', aide: 'Détaillée en style facture : tableau Qté / désignation / prix' },
 ];
 
 const choixCls = (actif: boolean) =>
@@ -59,7 +61,8 @@ export default function EnvoiDocumentModal({
 }) {
   const { generate, image, fichier } = useDevisPdf();
   const whatsappDossier = useSelector((s: RootState) => s.dossierCommun.currentClientFactureId?.whatsapp ?? '');
-  const [variante, setVariante] = useState<VarianteDevisPdf>('simple');
+  // Modèle proposé : celui choisi dans Paramètres > Documents PDF (« Simple » s'il n'est pas défini)
+  const [variante, setVariante] = useState<VarianteDevisPdf>(() => modeleDevisTicketingParDefaut());
   const [format, setFormat] = useState<Format>(whatsappDossier ? 'whatsapp' : 'pdf');
   const [enCours, setEnCours] = useState(false);
   const [numero, setNumero] = useState(whatsappDossier);
