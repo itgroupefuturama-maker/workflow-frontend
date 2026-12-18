@@ -13,6 +13,7 @@ import {
   type BeneficiaireExternePayload,
 } from '../../app/front_office/parametre_ticketing/beneficiairesPackageApi';
 import { toast } from '../Toast/toast';
+import { champsManquantsIdentite, datesDocumentObligatoires } from '../../utils/documentIdentite';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 /** Passager prêt à ajouter dans la réservation */
@@ -104,7 +105,9 @@ export default function PersonneExterneModal({ isOpen, onClose, clientFactureId,
     setDocument(f);
   };
 
-  const valide = form.nom.trim() && form.prenom.trim() && form.nationalite.trim() && form.referenceDoc.trim();
+  // Naissance toujours obligatoire ; délivrance / validité sauf pour une CIN
+  const manquants = champsManquantsIdentite(form);
+  const valide = manquants.length === 0;
 
   const enregistrer = async () => {
     if (!valide || envoi) return;
@@ -226,9 +229,9 @@ export default function PersonneExterneModal({ isOpen, onClose, clientFactureId,
               </select>
             </Champ>
             <Champ label="N° du document" required><input value={form.referenceDoc} onChange={set('referenceDoc')} className={inputCls} /></Champ>
-            <Champ label="Délivré le"><input type="date" value={form.dateDelivranceDoc} onChange={set('dateDelivranceDoc')} className={inputCls} /></Champ>
-            <Champ label="Valide jusqu’au"><input type="date" value={form.dateValiditeDoc} onChange={set('dateValiditeDoc')} className={inputCls} /></Champ>
-            <Champ label="Date de naissance"><input type="date" value={form.dateNaissance} onChange={set('dateNaissance')} className={inputCls} /></Champ>
+            <Champ label={datesDocumentObligatoires(form.typeDoc) ? 'Délivré le *' : 'Délivré le (facult.)'}><input type="date" value={form.dateDelivranceDoc} onChange={set('dateDelivranceDoc')} className={inputCls} /></Champ>
+            <Champ label={datesDocumentObligatoires(form.typeDoc) ? 'Valide jusqu’au *' : 'Valide jusqu’au (facult.)'}><input type="date" value={form.dateValiditeDoc} onChange={set('dateValiditeDoc')} className={inputCls} /></Champ>
+            <Champ label="Date de naissance *"><input type="date" value={form.dateNaissance} onChange={set('dateNaissance')} className={inputCls} /></Champ>
             <Champ label="Type de passager">
               <select value={form.clientType} onChange={set('clientType')} className={inputCls}>
                 {CLIENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}

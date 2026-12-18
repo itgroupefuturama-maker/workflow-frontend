@@ -38,7 +38,7 @@ export default function ChampPasseports({ prospectionLigneId, existants, fichier
       ok.push(f);
     }
     const tous = [...fichiers, ...ok];
-    if (tous.length > MAX) toast.error(`${MAX} passeports au plus par envoi`);
+    if (tous.length > MAX) toast.error(`${MAX} documents au plus par envoi`);
     onChange(tous.slice(0, MAX));
     if (input.current) input.current.value = '';
   };
@@ -88,7 +88,7 @@ export default function ChampPasseports({ prospectionLigneId, existants, fichier
       )}
       <button type="button" onClick={() => input.current?.click()} disabled={disabled}
         className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 text-sm text-slate-600 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50">
-        <Upload size={14} aria-hidden="true" /> Ajouter des passeports
+        <Upload size={14} aria-hidden="true" /> Ajouter des documents (passeport, CIN, laissez-passer)
       </button>
       <input ref={input} type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf" className="hidden" onChange={(e) => ajouter(e.target.files)} />
     </div>

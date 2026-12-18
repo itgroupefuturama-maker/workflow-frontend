@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { champsManquantsIdentite, datesDocumentObligatoires } from '../../../utils/documentIdentite';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -123,6 +124,9 @@ export default function ClientBeneficiaireInfosForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id) return;
+    // Naissance toujours obligatoire ; délivrance / validité sauf pour une CIN (2026-12-18_DOCUMENTS_CIN_ET_LAISSEZ_PASSER)
+    const manquants = champsManquantsIdentite({ typeDoc, dateNaissance, dateDelivranceDoc, dateValiditeDoc });
+    if (manquants.length) { setMessage({ text: `À remplir : ${manquants.join(', ')}`, isError: true }); return; }
     setIsSubmitting(true);
     setMessage(null);
 
@@ -283,10 +287,10 @@ export default function ClientBeneficiaireInfosForm() {
               <Field label="Référence document">
                 <input className={inputCls} value={referenceDoc} onChange={e => setReferenceDoc(e.target.value)} />
               </Field>
-              <Field label="Date de délivrance">
+              <Field label={datesDocumentObligatoires(typeDoc) ? 'Date de délivrance *' : 'Date de délivrance (facultative pour une CIN)'}>
                 <input type="date" className={inputCls} value={dateDelivranceDoc} onChange={e => setDateDelivranceDoc(e.target.value)} />
               </Field>
-              <Field label="Date de validité">
+              <Field label={datesDocumentObligatoires(typeDoc) ? 'Date de validité *' : 'Date de validité (facultative pour une CIN)'}>
                 <input type="date" className={inputCls} value={dateValiditeDoc} onChange={e => setDateValiditeDoc(e.target.value)} />
               </Field>
             </div>
@@ -298,7 +302,7 @@ export default function ClientBeneficiaireInfosForm() {
               <FiCalendar size={12} aria-hidden /> Informations personnelles
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Field label="Date de naissance">
+              <Field label="Date de naissance *">
                 <input type="date" className={inputCls} value={dateNaissance} onChange={e => setDateNaissance(e.target.value)} />
               </Field>
               <Field label="Sexe">

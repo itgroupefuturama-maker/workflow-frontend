@@ -321,6 +321,8 @@ export default function ProspectionDossier({ onDevisCree }: {
   }, [clientDossierId, prestationId, dispatch]);
 
   const recharger = () => { if (prestationId) dispatch(fetchProspectionLignes(prestationId)); };
+  // Création du devis en cours (peut prendre quelques secondes) : bouton bloqué avec indicateur
+  const [creationDevis, setCreationDevis] = useState(false);
 
   const buildPayload = (formData: any): Omit<CreateProspectionLignePayload, 'prestationId'> => {
     const tauxLigne = Number(formData.tauxEchange) || taux.propose(formData.devise);
@@ -662,8 +664,8 @@ export default function ProspectionDossier({ onDevisCree }: {
   };
 
   const handleCreateDevis = async () => {
-    if (selectedLigneIds.length === 0) return;
-
+    if (selectedLigneIds.length === 0 || creationDevis) return;
+    setCreationDevis(true);
     try {
       // Devis du dossier : les lignes peuvent venir de plusieurs compagnies et être déjà dans d'autres devis
       const payload = {
@@ -697,6 +699,8 @@ export default function ProspectionDossier({ onDevisCree }: {
       }
       toast.error(messageErreurApi(err, 'Erreur inconnue'),
         corps?.code === 'GROUPE_PACKAGE_ANNULE' ? 'Package retiré' : corps?.code === 'LIGNE_EMISE' ? 'Ligne déjà émise' : 'Erreur lors de la création du devis');
+    } finally {
+      setCreationDevis(false);
     }
   };
 
@@ -1453,16 +1457,21 @@ export default function ProspectionDossier({ onDevisCree }: {
                               <>
                                 <button
                                   onClick={handleCreateDevis}
-                                  disabled={selectedLigneIds.length === 0}
+                                  disabled={selectedLigneIds.length === 0 || creationDevis}
+                                  aria-busy={creationDevis}
                                   className={`flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-lg transition-all active:scale-95 shadow-sm ${
                                     selectedLigneIds.length === 0
                                       ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                                      : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-100'
+                                      : creationDevis
+                                        ? 'bg-emerald-600/80 text-white cursor-wait'
+                                        : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-100'
                                   }`}
                                 >
-                                  <FiCheckSquare size={15} />
-                                  Créer le devis
-                                  {selectedLigneIds.length > 0 && (
+                                  {creationDevis
+                                    ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+                                    : <FiCheckSquare size={15} />}
+                                  {creationDevis ? 'Création du devis…' : 'Créer le devis'}
+                                  {selectedLigneIds.length > 0 && !creationDevis && (
                                     <span className="ml-2 inline-flex items-center justify-center w-5 h-5 bg-white/20 backdrop-blur-md rounded-full text-2xs font-bold">
                                       {selectedLigneIds.length}
                                     </span>
@@ -1471,6 +1480,7 @@ export default function ProspectionDossier({ onDevisCree }: {
                                 {/* Mode Sélection - On se concentre sur l'action finale */}
                                 <button
                                   onClick={toggleSelectionMode}
+                                  disabled={creationDevis}
                                   className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
                                 >
                                   <FiX size={15} className="text-red-600" />

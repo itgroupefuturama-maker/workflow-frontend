@@ -4,6 +4,11 @@
 import type { PiecePasseport } from './prospectionsLignesSlice';
 
 export const TYPES_PASSAGER_FICHE = ['ADULTE', 'ENFANT', 'BEBE', 'JEUNE', 'CONJOINT'] as const;
+/** Document joint au devis : passeport (lecture automatique), CIN ou laissez-passer */
+export const TYPES_DOCUMENT_FICHE = [
+  { value: 'PASSEPORT', label: 'Passeport' }, { value: 'CIN', label: 'CIN' }, { value: 'LAISSE_PASSER', label: 'Laissez-passer' },
+] as const;
+export const libelleTypeDocument = (t?: string | null) => TYPES_DOCUMENT_FICHE.find((x) => x.value === t)?.label ?? 'Passeport';
 /** Sexe tel qu'écrit sur le passeport : M, F, ou X (non précisé) */
 export const SEXES_FICHE = [{ code: 'M', libelle: 'Masculin' }, { code: 'F', libelle: 'Féminin' }, { code: 'X', libelle: 'Non précisé' }] as const;
 
@@ -18,13 +23,15 @@ export interface FichePasseportSaisie {
   typePassager: string;
   sexe: string;
   dateDelivrance: string;
+  /** PASSEPORT (défaut), CIN ou LAISSE_PASSER */
+  typeDocument: string;
 }
 
 export type FichePasseportPayload = { [K in keyof FichePasseportSaisie]?: string | null };
 
 export const ficheVide = (): FichePasseportSaisie => ({
   nom: '', prenom: '', numeroPasseport: '', dateNaissance: '', dateExpiration: '', nationalite: '', typePassager: '',
-  sexe: '', dateDelivrance: '',
+  sexe: '', dateDelivrance: '', typeDocument: 'PASSEPORT',
 });
 
 const jour = (d?: string | null) => (d ? d.slice(0, 10) : '');
@@ -39,15 +46,19 @@ export const ficheDePiece = (p: PiecePasseport): FichePasseportSaisie => ({
   typePassager: p.typePassager ?? '',
   sexe: p.sexe ?? '',
   dateDelivrance: jour(p.dateDelivrance),
+  typeDocument: p.typeDocument || 'PASSEPORT',
 });
 
-export const ficheEstVide = (f: FichePasseportSaisie) => Object.values(f).every((v) => !v.trim());
+export const ficheEstVide = (f: FichePasseportSaisie) =>
+  (Object.keys(f) as (keyof FichePasseportSaisie)[]).every((k) => k === 'typeDocument' || !f[k].trim());
 
 /** Payload : champs vides envoyés à null (efface côté serveur en PATCH) */
 export const versPayloadFiche = (f: FichePasseportSaisie): FichePasseportPayload => {
   const out: FichePasseportPayload = {};
   (Object.keys(f) as (keyof FichePasseportSaisie)[]).forEach((k) => {
     const v = f[k].trim();
+    // Type de document (2026-12-18_DOCUMENTS_CIN_ET_LAISSEZ_PASSER_REPONSE) : PASSEPORT, CIN ou LAISSE_PASSER
+    if (k === 'typeDocument') { out.typeDocument = v || 'PASSEPORT'; return; }
     out[k] = k === 'nom' && v ? v.toUpperCase() : v || null;
   });
   return out;

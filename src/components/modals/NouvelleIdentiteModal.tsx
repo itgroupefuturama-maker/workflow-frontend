@@ -15,6 +15,7 @@ import type { PiecePasseport } from '../../app/front_office/prospectionsLignesSl
 import { nomFiche, pieceAFiche, SEXES_FICHE } from '../../app/front_office/fichePasseport';
 import { ModalAdmin, ChampAdmin, inputAdmin } from '../admin';
 import { ChampPreuve } from '../ui/Preuve';
+import { champsManquantsIdentite, datesDocumentObligatoires } from '../../utils/documentIdentite';
 import { toast } from '../Toast/toast';
 import { urlFichier } from '../../service/env';
 
@@ -47,6 +48,7 @@ const depuisFiche = (p?: PiecePasseport | null) => ({
   dateNaissance: jour(p?.dateNaissance),
   sexe: p?.sexe ?? '',
   ...(p?.typePassager && (CLIENT_TYPES as string[]).includes(p.typePassager) ? { clientType: p.typePassager as ClientType } : {}),
+  ...(p?.typeDocument && p.typeDocument !== 'PASSEPORT' ? { typeDoc: p.typeDocument as TypeDocIdentite } : {}),
 });
 
 /** Récupère le fichier d'un passeport du devis pour le renvoyer comme pièce jointe de l'identité */
@@ -106,16 +108,12 @@ export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibe
   const valider = async (e: FormEvent) => {
     e.preventDefault();
     if (enCours) return;
-    const manquants = [
-      !form.prenom.trim() && 'prénom', !form.nom.trim() && 'nom', !form.nationalite.trim() && 'nationalité',
-      !form.referenceDoc.trim() && 'n° du document', !form.dateDelivranceDoc && 'date de délivrance',
-      !form.dateValiditeDoc && 'date de validité',
-    ].filter(Boolean);
+    const manquants = champsManquantsIdentite(form);
     if (manquants.length) {
       toast.warning(`À remplir : ${manquants.join(', ')}`);
       return;
     }
-    if (form.dateValiditeDoc < new Date().toISOString().slice(0, 10)) {
+    if (form.dateValiditeDoc && form.dateValiditeDoc < new Date().toISOString().slice(0, 10)) {
       toast.warning('Le document est expiré : il ne peut pas servir pour voyager.');
       return;
     }
@@ -182,9 +180,9 @@ export default function NouvelleIdentiteModal({ beneficiaireId, beneficiaireLibe
           </select>
         </ChampAdmin>
         <ChampAdmin libelle="N° du document" requis><input className={inputAdmin} value={form.referenceDoc} onChange={set('referenceDoc')} /></ChampAdmin>
-        <ChampAdmin libelle="Délivré le" requis><input type="date" className={inputAdmin} value={form.dateDelivranceDoc} onChange={set('dateDelivranceDoc')} /></ChampAdmin>
-        <ChampAdmin libelle="Valide jusqu'au" requis><input type="date" className={inputAdmin} value={form.dateValiditeDoc} onChange={set('dateValiditeDoc')} /></ChampAdmin>
-        <ChampAdmin libelle="Date de naissance"><input type="date" className={inputAdmin} value={form.dateNaissance} onChange={set('dateNaissance')} /></ChampAdmin>
+        <ChampAdmin libelle="Délivré le" requis={datesDocumentObligatoires(form.typeDoc)}><input type="date" className={inputAdmin} value={form.dateDelivranceDoc} onChange={set('dateDelivranceDoc')} /></ChampAdmin>
+        <ChampAdmin libelle="Valide jusqu'au" requis={datesDocumentObligatoires(form.typeDoc)}><input type="date" className={inputAdmin} value={form.dateValiditeDoc} onChange={set('dateValiditeDoc')} /></ChampAdmin>
+        <ChampAdmin libelle="Date de naissance" requis><input type="date" className={inputAdmin} value={form.dateNaissance} onChange={set('dateNaissance')} /></ChampAdmin>
         <ChampAdmin libelle="Sexe">
           <select className={inputAdmin} value={form.sexe} onChange={set('sexe')}>
             <option value="">—</option>

@@ -77,6 +77,8 @@ export interface PiecePasseport {
   /** 'M' | 'F' | 'X' (2026-12-14) */
   sexe?: string | null;
   dateDelivrance?: string | null;
+  /** Type de document joint (2026-12-18_DOCUMENTS_CIN_ET_LAISSEZ_PASSER) ; absent = passeport */
+  typeDocument?: 'PASSEPORT' | 'CIN' | 'LAISSE_PASSER' | string | null;
   /** Identité du passager actif qui désigne la pièce (calculé par le serveur) */
   clientbeneficiaireInfoId?: string | null;
   utilisee?: boolean;

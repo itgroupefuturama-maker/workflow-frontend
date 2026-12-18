@@ -19,7 +19,7 @@ import {
 } from '../../../../../app/front_office/prospectionLigneApi';
 import type { PiecePasseport } from '../../../../../app/front_office/prospectionsLignesSlice';
 import {
-  ficheDePiece, ficheEstVide, ficheVide, nomFiche, pieceAFiche, versPayloadFiche, type FichePasseportSaisie,
+  ficheDePiece, ficheEstVide, ficheVide, libelleTypeDocument, nomFiche, pieceAFiche, versPayloadFiche, type FichePasseportSaisie,
 } from '../../../../../app/front_office/fichePasseport';
 
 const fmtJour = (d?: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : null);
@@ -34,8 +34,10 @@ type Lecture =
 const LIBELLES: Record<ChampFiche, string> = {
   nom: 'nom', prenom: 'prénom', numeroPasseport: 'n° de passeport', dateNaissance: 'naissance',
   dateExpiration: 'expiration', nationalite: 'nationalité', typePassager: 'type', sexe: 'sexe',
-  dateDelivrance: 'délivrance, déduite de l’expiration',
+  dateDelivrance: 'délivrance, déduite de l’expiration', typeDocument: 'document',
 };
+/** Lecture automatique : bande MRZ des passeports seulement */
+const NON_LISIBLE = 'Lecture automatique : passeports seulement. Pour une CIN ou un laissez-passer, remplissez la fiche à la main.';
 
 /** Remplit les champs vides de la fiche avec ceux lus ; renvoie aussi le nombre de champs remplis */
 function completerFiche(fiche: FichePasseportSaisie, lu: LectureMrz['fiche']): [FichePasseportSaisie, number] {
@@ -65,7 +67,7 @@ function BandeauLecture({ lecture, onRelire }: { lecture?: Lecture; onRelire?: (
     return (
       <p className="flex flex-wrap items-center gap-1.5 text-2xs text-slate-600">
         <ScanText size={12} aria-hidden="true" />
-        {lecture.message ?? 'Bande du passeport illisible (photo floue, coupée ou de travers) : remplissez la fiche.'}
+        {lecture.message ?? 'Bande du passeport illisible (photo floue, coupée ou de travers). Si ce n’est pas un passeport, choisissez « CIN » ou « Laissez-passer » et remplissez la fiche.'}
         {onRelire && <button type="button" onClick={onRelire} className="font-medium text-indigo-700 hover:underline">Relire</button>}
       </p>
     );
@@ -249,9 +251,9 @@ export default function PasseportsLigneModal({ ligne, onFermer, onModifie }: {
 
   return (
     <ModalAdmin ouvert onFermer={onFermer} onSubmit={valider} enCours={enCours} largeur="max-w-3xl"
-      libelleValider={lectureEnCours ? 'Lecture en cours…' : fichiers.length ? `Envoyer ${fichiers.length} passeport${fichiers.length > 1 ? 's' : ''}` : 'Envoyer les fichiers'}
+      libelleValider={lectureEnCours ? 'Lecture en cours…' : fichiers.length ? `Envoyer ${fichiers.length} document${fichiers.length > 1 ? 's' : ''}` : 'Envoyer les fichiers'}
       titre={`Passagers de ${ligne.numeroDosRef}`}
-      sousTitre="Image du passeport et fiche de chaque passager, reprises à la confirmation"
+      sousTitre="Document d'identité (passeport, CIN ou laissez-passer) et fiche de chaque passager, repris à la confirmation"
       icone={<IdCard size={16} aria-hidden="true" />}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-2xs font-medium uppercase tracking-wide text-slate-500">Pièces jointes ({existants.length})</p>
@@ -264,13 +266,13 @@ export default function PasseportsLigneModal({ ligne, onFermer, onModifie }: {
       </div>
 
       {chargement ? <p className="text-xs text-slate-400">Chargement…</p> : existants.length === 0 ? (
-        <p className="text-xs text-slate-400">Aucun passeport joint pour l’instant.</p>
+        <p className="text-xs text-slate-400">Aucun document joint pour l’instant.</p>
       ) : (
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {existants.map((p) => {
             const enEdition = edition?.id === p.id;
             const details = [
-              p.numeroPasseport && `N° ${p.numeroPasseport}`, p.typePassager, p.sexe, p.nationalite,
+              libelleTypeDocument(p.typeDocument), p.numeroPasseport && `N° ${p.numeroPasseport}`, p.typePassager, p.sexe, p.nationalite,
               fmtJour(p.dateNaissance) && `né(e) le ${fmtJour(p.dateNaissance)}`,
               fmtJour(p.dateDelivrance) && `délivré le ${fmtJour(p.dateDelivrance)}`,
               fmtJour(p.dateExpiration) && `exp. ${fmtJour(p.dateExpiration)}`,
@@ -308,7 +310,9 @@ export default function PasseportsLigneModal({ ligne, onFermer, onModifie }: {
                 </div>
                 {enEdition && (
                   <div className="mt-2 space-y-2 rounded-lg bg-slate-50 p-2.5">
-                    <BandeauLecture lecture={lectureEdition} onRelire={() => void lirePiece(p)} />
+                    {edition.fiche.typeDocument === 'PASSEPORT'
+                      ? <BandeauLecture lecture={lectureEdition} onRelire={() => void lirePiece(p)} />
+                      : <p className="text-2xs text-slate-500">{NON_LISIBLE}</p>}
                     <ChampsFichePasseport fiche={edition.fiche} disabled={!!action || lectureEdition?.etat === 'lecture'}
                       aVerifier={lectureEdition?.etat === 'lu' ? lectureEdition.aVerifier : []}
                       onChange={(f) => {
@@ -316,7 +320,7 @@ export default function PasseportsLigneModal({ ligne, onFermer, onModifie }: {
                         setEdition({ id: p.id, fiche: f });
                       }} />
                     <div className="flex justify-end gap-2">
-                      {lectureEdition?.etat !== 'lecture' && (
+                      {lectureEdition?.etat !== 'lecture' && edition.fiche.typeDocument === 'PASSEPORT' && (
                         <button type="button" onClick={() => void lirePiece(p)} disabled={!!action}
                           className="mr-auto inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
                           <ScanText size={13} aria-hidden="true" /> Lire le passeport
@@ -347,7 +351,9 @@ export default function PasseportsLigneModal({ ligne, onFermer, onModifie }: {
                 <button type="button" onClick={() => enleverFichier(i)} disabled={enCours} aria-label={`Enlever ${f.name}`}
                   className="rounded p-0.5 text-indigo-700 hover:bg-indigo-100"><X size={12} aria-hidden="true" /></button>
               </div>
-              <BandeauLecture lecture={lectures.get(f)} onRelire={() => void lireFichier(f)} />
+              {(fiches[i]?.typeDocument ?? 'PASSEPORT') === 'PASSEPORT'
+                ? <BandeauLecture lecture={lectures.get(f)} onRelire={() => void lireFichier(f)} />
+                : <p className="text-2xs text-slate-500">{NON_LISIBLE}</p>}
               {(() => {
                 const lecture = lectures.get(f);
                 return (

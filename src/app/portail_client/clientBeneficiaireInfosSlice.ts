@@ -141,8 +141,9 @@ export const createClientBeneficiaireInfos = createAsyncThunk<
     formData.append('typeDoc', payload.typeDoc);
     formData.append('referenceDoc', payload.referenceDoc);
     if (payload.referenceCin) formData.append('referenceCin', payload.referenceCin);
-    formData.append('dateDelivranceDoc', payload.dateDelivranceDoc);
-    formData.append('dateValiditeDoc', payload.dateValiditeDoc);
+    // Vides (CIN sans dates) : non envoyées
+    if (payload.dateDelivranceDoc) formData.append('dateDelivranceDoc', payload.dateDelivranceDoc);
+    if (payload.dateValiditeDoc) formData.append('dateValiditeDoc', payload.dateValiditeDoc);
     if (payload.dateNaissance) formData.append('dateNaissance', payload.dateNaissance);
     if (payload.sexe) formData.append('sexe', payload.sexe);
     if (payload.dateDelivranceCin) formData.append('dateDelivranceCin', payload.dateDelivranceCin);
@@ -201,8 +202,9 @@ export const updateClientBeneficiaireInfo = createAsyncThunk<
     formData.append('typeDoc', payload.typeDoc);
     formData.append('referenceDoc', payload.referenceDoc);
     if (payload.referenceCin) formData.append('referenceCin', payload.referenceCin);
-    formData.append('dateDelivranceDoc', payload.dateDelivranceDoc);
-    formData.append('dateValiditeDoc', payload.dateValiditeDoc);
+    // Vides (CIN sans dates) : non envoyées
+    if (payload.dateDelivranceDoc) formData.append('dateDelivranceDoc', payload.dateDelivranceDoc);
+    if (payload.dateValiditeDoc) formData.append('dateValiditeDoc', payload.dateValiditeDoc);
     if (payload.dateNaissance) formData.append('dateNaissance', payload.dateNaissance);
     // Absent = inchangé, vide = effacé (2026-12-14_SEXE_DELIVRANCE_FICHE_PASSAGER_REPONSE §2)
     if (payload.sexe !== undefined) formData.append('sexe', payload.sexe);

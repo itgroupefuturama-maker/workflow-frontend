@@ -24,6 +24,7 @@ import { fetchGoogleCalendarAuthUrl } from '../../../app/front_office/parametre_
 import type { RootState, AppDispatch } from '../../../app/store';
 import { urlFichier } from '../../../service/env';
 import { toast } from '../../../components/Toast/toast';
+import { champsManquantsIdentite, datesDocumentObligatoires } from '../../../utils/documentIdentite';
 import QualiteBeneficiaireChamp from '../../front_office/dossiers-communs/module.parametre/Package/QualiteBeneficiaireChamp';
 import {
   FiArrowLeft, FiLoader, FiCheck, FiFileText, FiUpload, FiEdit2,
@@ -226,6 +227,9 @@ export default function ClientBeneficiaireFormPage() {
   const handleSubmitInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id) return;
+    // Naissance toujours obligatoire ; délivrance / validité sauf pour une CIN (2026-12-18_DOCUMENTS_CIN_ET_LAISSEZ_PASSER)
+    const manquants = champsManquantsIdentite({ typeDoc, dateNaissance, dateDelivranceDoc, dateValiditeDoc });
+    if (manquants.length) { toast.warning(`À remplir : ${manquants.join(', ')}`); return; }
     setIsSavingInfo(true);
 
     const payload = {
@@ -420,7 +424,7 @@ export default function ClientBeneficiaireFormPage() {
                         <option value="JEUNE">Jeune</option>
                       </select>
                     </Field>
-                    <Field label="Date de naissance">
+                    <Field label="Date de naissance *">
                       <input type="date" className={inputCls} value={dateNaissance} onChange={(e) => setDateNaissance(e.target.value)} />
                     </Field>
                   </div>
@@ -440,10 +444,10 @@ export default function ClientBeneficiaireFormPage() {
                     <Field label="Référence">
                       <input className={`${inputCls} font-mono`} value={referenceDoc} onChange={(e) => setReferenceDoc(e.target.value)} />
                     </Field>
-                    <Field label="Délivré le">
+                    <Field label={datesDocumentObligatoires(typeDoc) ? 'Délivré le *' : 'Délivré le (facult.)'}>
                       <input type="date" className={inputCls} value={dateDelivranceDoc} onChange={(e) => setDateDelivranceDoc(e.target.value)} />
                     </Field>
-                    <Field label="Valide jusqu'au">
+                    <Field label={datesDocumentObligatoires(typeDoc) ? "Valide jusqu'au *" : "Valide jusqu'au (facult.)"}>
                       <input type="date" className={inputCls} value={dateValiditeDoc} onChange={(e) => setDateValiditeDoc(e.target.value)} />
                     </Field>
                   </div>

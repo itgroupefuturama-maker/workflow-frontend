@@ -5,6 +5,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { lirePasseport, lirePasseportDepuisUrl } from '../../app/front_office/ocrPasseport/lirePasseport';
 import { urlFichier } from '../../service/env';
+import { champsManquantsIdentite, datesDocumentObligatoires } from '../../utils/documentIdentite';
 import { createPortal } from 'react-dom';
 import { UserPlus } from 'lucide-react';
 import ModalAdmin from '../admin/ModalAdmin';
@@ -67,7 +68,7 @@ export default function NouveauBeneficiaireModal({ fiche, clientFactureId, typeP
   const f = fiche ? ficheDePiece(fiche) : null;
   const [form, setForm] = useState(() => ({
     nom: f?.nom ?? '', prenom: f?.prenom ?? '', nationalite: f?.nationalite ?? '',
-    typeDoc: 'PASSEPORT', referenceDoc: f?.numeroPasseport ?? '',
+    typeDoc: fiche?.typeDocument || 'PASSEPORT', referenceDoc: f?.numeroPasseport ?? '',
     dateNaissance: f?.dateNaissance ?? '', dateDelivranceDoc: f?.dateDelivrance ?? '', dateValiditeDoc: f?.dateExpiration ?? '',
     clientType: f?.typePassager || typePassagerLigne || 'ADULTE', sexe: f?.sexe ?? '', tel: '', whatsapp: '',
   }));
@@ -82,6 +83,8 @@ export default function NouveauBeneficiaireModal({ fiche, clientFactureId, typeP
     setDocument(f);
     docCourant.current = f;
     if (!f) { setLecture(null); return; }
+    // Lecture automatique : bande MRZ des passeports seulement
+    if (form.typeDoc !== 'PASSEPORT') { setLecture(null); return; }
     await lire(f, () => docCourant.current === f);
   };
   /** Scan déjà joint au devis : relu à la demande */
@@ -121,11 +124,8 @@ export default function NouveauBeneficiaireModal({ fiche, clientFactureId, typeP
   const valider = async (e: FormEvent) => {
     e.preventDefault();
     if (enCours) return;
-    const manquants = (['nom', 'prenom', 'nationalite', 'referenceDoc'] as const).filter((k) => !form[k].trim());
-    if (manquants.length) {
-      toast.warning(`Renseignez : ${manquants.map((k) => ({ nom: 'nom', prenom: 'prénom', nationalite: 'nationalité', referenceDoc: 'n° du document' })[k]).join(', ')}`);
-      return;
-    }
+    const manquants = champsManquantsIdentite(form);
+    if (manquants.length) { toast.warning(`À remplir : ${manquants.join(', ')}`); return; }
     if (!fiche && !clientFactureId) { toast.warning('Choisissez d\'abord le client facturé du dossier.'); return; }
     setEnCours(true);
     try {
@@ -229,9 +229,9 @@ export default function NouveauBeneficiaireModal({ fiche, clientFactureId, typeP
                 <p className="mt-1 text-2xs text-amber-700">Différent du type de la ligne : il ne pourra pas y être ajouté</p>
               )}
             </div>
-            <div><label className={labelCls}>Date de naissance</label><input type="date" value={form.dateNaissance} onChange={set('dateNaissance')} className={champCls('dateNaissance')} /></div>
-            <div><label className={labelCls}>Délivré le</label><input type="date" value={form.dateDelivranceDoc} onChange={set('dateDelivranceDoc')} className={champCls('dateDelivranceDoc')} /></div>
-            <div><label className={labelCls}>Expire le</label><input type="date" value={form.dateValiditeDoc} onChange={set('dateValiditeDoc')} className={champCls('dateValiditeDoc')} /></div>
+            <div><label className={labelCls}>Date de naissance *</label><input type="date" value={form.dateNaissance} onChange={set('dateNaissance')} className={champCls('dateNaissance')} /></div>
+            <div><label className={labelCls}>Délivré le{datesDocumentObligatoires(form.typeDoc) ? ' *' : ' (facult.)'}</label><input type="date" value={form.dateDelivranceDoc} onChange={set('dateDelivranceDoc')} className={champCls('dateDelivranceDoc')} /></div>
+            <div><label className={labelCls}>Expire le{datesDocumentObligatoires(form.typeDoc) ? ' *' : ' (facult.)'}</label><input type="date" value={form.dateValiditeDoc} onChange={set('dateValiditeDoc')} className={champCls('dateValiditeDoc')} /></div>
             <div>
               <label className={labelCls}>Sexe</label>
               <select value={form.sexe} onChange={set('sexe')} className={champCls('sexe')}>
@@ -245,15 +245,18 @@ export default function NouveauBeneficiaireModal({ fiche, clientFactureId, typeP
           <div>
             <div className="flex items-center justify-between gap-2">
               <p className={labelCls}>Scan du document {fiche ? '(facultatif : celui du devis est repris)' : '(facultatif)'}</p>
-              {fiche?.chemin && !document && (
+              {fiche?.chemin && !document && form.typeDoc === 'PASSEPORT' && (
                 <button type="button" onClick={lireScanDevis} disabled={lecture?.etat === 'lecture'}
                   className="mb-1 text-xs font-medium text-blue-600 hover:underline disabled:text-slate-400">
                   Lire le passeport du devis
                 </button>
               )}
             </div>
-            <ChampPreuve libelleErreur="Le scan" placeholder="Choisir le scan du passeport (lecture automatique)" file={document}
+            <ChampPreuve libelleErreur="Le scan" placeholder={form.typeDoc === 'PASSEPORT' ? 'Choisir le scan du passeport (lecture automatique)' : 'Choisir le scan du document'} file={document}
               onChange={(f) => { void choisirScan(f); }} existant={fiche?.chemin ?? null} onErreur={(m) => toast.error(m)} />
+            {form.typeDoc !== 'PASSEPORT' && (
+              <p className="mt-1.5 text-xs text-slate-500">Lecture automatique : passeports seulement. Pour une CIN ou un laissez-passer, remplissez les champs.</p>
+            )}
             {lecture?.etat === 'lecture' && (
               <p className="mt-1.5 flex items-center gap-1.5 text-xs text-indigo-700">
                 <span className="h-3 w-3 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" /> Lecture du passeport…
