@@ -19,7 +19,7 @@ import {
   selectServicesByType,
   type ServicePreference,
 } from '../../app/front_office/parametre_ticketing/serviceSpecifiqueSlice';
-import { fetchPreferencesBeneficiaire } from '../../app/back_office/clientFacturesSlice';
+import { fetchClientFactureById, fetchPreferencesBeneficiaire } from '../../app/back_office/clientFacturesSlice';
 import PreferencesInlinePanel from './Hotel/PreferencesInlinePanel';
 import { toast } from '../Toast/toast';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -739,6 +739,8 @@ const ReservationModal: React.FC<ReservationModalProps> = ({
   // Bénéficiaire créé (ou existant repris) depuis « Nouveau bénéficiaire » : ajouté tout de suite comme passager
   const ajouterBeneficiaireCree = (b: BeneficiaireCree, fiche: PiecePasseport | null) => {
     setNouveauBenef(null);
+    // Liste des bénéficiaires du client rechargée : le nouveau y apparaît (sélecteur, fiche client)
+    if (clientFactureIdDossier) dispatch(fetchClientFactureById(clientFactureIdDossier));
     if (typeIncompatible(b.clientType)) {
       toast.error(`Bénéficiaire enregistré mais pas ajouté. ${messageTypeIncompatible(b.nomComplet, b.clientType)}`, 'Type de passager');
       return;

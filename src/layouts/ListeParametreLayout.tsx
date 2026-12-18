@@ -26,7 +26,7 @@ import { fetchFournisseurs } from '../app/back_office/fournisseursSlice';
 import { store } from '../app/store';
 import type { RootState, AppDispatch } from '../app/store';
 import { setSocketConnected, notificationReceived } from '../app/uiSlice';
-import { emitNotification, emitClientFactureMaj, type ClientFactureMajEvent } from '../service/notifications';
+import { EVENEMENT_BENEFICIAIRES_MODIFIES, emitNotification, emitClientFactureMaj, onClientFactureMaj, type ClientFactureMajEvent } from '../service/notifications';
 import PageLoader from '../components/PageLoader';
 import { SOCKET_URL } from '../service/env';
 import { appliquerParametresAgence, chargerParametresAgence, type ParametresAgence } from '../app/parametresAgence';
@@ -43,6 +43,11 @@ export default function ParametreLayout() {
   const wasDisconnected = useRef(false);
 
   // Gestion du socket global
+  // Bénéficiaire créé ou lié dans cet onglet : fiches du client chargées (panneau, dossier) rechargées sans F5
+  useEffect(() => onClientFactureMaj((e) => {
+    if (e.evenement === EVENEMENT_BENEFICIAIRES_MODIFIES) dispatch(rafraichirClientFactureModifie(e));
+  }), [dispatch]);
+
   useEffect(() => {
     if (!token || !user?.id) return;
 

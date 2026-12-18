@@ -1,6 +1,7 @@
 // Bénéficiaires d'un client facturé et personnes externes — FRONTEND_PROMPT_PACKAGE_BILLET_LOT2.md
 // Appels directs (pas de state Redux) : les listes ne vivent que le temps d'une modale de réservation.
 import axios from '../../../service/Axios';
+import { signalerBeneficiairesModifies } from '../../../service/notifications';
 import { commeErreurApi, messageErreurApi, type QualiteResume } from '../packageTypes';
 
 export interface IdentiteBeneficiaire {
@@ -105,7 +106,9 @@ export async function createBeneficiaireExterne(
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     if (!res.data?.success) throw new ErreurBeneficiaireExterne(res.data?.message || 'Échec de la création', res.data?.code);
-    return res.data.data as BeneficiaireClientFacture;
+    const cree = res.data.data as BeneficiaireClientFacture & { factures?: { clientFactureId?: string }[] };
+    signalerBeneficiairesModifies(payload.clientFactureId ?? cree.factures?.[0]?.clientFactureId);
+    return cree;
   } catch (err) {
     if (err instanceof ErreurBeneficiaireExterne) throw err;
     const e = commeErreurApi(err);
@@ -135,6 +138,7 @@ export async function relancerSyncOdoo(clientbeneficiaireId: string): Promise<{ 
 export async function lierBeneficiaireAuClientFacture(clientFactureId: string, clientbeneficiaireId: string): Promise<void> {
   try {
     await axios.patch(`/client-factures/${clientFactureId}/beneficiaires/${clientbeneficiaireId}`);
+    signalerBeneficiairesModifies(clientFactureId);
   } catch (err) {
     throw new Error(messageErreurApi(err, 'Erreur lors du lien au client facturé'));
   }

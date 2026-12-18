@@ -6,7 +6,7 @@ import AppBar from '../components/AppBar'; // ton AppBar actuelle
 import { store } from '../app/store';
 import type { RootState, AppDispatch } from '../app/store';
 import { setSocketConnected, notificationReceived } from '../app/uiSlice';
-import { emitBilletStatut, emitClientFactureMaj, emitNotification, type BilletStatutEvent, type ClientFactureMajEvent } from '../service/notifications';
+import { EVENEMENT_BENEFICIAIRES_MODIFIES, emitBilletStatut, emitClientFactureMaj, emitNotification, onClientFactureMaj, type BilletStatutEvent, type ClientFactureMajEvent } from '../service/notifications';
 import { rafraichirClientFactureModifie } from '../app/front_office/clientPanelSlice';
 import AppLoader from './AppLoader';
 import PageLoader from '../components/PageLoader';
@@ -21,6 +21,11 @@ export default function FrontOfficeLayout() {
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
     const { token, user } = useSelector((state: RootState) => state.auth);
+
+  // Bénéficiaire créé ou lié dans cet onglet : fiches du client chargées (panneau, dossier) rechargées sans F5
+  useEffect(() => onClientFactureMaj((e) => {
+    if (e.evenement === EVENEMENT_BENEFICIAIRES_MODIFIES) dispatch(rafraichirClientFactureModifie(e));
+  }), [dispatch]);
 
   useEffect(() => {
     if (!token) navigate('/login');

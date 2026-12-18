@@ -158,6 +158,12 @@ export function onClientFactureMaj(listener: (e: ClientFactureMajEvent) => void)
   };
 }
 
+/** Bénéficiaire créé ou lié à un client facturé dans cet onglet : les listes de ce client se rechargent sans F5 */
+export const EVENEMENT_BENEFICIAIRES_MODIFIES = 'BENEFICIAIRES_MODIFIES';
+export function signalerBeneficiairesModifies(clientFactureId?: string | null) {
+  if (clientFactureId) emitClientFactureMaj({ clientFactureId, evenement: EVENEMENT_BENEFICIAIRES_MODIFIES, champsModifies: ['beneficiaires'] });
+}
+
 export function emitBilletStatut(e: BilletStatutEvent) {
   billetStatutListeners.forEach((l) => l(e));
 }
