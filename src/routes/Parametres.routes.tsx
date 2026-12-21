@@ -25,11 +25,14 @@ const Fournisseur = lazy(() => import("../pages/parametres/Fournisseur"));
 const ChampsProfil = lazy(() => import("../pages/parametres/ChampsProfil"));
 const ProfilFormPage = lazy(() => import("../pages/parametres/profil.user/ProfilForm"));
 const ParametresTicketing = lazy(() => import("../pages/parametres/modules/ParametresTicketing"));
+const PerformanceAgents = lazy(() => import("../pages/parametres/performance.agents/PagePerformanceAgents"));
 
 export function parametresRoutes() {
   return [
     <Route key="privilege" path="privilege" element={<Privilege />} />,
     <Route key="utilisateur" path="utilisateur" element={<Utilisateur />} />,
+    // Performance des agents (ticketing) — 2026-12-21_PERFORMANCE_AGENTS
+    <Route key="performance-agents" path="performance-agents" element={<PerformanceAgents />} />,
     <Route key="profil" path="profil" element={<Profile />} />,
     <Route key="autorisation" path="autorisation" element={<Autorisation />} />,
     <Route key="type-transaction" path="type-transaction" element={<TypeTransaction />} />,

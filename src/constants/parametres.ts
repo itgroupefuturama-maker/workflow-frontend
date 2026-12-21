@@ -2,7 +2,7 @@ import {
   FiSliders,
   FiUsers, FiUser, FiShield, FiSettings, FiFileText, FiDollarSign,
   FiHash, FiLayers, FiRepeat, FiTag, FiPackage, FiBox,
-  FiCreditCard, FiBriefcase, FiSend,
+  FiCreditCard, FiBriefcase, FiSend, FiTrendingUp,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 
@@ -28,10 +28,11 @@ export const PARAMETRES_CATEGORIES: ParametreCategory[] = [
     key: 'acces',
     accent: 'marine',
     label: 'Accès & Sécurité',
-    desc: 'Utilisateurs, profils, privilèges et autorisations.',
+    desc: 'Utilisateurs, performance des agents, profils, privilèges et autorisations.',
     items: [
       { label: 'Privilège',     path: 'privilege',    icon: FiShield,   desc: 'Actions autorisées par module' },
       { label: 'Utilisateur',   path: 'utilisateur',  icon: FiUsers,    desc: 'Comptes des agents' },
+      { label: 'Performance des agents', path: 'performance-agents', icon: FiTrendingUp, desc: 'Ventes, commissions et remises par agent' },
       { label: 'Profil',        path: 'profil',       icon: FiUser,     desc: 'Ensembles de droits attribués' },
       { label: 'Autorisation',  path: 'autorisation', icon: FiSettings, desc: 'Droits accordés par profil et module' },
     ],
