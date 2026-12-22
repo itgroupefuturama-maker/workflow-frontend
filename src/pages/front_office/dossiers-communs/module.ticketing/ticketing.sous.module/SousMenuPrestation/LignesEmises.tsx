@@ -1,7 +1,7 @@
 // Onglet Émission du dossier (flux 10/12 §7) : lignes transformées en émission (à émettre, en attente d'Odoo, émises),
-// regroupées sous leur réservation. Même présentation que l'onglet Réservation : peu d'informations par ligne ;
-// « Gérer » ouvre, à la place des lignes, le détail complet : saisie des billets par ligne (n°, e-billets, preuve
-// d'achat), puis « Émettre » sur l'entête (fenêtre de validation, achat à Odoo). Billet émis : modifier ou annuler.
+// regroupées sous leur réservation. Même présentation que l'onglet Réservation (22/12) : chaque réservation est ouverte
+// d'office (repliable), ses lignes en vue simple avec leurs actions (saisie des billets, modifier, annuler) et
+// « Tous les détails » ; « Émettre » sur l'entête (fenêtre de validation, achat à Odoo). Réservation repliée : résumé.
 // Plus de consolidation (abandonnée le 10/12) : la facture vient d'Odoo, une par émission (demande back du 10/12).
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { FiChevronDown, FiChevronRight, FiHash, FiRefreshCw, FiSend } from 'react-icons/fi';
@@ -34,8 +34,8 @@ export default function LignesEmises({ dossierCommunId }: { dossierCommunId: str
   const [factures, setFactures] = useState<Facture[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
-  /** Réservation dont le détail (billets, émission) est ouvert à la place de ses lignes (une à la fois) */
-  const [ouverte, setOuverte] = useState<string | null>(null);
+  /** Réservations repliées (résumé par facture) : toutes sont ouvertes d'office (22/12) */
+  const [repliees, setRepliees] = useState<Set<string>>(new Set());
 
   const charger = useCallback(async (discret = false) => {
     if (!dossierCommunId) return;
@@ -56,8 +56,13 @@ export default function LignesEmises({ dossierCommunId }: { dossierCommunId: str
   useEffect(() => onBilletStatut(() => { void charger(true); }), [charger]);
 
   const basculer = (id: string) => {
-    if (ouverte === id) { setOuverte(null); void charger(true); return; }
-    setOuverte(id);
+    const replier = !repliees.has(id);
+    setRepliees((prev) => {
+      const n = new Set(prev);
+      if (replier) n.add(id); else n.delete(id);
+      return n;
+    });
+    if (replier) void charger(true);
   };
 
   // Regroupement par réservation (en-tête), comme dans l'onglet Réservation
@@ -178,7 +183,7 @@ export default function LignesEmises({ dossierCommunId }: { dossierCommunId: str
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Émission <span className="ml-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-600">{lignes.length}</span></h2>
-          <p className="text-xs text-slate-500">« Gérer » : saisir les billets de chaque ligne, puis « Émettre » (validation, achat à Odoo). Billet émis : modifier ou annuler.</p>
+          <p className="text-xs text-slate-500">Sur chaque ligne : saisir les billets (Acheter), modifier ou annuler ; « Tous les détails » affiche le reste. Puis « Émettre » (validation, achat à Odoo).</p>
         </div>
         <button type="button" onClick={() => void charger()} disabled={chargement}
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
@@ -210,14 +215,14 @@ export default function LignesEmises({ dossierCommunId }: { dossierCommunId: str
                   </td>
                 </tr>
               ) : sections.map(([cle, sec]) => {
-                const estOuverte = ouverte === cle;
+                const estOuverte = !repliees.has(cle);
                 const nbFactures = new Set(sec.lignes.map((l) => l.facture?.id).filter(Boolean)).size;
                 return (
                   <Fragment key={cle}>
                     {/* En-tête de la réservation */}
                     <tr className="border-t-2 border-slate-300 bg-slate-50">
                       <td className="w-8 pl-4">
-                        <button type="button" onClick={() => basculer(cle)} aria-label={estOuverte ? 'Fermer' : 'Gérer'} className="text-slate-500 hover:text-slate-900">
+                        <button type="button" onClick={() => basculer(cle)} aria-label={estOuverte ? 'Replier' : 'Ouvrir'} className="text-slate-500 hover:text-slate-900">
                           {estOuverte ? <FiChevronDown size={15} /> : <FiChevronRight size={15} />}
                         </button>
                       </td>
@@ -241,8 +246,8 @@ export default function LignesEmises({ dossierCommunId }: { dossierCommunId: str
                       <td />
                       <td className="whitespace-nowrap px-4 py-3">
                         <button type="button" onClick={() => basculer(cle)}
-                          className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium ${estOuverte ? 'bg-slate-800 text-white' : 'bg-violet-600 text-white hover:bg-violet-700'}`}>
-                          {estOuverte ? 'Fermer' : 'Gérer'}
+                          className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium ${estOuverte ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50' : 'bg-violet-600 text-white hover:bg-violet-700'}`}>
+                          {estOuverte ? 'Replier' : 'Ouvrir'}
                         </button>
                       </td>
                     </tr>
@@ -251,6 +256,22 @@ export default function LignesEmises({ dossierCommunId }: { dossierCommunId: str
                     {!estOuverte && elementsSection(sec.lignes).map((el) => (el.type === 'facture' ? enTeteFacture(el) : ligneCompacte(el.ligne)))}
 
                     {/* Détail complet : billets par ligne, « Émettre », modifier / annuler */}
+                    {estOuverte && (() => {
+                      // Factures et avoirs de la réservation (PDF) : gardés au-dessus des lignes
+                      const ids = new Set(sec.lignes.map((l) => l.id));
+                      const fs = factures.filter((f) => f.billetLigneIds.some((x) => ids.has(x)));
+                      return fs.length > 0 ? (
+                        <tr className="border-t border-slate-100 bg-blue-50/50">
+                          <td />
+                          <td colSpan={COLONNES.length - 1} className="px-4 py-1.5">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <Receipt size={13} className="text-blue-600" aria-hidden="true" />
+                              {fs.map((f, i) => <span key={f.id} className={i ? 'border-l border-slate-200 pl-3' : ''}>{pastilleFacture(f)}</span>)}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null;
+                    })()}
                     {estOuverte && (
                       <tr>
                         <td colSpan={COLONNES.length} className="border-t border-slate-200 bg-white p-0">

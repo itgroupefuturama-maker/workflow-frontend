@@ -19,6 +19,8 @@ interface BilletInfoCardsProps {
   masquerFactureA?: boolean;
   /** Compagnie(s) et n° de billet déjà affichés dans la réservation : bloc « Compagnie » masqué */
   masquerCompagnie?: boolean;
+  /** Onglets Réservation / Émission : pas de « Comm. appliquée » (déjà sur chaque ligne) */
+  masquerCommission?: boolean;
   billet: any;
   clientFacture: any;
   dossier: any;
@@ -29,7 +31,7 @@ interface BilletInfoCardsProps {
  * Met en avant la compagnie, le client facturé et la commission appliquée ;
  * le reste (entête, date, contact, totaux…) est dans le panneau « Plus d'infos ».
  */
-const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture, dossier, masquerFactureA = false, masquerCompagnie = false }) => {
+const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture, dossier, masquerFactureA = false, masquerCompagnie = false, masquerCommission = false }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const isAnnule = !!billet?.raisonAnnul;
@@ -111,8 +113,9 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
           </span>
         </div>}
 
-        {/* Commission appliquée */}
-        <div
+        {/* Commission appliquée : masquée dans les onglets Réservation / Émission (22/12) — elle est sur chaque ligne,
+            et une fourchette « 15 à 25 % » pour toute la réservation n'aidait pas */}
+        {!masquerCommission && <div
           className={`flex flex-col justify-center px-4 py-1.5 leading-tight ${masquerCompagnie && masquerFactureA ? '' : 'border-l border-slate-300'}`}
           title={pcts.length ? 'Commission appliquée des lignes' : `Commission proposée : ${fmtNombre(billet?.commissionPropose)} %`}
         >
@@ -128,7 +131,7 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
               </span>
             )}
           </div>
-        </div>
+        </div>}
 
         {isAnnule && (
           <div className="flex items-center border-l border-red-100 bg-red-50 px-3">
@@ -145,10 +148,11 @@ const BilletInfoCards: React.FC<BilletInfoCardsProps> = ({ billet, clientFacture
           aria-expanded={open}
           aria-label="Afficher plus d'informations sur le billet"
           title="Plus d'infos"
-          className={`flex items-center rounded-r-xl border-l border-slate-300 px-2.5 transition-colors ${
+          className={`flex items-center px-2.5 transition-colors ${masquerCommission && masquerCompagnie && masquerFactureA && !isAnnule ? 'h-8 rounded-xl' : 'rounded-r-xl border-l border-slate-300'} ${
             open ? 'bg-slate-300 text-slate-900' : 'text-slate-600 hover:bg-slate-300 hover:text-slate-900'
           }`}
         >
+          {masquerCommission && masquerCompagnie && masquerFactureA && <span className="mr-1 text-xs font-medium">Infos</span>}
           <ChevronDown size={14} aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>

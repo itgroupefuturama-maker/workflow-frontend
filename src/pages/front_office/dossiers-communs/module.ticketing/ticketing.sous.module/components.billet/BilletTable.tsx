@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { BilletLigne, ServiceProspectionLigne, ServiceSpecifique } from '../../../../../../app/front_office/billetSlice';
-import { FiFilter, FiX } from 'react-icons/fi';
+import { FiChevronDown, FiChevronRight, FiFilter, FiList, FiGrid, FiX } from 'react-icons/fi';
 import { ChevronRight as ChevronGroupe } from 'lucide-react';
 import { BilletActions } from './BilletActions';
 import OdooEnvoisStatus from './OdooEnvoisStatus';
@@ -32,7 +32,8 @@ import {
   motifRefusConfirmation,
 } from './utils/billetStatuts';
 
-import { fmtDevise, fmtNombre } from '../../../../../../utils/format';
+import { fmtAriary, fmtDevise, fmtNombre } from '../../../../../../utils/format';
+import { urlFichier } from '../../../../../../service/env';
 import { AlertTriangle, Building2, Coins, History, Lock, Plane, Repeat, Send, ShieldCheck, Ticket, User } from 'lucide-react';
 import SelecteurVuesPrix from '../../prospection/SelecteurVuesPrix';
 import BarreGroupes from '../../prospection/BarreGroupes';
@@ -40,7 +41,7 @@ import { useGroupesMasques } from '../../prospection/groupesMasques';
 import { CellulesBillet, EnTeteGroupeBillet, SousEnTetesBillet } from '../../prospection/ColonnesPrixBillet';
 import { aEmission, aResa, useVuesPrix } from '../../prospection/vuesPrix';
 import type { ControleCreditBillet } from './utils/creditBillet';
-import { texteBlocage } from './utils/creditBillet';
+import { montantClientBilletLigne, texteBlocage } from './utils/creditBillet';
 import { Link } from 'react-router-dom';
 import { lienDemandeHotel, STATUT_DEMANDE_HOTEL, type StatutDemandeHotel } from '../../../../../../app/front_office/demandeHotel';
 import { estLigneBilletPackage, groupeDeLigne } from './utils/packageLigne';
@@ -239,6 +240,30 @@ const BilletTable: React.FC<BilletTableProps> = ({
   actionsFin,
 }) => {
   const [sortOriginAsc, setSortOriginAsc] = useState(true);
+  // Présentation (22/12) : « simple » = une ligne lisible par vol (prix, commission, état, actions) et le détail complet
+  // à la demande ; « tableau complet » = l'ancien tableau de toutes les colonnes. Choix mémorisé par onglet.
+  const clePresentation = `billet.presentation.${mode ?? 'page'}`;
+  const [presentation, setPresentationEtat] = useState<'simple' | 'tableau'>(() => {
+    try {
+      const v = localStorage.getItem(clePresentation);
+      if (v === 'simple' || v === 'tableau') return v;
+    } catch { /* stockage indisponible */ }
+    return mode === 'reservation' || mode === 'emission' ? 'simple' : 'tableau';
+  });
+  const setPresentation = (v: 'simple' | 'tableau') => {
+    setPresentationEtat(v);
+    try { localStorage.setItem(clePresentation, v); } catch { /* stockage indisponible */ }
+  };
+  const simple = presentation === 'simple';
+  /** Lignes dont tout le détail est ouvert (vue simple) */
+  const [detailsOuverts, setDetailsOuverts] = useState<Set<string>>(new Set());
+  const basculerDetails = (id: string) => setDetailsOuverts((prev) => {
+    const n = new Set(prev);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  /** Colonnes du tableau complet affichées : toujours en vue tableau, en vue simple dès qu'un détail est ouvert */
+  const colonnesVisibles = !simple || detailsOuverts.size > 0;
   // Ligne dont on affiche l'historique des fichiers
   const [historiqueLigne, setHistoriqueLigne] = useState<BilletLigne | null>(null);
   /** Envoi des e-billets d'une ligne achetée au client (WhatsApp : lien ou PDF) */
@@ -331,108 +356,9 @@ const BilletTable: React.FC<BilletTableProps> = ({
     );
   }
 
-  return (
-    <div className="relative overflow-x-auto" aria-busy={loading}>
-      {/* Voile pendant un re-fetch : le tableau reste visible mais non cliquable (évite les doubles actions) */}
-      {loading && (
-        <div className="absolute inset-0 z-20 flex items-start justify-center pt-16 bg-white/60 backdrop-blur-[1px]">
-          <div className="flex items-center gap-3 px-4 py-2 bg-white rounded-lg shadow border border-slate-200">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
-            <span className="text-sm font-medium text-slate-600">Mise à jour…</span>
-          </div>
-        </div>
-      )}
-      <div className="bg-white overflow-hidden border border-slate-300">
-        {/* Titre + icône filtre */}
-        <div className="border-b p-3 border-slate-300 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-tableau font-semibold text-slate-800 flex items-center gap-2">
-              Lignes du billet
-            </h2>
-            <button
-                onClick={toggleSortOrigin}
-                className="flex items-center gap-2 px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-800 rounded-xl border border-slate-300 transition-all text-xs font-semibold"
-                title="Trier par Origin Ligne"
-              >
-              <FiFilter size={14} />
-              <span>Origin Ligne</span>
-              <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-2xs font-bold transition-colors ${
-                sortOriginAsc
-                  ? 'bg-blue-100 text-blue-700'
-                  : 'bg-amber-100 text-amber-700'
-              }`}>
-                {sortOriginAsc ? '▲ A→Z' : '▼ Z→A'}
-              </span>
-            </button>
-            <SelecteurVuesPrix
-              value={vues}
-              onChange={setVues}
-              compteurs={compteursVues}
-              total={lignes.length}
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <BilletActions
-              billet={billet}
-              lignes={billetLignes}
-              envoiEnCours={envoiOdooEnCours}
-              onApprouver={onApprouver}
-              onShowEmission={onShowEmission}
-              blocageVente={creditBillet?.blocageVente ?? null}
-              blocageEmission={creditBillet?.blocageEmission ?? null}
-              onAnnulerReservation={onAnnulerReservation}
-              onAnnulerEmission={onAnnulerEmission}
-              mode={mode}
-              onEnvoyerClient={onEnvoyerClient}
-              onAccordClient={onAccordClient}
-              onTransformerEmission={onTransformerEmission}
-              actionsFin={actionsFin}
-              choixOdooOuvert={!!selectionConfirmation}
-            />
-            
-          </div>
-        </div>
-
-        <OdooEnvoisStatus
-          envois={billet?.odooEnvois}
-          envoiEnCours={envoiOdooEnCours}
-          onRenvoyerVente={() => onApprouver(billet.id)}
-          onRenvoyerAchat={onRenvoyerAchat}
-          onActualiser={onActualiser}
-        />
-
-        {/* Groupes de colonnes : vues rapides + masquer / afficher */}
-        <BarreGroupes
-          groupes={[
-            { key: 'infosVol', label: 'Infos Vol', icon: Plane },
-            { key: 'puCieDevise', label: 'PU Cie Devise', icon: Building2 },
-            { key: 'puCieAriary', label: 'PU Cie Ar', icon: Building2 },
-            { key: 'puClientDevise', label: 'PU Client Devise', icon: User },
-            { key: 'puClientAriary', label: 'PU Client Ar', icon: User },
-            { key: 'mtCieDevise', label: 'Mt Cie Devise', icon: Building2 },
-            { key: 'mtCieAriary', label: 'Mt Cie Ar', icon: Building2 },
-            { key: 'mtClientDevise', label: 'Mt Client Devise', icon: User },
-            { key: 'mtClientAriary', label: 'Mt Client Ar', icon: User },
-            { key: 'mtResa', label: 'Totaux Ar', icon: Ticket },
-            { key: 'commissions', label: 'Commissions', icon: Coins },
-            { key: 'annulation', label: 'Conditions', icon: AlertTriangle },
-          ]}
-          masques={collapsedGroups}
-          onChange={(m) => setCollapsedGroups(m as typeof collapsedGroups)}
-          vues={[
-            { id: 'essentiel', label: 'Essentiel', title: 'Infos vol, montants client en ariary, totaux, commissions',
-              masques: ['puCieDevise', 'puCieAriary', 'puClientDevise', 'puClientAriary', 'mtCieDevise', 'mtCieAriary', 'mtClientDevise', 'annulation'] },
-            { id: 'compagnie', label: 'Compagnie', title: 'Prix compagnie uniquement',
-              masques: ['puClientDevise', 'puClientAriary', 'mtClientDevise', 'mtClientAriary'] },
-            { id: 'client', label: 'Client', title: 'Prix client uniquement',
-              masques: ['puCieDevise', 'puCieAriary', 'mtCieDevise', 'mtCieAriary'] },
-            { id: 'tout', label: 'Tout', masques: [], title: 'Tous les groupes' },
-          ]}
-        />
-
-        <div className="overflow-x-auto">
-          <table ref={tableRef} className="min-w-full divide-y divide-slate-200">
-            <thead className="bg-slate-200 sticky top-0 z-10 text-xs">
+  // En-têtes des colonnes : en haut du tableau complet ; en vue simple, au-dessus de chaque ligne dont le détail est ouvert
+  const lignesEnTete = (
+    <>
               {/* Ligne 1 — groupes */}
               <tr className="border-b-2 border-slate-300">
                 {/* Colonnes fixes (rowSpan=2) */}
@@ -1032,7 +958,121 @@ const BilletTable: React.FC<BilletTableProps> = ({
                   </>
                 )}
               </tr>
-            </thead>
+    </>
+  );
+
+  return (
+    <div className="relative overflow-x-auto" aria-busy={loading}>
+      {/* Voile pendant un re-fetch : le tableau reste visible mais non cliquable (évite les doubles actions) */}
+      {loading && (
+        <div className="absolute inset-0 z-20 flex items-start justify-center pt-16 bg-white/60 backdrop-blur-[1px]">
+          <div className="flex items-center gap-3 px-4 py-2 bg-white rounded-lg shadow border border-slate-200">
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+            <span className="text-sm font-medium text-slate-600">Mise à jour…</span>
+          </div>
+        </div>
+      )}
+      <div className="bg-white overflow-hidden border border-slate-300">
+        {/* Titre + icône filtre */}
+        <div className="border-b p-3 border-slate-300 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <h2 className="text-tableau font-semibold text-slate-800 flex items-center gap-2 whitespace-nowrap">
+              Lignes du billet
+            </h2>
+            <div role="radiogroup" aria-label="Présentation des lignes" className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium ring-1 ring-slate-200">
+              {([['simple', 'Vue simple', FiList, 'Une ligne lisible par vol : prix, commission, état et actions ; « Détails » ouvre tout'],
+                ['tableau', 'Tableau complet', FiGrid, 'Toutes les colonnes (prix compagnie / client, devise / Ar, preuves…)']] as const).map(([v, lib, Icone, aide]) => (
+                <button key={v} type="button" role="radio" aria-checked={presentation === v} title={aide}
+                  onClick={() => setPresentation(v)}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 ${presentation === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                  <Icone size={13} aria-hidden="true" /> {lib}
+                </button>
+              ))}
+            </div>
+            <button
+                onClick={toggleSortOrigin}
+                className="flex items-center gap-2 px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-800 rounded-xl border border-slate-300 transition-all text-xs font-semibold"
+                title="Trier par Origin Ligne"
+              >
+              <FiFilter size={14} />
+              <span>Origin Ligne</span>
+              <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-2xs font-bold transition-colors ${
+                sortOriginAsc
+                  ? 'bg-blue-100 text-blue-700'
+                  : 'bg-amber-100 text-amber-700'
+              }`}>
+                {sortOriginAsc ? '▲ A→Z' : '▼ Z→A'}
+              </span>
+            </button>
+            {colonnesVisibles && <SelecteurVuesPrix
+              value={vues}
+              onChange={setVues}
+              compteurs={compteursVues}
+              total={lignes.length}
+            />}
+          </div>
+          <div className="flex items-center gap-3">
+            <BilletActions
+              billet={billet}
+              lignes={billetLignes}
+              envoiEnCours={envoiOdooEnCours}
+              onApprouver={onApprouver}
+              onShowEmission={onShowEmission}
+              blocageVente={creditBillet?.blocageVente ?? null}
+              blocageEmission={creditBillet?.blocageEmission ?? null}
+              onAnnulerReservation={onAnnulerReservation}
+              onAnnulerEmission={onAnnulerEmission}
+              mode={mode}
+              onEnvoyerClient={onEnvoyerClient}
+              onAccordClient={onAccordClient}
+              onTransformerEmission={onTransformerEmission}
+              actionsFin={actionsFin}
+              choixOdooOuvert={!!selectionConfirmation}
+            />
+            
+          </div>
+        </div>
+
+        <OdooEnvoisStatus
+          envois={billet?.odooEnvois}
+          envoiEnCours={envoiOdooEnCours}
+          onRenvoyerVente={() => onApprouver(billet.id)}
+          onRenvoyerAchat={onRenvoyerAchat}
+          onActualiser={onActualiser}
+        />
+
+        {/* Groupes de colonnes : vues rapides + masquer / afficher (vue simple : seulement si un détail est ouvert) */}
+        {colonnesVisibles && <BarreGroupes
+          groupes={[
+            { key: 'infosVol', label: 'Infos Vol', icon: Plane },
+            { key: 'puCieDevise', label: 'PU Cie Devise', icon: Building2 },
+            { key: 'puCieAriary', label: 'PU Cie Ar', icon: Building2 },
+            { key: 'puClientDevise', label: 'PU Client Devise', icon: User },
+            { key: 'puClientAriary', label: 'PU Client Ar', icon: User },
+            { key: 'mtCieDevise', label: 'Mt Cie Devise', icon: Building2 },
+            { key: 'mtCieAriary', label: 'Mt Cie Ar', icon: Building2 },
+            { key: 'mtClientDevise', label: 'Mt Client Devise', icon: User },
+            { key: 'mtClientAriary', label: 'Mt Client Ar', icon: User },
+            { key: 'mtResa', label: 'Totaux Ar', icon: Ticket },
+            { key: 'commissions', label: 'Commissions', icon: Coins },
+            { key: 'annulation', label: 'Conditions', icon: AlertTriangle },
+          ]}
+          masques={collapsedGroups}
+          onChange={(m) => setCollapsedGroups(m as typeof collapsedGroups)}
+          vues={[
+            { id: 'essentiel', label: 'Essentiel', title: 'Infos vol, montants client en ariary, totaux, commissions',
+              masques: ['puCieDevise', 'puCieAriary', 'puClientDevise', 'puClientAriary', 'mtCieDevise', 'mtCieAriary', 'mtClientDevise', 'annulation'] },
+            { id: 'compagnie', label: 'Compagnie', title: 'Prix compagnie uniquement',
+              masques: ['puClientDevise', 'puClientAriary', 'mtClientDevise', 'mtClientAriary'] },
+            { id: 'client', label: 'Client', title: 'Prix client uniquement',
+              masques: ['puCieDevise', 'puCieAriary', 'mtCieDevise', 'mtCieAriary'] },
+            { id: 'tout', label: 'Tout', masques: [], title: 'Tous les groupes' },
+          ]}
+        />}
+
+        <div className="@container overflow-x-auto">
+          <table ref={tableRef} className="min-w-full divide-y divide-slate-200">
+            {!simple && <thead className="bg-slate-200 sticky top-0 z-10 text-xs">{lignesEnTete}</thead>}
             <tbody className="divide-y divide-slate-300">
               {lignesAffichees.map((ligne, index) => {
                 const p = ligne.prospectionLigne;
@@ -1089,10 +1129,347 @@ const BilletTable: React.FC<BilletTableProps> = ({
                 const aModifierOdoo = !terminee && (ligne.etatOdoo === 'A_MODIFIER' || ligne.etape === 'CONFIRMATION_A_MODIFIER');
                 const refuseeOdoo = !terminee && (ligne.etatOdoo === 'REJETE' || ligne.etape === 'CONFIRMATION_REFUSEE');
 
+                // Boutons de la ligne : colonne « Actions » du tableau complet, ou ligne de la vue simple
+                const contenuActions = (
+                  <>
+                        {ligne.demandeHotel && (
+                          <Link to={lienDemandeHotel(ligne.demandeHotel.id)}
+                            title={ligne.demandeHotel.assigneA ? `Agent hôtel : ${ligne.demandeHotel.assigneA.prenom} ${ligne.demandeHotel.assigneA.nom}` : "Voir la demande d'hôtel"}
+                            className={`mb-1.5 mr-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold ring-1 ring-inset hover:underline ${STATUT_DEMANDE_HOTEL[ligne.demandeHotel.statut as StatutDemandeHotel]?.badge ?? ''}`}>
+                            🏨 {STATUT_DEMANDE_HOTEL[ligne.demandeHotel.statut as StatutDemandeHotel]?.court ?? ligne.demandeHotel.statut}
+                          </Link>
+                        )}
+                        {creditBillet?.bloquees.has(ligne.id) && (
+                          <p className="mb-1.5 inline-flex cursor-help items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-2xs font-semibold text-red-700 ring-1 ring-inset ring-red-200"
+                            title={texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Réservation, vente et émission')}>
+                            ⛔ Limite de crédit dépassée
+                          </p>
+                        )}
+                        {actionsAilleurs?.(ligne) ? (
+                          <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
+                            {actionsAilleurs(ligne)}
+                          </span>
+                        ) : (
+                        <div className="flex items-center justify-center gap-2 flex-nowrap whitespace-nowrap">
+
+                          {/* Retour d'un aller-retour : une seule réservation, confirmée et modifiée avec l'aller (même n° de réservation) */}
+                          {ligne.billetLigneAllerId && (ligne.statut === 'CREER' || peutMettreAJourResa(billet, ligne)) && (
+                            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800"
+                              title="Aller-retour : une seule réservation. Confirmez ou modifiez l'aller, le retour suit avec le même n° de réservation.">
+                              {ligne.statut === 'CREER' ? 'Se confirme' : 'Confirmé'} avec l'aller {lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine ?? ''}
+                            </span>
+                          )}
+
+                          {peutReserver(billet, ligne) && ligne.statut === 'CREER' && !ligne.billetLigneAllerId && (
+                            <button
+                              onClick={() => handleOpenReservation(ligne)}
+                              title={creditBillet?.bloquees.has(ligne.id) ? `${texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Confirmation')}\n\nLe détail et le prix sont dans la fenêtre « Confirmer ».` : undefined}
+                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-md text-xs font-semibold hover:bg-blue-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blue-50 disabled:hover:text-blue-700"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                              </svg>
+                              Confirmer
+                            </button>
+                          )}
+
+                          {/* Saisie des numéros : seulement après validation de la vente de CETTE ligne par Odoo */}
+                          {/* Retour d'un aller-retour : même billet que l'aller, acheté et corrigé avec lui (mêmes numéros et e-billets) */}
+                          {ligne.billetLigneAllerId && ligne.statut !== 'CREER' && (peutSaisirNumeros(billet, ligne) || ligne.statut === 'CLOTURER') && (
+                            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800"
+                              title="Aller-retour : un seul billet. Achetez l'aller (n° de billet, e-billet, preuve d'achat) : le retour reçoit les mêmes.">
+                              {ligne.statut === 'CLOTURER' ? 'Acheté' : 'S’achète'} avec l'aller {lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine ?? ''}
+                            </span>
+                          )}
+
+                          {ligne.statut === 'FAIT' && !lectureSeule && !peutSaisirNumeros(billet, ligne) && !ligne.billetLigneAllerId && (
+                            <span title="La vente doit d'abord être validée par Odoo">
+                              <button
+                                disabled
+                                className="flex items-center gap-1 px-3 py-1.5 bg-slate-50 text-slate-300 border border-slate-100 rounded-md text-xs font-semibold cursor-not-allowed"
+                              >
+                                Acheter
+                              </button>
+                            </span>
+                          )}
+
+                          {peutSaisirNumeros(billet, ligne) && !ligne.billetLigneAllerId && (
+                            <button
+                              onClick={() => handleOpenEmission(ligne)}
+                              disabled={!!creditBillet?.bloquees.has(ligne.id)}
+                              title={creditBillet?.bloquees.has(ligne.id) ? texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Achat') : 'Saisir les numéros de billet compagnie'}
+                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-xs font-semibold hover:bg-emerald-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-emerald-50 disabled:hover:text-emerald-700"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5z" />
+                              </svg>
+                              {ligne.statut === 'CLOTURER'
+                                ? (etatCorrection(ligne, 'NUMEROS_BILLET', estAdmin).mode === 'DEMANDE'
+                                    ? <><Lock size={12} /> Demander une correction</>
+                                    : 'Corriger les numéros')
+                                : 'Acheter'}
+                            </button>
+                          )}
+
+                          {/* FAIT : modal de choix (réservation / reprogrammation) ; CREER, CLOTURER : reprogrammation seule */}
+                          {/* Ligne de package : annulation / modification en bloc de tout le package (lot 5) */}
+                          {ligneDePackage && peutReprogrammer(billet, ligne) && !peutMettreAJourResa(billet, ligne) && (
+                            <button
+                              type="button"
+                              onClick={() => handleModifier(ligne)}
+                              title={`Modifier tout le package${groupePackage ? ` « ${groupePackage.libelle} »` : ''} : vol, classes, passagers et frais`}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-600 hover:text-white active:scale-95"
+                            >
+                              Modifier le package
+                            </button>
+                          )}
+                          {ligneDePackage && peutAnnuler(billet, ligne) && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemove(ligne)}
+                              title={`Annuler tout le package${groupePackage ? ` « ${groupePackage.libelle} »` : ''} : toutes ses lignes et ses articles`}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white active:scale-95"
+                            >
+                              <FiX size={14} /> Annuler le package
+                            </button>
+                          )}
+
+                          {/* Modifier : prix d'une ligne confirmée (même ligne) ou billet émis (reprogrammation).
+                              Ligne pas encore confirmée : le prix se change dans la fenêtre « Confirmer ». */}
+                          {((peutMettreAJourResa(billet, ligne) && !ligne.billetLigneAllerId) || (!ligneDePackage && peutReprogrammer(billet, ligne) && ligne.statut !== 'CREER')) && (
+                            <button
+                              onClick={() => handleModifier(ligne)}
+                              title={aModifierOdoo ? `Odoo demande une correction${ligne.motifRejet ? ` : ${ligne.motifRejet}` : ''}. Modifiez la ligne, puis renvoyez-la.` : undefined}
+                              className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all active:scale-95 ${aModifierOdoo
+                                ? 'bg-amber-500 text-white border border-amber-600 shadow ring-2 ring-amber-300 hover:bg-amber-600'
+                                : 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white'}`}
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                              </svg>
+                              {aModifierOdoo ? 'Modifier (demandé par Odoo)' : 'Modifier'}
+                            </button>
+                          )}
+
+                          {!ligneDePackage && peutAnnuler(billet, ligne) && (
+                            <button
+                              onClick={() => handleRemove(ligne)}
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white active:scale-95"
+                            >
+                              <FiX size={14} />
+                              Annuler
+                            </button>
+                          )}
+
+                          {/* Demande de correction en attente : badge (agent) ou traitement (admin) */}
+                          {ligne.demandeCorrection?.statut === 'EN_ATTENTE' && !terminee && (
+                            estAdmin && onTraiterDemande ? (
+                              <button
+                                onClick={() => onTraiterDemande(ligne)}
+                                className="flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-all hover:bg-amber-100 active:scale-95"
+                                title={`Motif : ${ligne.demandeCorrection.motif}`}
+                              >
+                                <ShieldCheck size={13} /> Traiter la demande de correction
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700"
+                                title={`Motif : ${ligne.demandeCorrection.motif}`}>
+                                <Lock size={11} /> Correction demandée — en attente d'un administrateur
+                              </span>
+                            )
+                          )}
+                          {ligne.demandeCorrection?.statut === 'REFUSEE' && !terminee && (
+                            <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700"
+                              title={ligne.demandeCorrection.commentaireAdmin ?? ''}>
+                              Correction refusée
+                            </span>
+                          )}
+
+                          {estEnAttente(ligne) && !terminee && (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                              En attente de la réponse d'Odoo
+                            </span>
+                          )}
+
+                          {/* Après l'achat : envoyer les e-billets au client. Retour : mêmes e-billets, envoyés depuis l'aller */}
+                          {mode !== 'reservation' && aDesEbillets(ligne) && (
+                            <button
+                              type="button"
+                              onClick={() => setEnvoiEbillet(ligne)}
+                              title="Envoyer les e-billets au client par WhatsApp (lien de téléchargement ou PDF joint)"
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white active:scale-95"
+                            >
+                              <Send size={12} /> Envoyer au client
+                            </button>
+                          )}
+
+                          {lectureSeule && !estEnAttente(ligne) && !(mode !== 'reservation' && aDesEbillets(ligne)) && (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </div>
+                        )}
+                  </>
+                );
+
+                // ── Vue simple : l'essentiel de la ligne et ses actions, sans faire défiler ──
+                const nbPax = Number(p?.nombre) || 1;
+                const totalClient = montantClientBilletLigne(ligne);
+                const commissionAr = Number(ligne.resaCommissionEnAriary ?? p?.commissionEnAriary) || 0;
+                const nomsPassagers = (ligne.billet ?? [])
+                  .map((b: { clientbeneficiaireInfo?: { nom?: string | null; prenom?: string | null } | null }) =>
+                    `${b.clientbeneficiaireInfo?.nom ?? ''} ${b.clientbeneficiaireInfo?.prenom ?? ''}`.trim())
+                  .filter(Boolean);
+                const depart = p?.dateHeureDepart ? new Date(p.dateHeureDepart) : null;
+                const detailOuvert = detailsOuverts.has(ligne.id);
+                const caseSelection = (() => {
+                  if (selectionConfirmation) {
+                    const refus = motifRefusConfirmation(billet, ligne);
+                    return (
+                      <label className="flex items-center gap-1.5 text-2xs font-medium text-blue-800" title={refus ?? 'Envoyer cette ligne à Odoo'}>
+                        <input type="checkbox" aria-label={`Envoyer la ligne ${ligne.referenceLine} à Odoo`} checked={selectionConfirmation.coches.has(ligne.id)}
+                          disabled={!!refus} onChange={() => selectionConfirmation.onBasculer(ligne.id)}
+                          className="h-4 w-4 cursor-pointer accent-blue-600 disabled:cursor-not-allowed disabled:opacity-30" /> Odoo
+                      </label>
+                    );
+                  }
+                  if (selectionDirecte) {
+                    const refus = motifRefusEmissionDirecte(billet, ligne);
+                    return (
+                      <label className="flex items-center gap-1.5 text-2xs font-medium text-amber-800" title={refus ?? 'Émission directe'}>
+                        <input type="checkbox" aria-label={`Émission directe pour la ligne ${ligne.referenceLine}`} checked={selectionDirecte.coches.has(ligne.id)}
+                          disabled={!!refus} onChange={() => selectionDirecte.onBasculer(ligne.id)}
+                          className="h-4 w-4 cursor-pointer accent-amber-600 disabled:cursor-not-allowed disabled:opacity-30" /> Directe
+                      </label>
+                    );
+                  }
+                  if (selectionHotel) {
+                    const refus = terminee ? 'Ligne annulée ou remplacée' : estLigneFrais(ligne) ? "Ligne de frais d'annulation" : null;
+                    return (
+                      <label className="flex items-center gap-1.5 text-2xs font-medium text-emerald-800" title={refus ?? 'Choisir cette ligne'}>
+                        <input type="radio" name="ligne-demande-hotel" aria-label={`Choisir la ligne ${ligne.referenceLine}`} checked={selectionHotel.ligneId === ligne.id}
+                          disabled={!!refus} onChange={() => selectionHotel.onChoisir(ligne.id)}
+                          className="h-4 w-4 cursor-pointer accent-emerald-600 disabled:cursor-not-allowed disabled:opacity-30" /> Hôtel
+                      </label>
+                    );
+                  }
+                  return null;
+                })();
+                const ligneSimple = (
+                  <tr data-ligne-simple className={`text-xs ${aModifierOdoo ? 'bg-amber-50' : refuseeOdoo ? 'bg-red-50' : estRetour ? 'bg-sky-50/40' : 'bg-white'} ${detailOuvert ? '' : 'border-b border-slate-200'}`}>
+                    <td colSpan={99} className="p-0">
+                      <div className={`sticky left-0 flex w-[100cqw] flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 @5xl:grid @5xl:gap-x-4 ${caseSelection ? '@5xl:grid-cols-[3.5rem_8.5rem_minmax(0,1.6fr)_minmax(0,1.1fr)_8.5rem_7rem_9rem_minmax(0,1.2fr)_auto]' : '@5xl:grid-cols-[8.5rem_minmax(0,1.6fr)_minmax(0,1.1fr)_8.5rem_7rem_9rem_minmax(0,1.2fr)_auto]'} ${aModifierOdoo ? 'shadow-[inset_4px_0_0_#f59e0b]' : refuseeOdoo ? 'shadow-[inset_4px_0_0_#dc2626]' : ligneDePackage ? 'shadow-[inset_3px_0_0_#8b5cf6]' : ''}`}>
+                        {caseSelection}
+                        {/* Référence */}
+                        <div className={`min-w-[130px] @5xl:min-w-0 ${estRetour ? 'border-l-2 border-sky-300 pl-2' : ''}`}>
+                          <p className={`font-mono text-xs font-bold ${terminee ? 'text-slate-400 line-through' : 'text-slate-900'}`}>{ligne.referenceLine}</p>
+                          <p className="flex flex-wrap items-center gap-1 text-2xs text-slate-400">
+                            {ligne.numeroDosRef || p?.numeroDosRef}
+                            {(estRetour || ligne.billetLigneRetourId) && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">
+                                <Repeat size={9} aria-hidden="true" /> {estRetour ? 'Retour' : 'Aller-retour'}
+                              </span>
+                            )}
+                            {ligneDePackage && <span className="rounded-full bg-violet-100 px-1.5 py-0.5 font-semibold text-violet-700">📦 {groupePackage?.libelle ?? 'Package'}</span>}
+                          </p>
+                        </div>
+                        {/* Vol */}
+                        <div className="min-w-[230px] flex-1 @5xl:min-w-0 @5xl:max-w-none">
+                          <p className="text-slate-800">
+                            <span className="font-semibold text-indigo-700">{p?.numeroVol || '—'}</span>
+                            <span className="ml-1.5">{p?.itineraire || '—'}</span>
+                          </p>
+                          {/* Compagnie : déjà dans le titre du groupe */}
+                          <p className="text-2xs text-slate-500" title={fournisseurLibelle}>
+                            {depart ? `${depart.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' })} ${depart.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '—'}
+                            {p?.classe && <> · {libelleClasse(p.classe)}</>}
+                          </p>
+                        </div>
+                        {/* Passagers */}
+                        <div className="min-w-[140px] max-w-[220px] @5xl:min-w-0 @5xl:max-w-none">
+                          <p className="font-medium text-slate-800">{nbPax} × {String(p?.typePassager ?? 'passager').toLowerCase()}</p>
+                          {nomsPassagers.length > 0 && <p className="truncate text-2xs text-slate-500" title={nomsPassagers.join(', ')}>{nomsPassagers.join(', ')}</p>}
+                        </div>
+                        {/* Prix client et commission */}
+                        <div className="min-w-[150px] text-right tabular-nums @5xl:min-w-0 @5xl:max-w-none">
+                          {estRetour || fraisSeuls ? (
+                            <p className="text-2xs italic text-slate-400">{estRetour ? 'Compris dans l’aller' : 'Frais seuls (voir dessous)'}</p>
+                          ) : (
+                            <>
+                              <p className="font-bold text-slate-900">{fmtAriary(totalClient)} Ar</p>
+                              {nbPax > 1 && <p className="text-2xs text-slate-500">{fmtAriary(totalClient / nbPax)} Ar / pers.</p>}
+                            </>
+                          )}
+                        </div>
+                        <div className="min-w-[110px] text-right tabular-nums @5xl:min-w-0 @5xl:max-w-none">
+                          {estRetour ? <p className="text-2xs italic text-slate-400">—</p> : (
+                            <>
+                              <p className={`font-semibold ${commissionAr < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{fmtAriary(commissionAr)} Ar</p>
+                              <p className="text-2xs text-slate-400">Comm.{pctCommission(ligne) ? ` ${pctCommission(ligne)}` : ''}</p>
+                            </>
+                          )}
+                        </div>
+                        {/* N° de réservation */}
+                        <div className="min-w-[120px] @5xl:min-w-0 @5xl:max-w-none">
+                          <p className="font-mono text-slate-700">{ligne.reservation || '—'}</p>
+                          {/* Émission : numéros de billet saisis */}
+                          {(() => {
+                            const nums = (ligne.billet ?? []).map((b: { numeroBillet?: string | null }) => b.numeroBillet).filter(Boolean) as string[];
+                            return nums.length > 0 && !estRetour
+                              ? <p className="truncate font-mono text-2xs text-emerald-700" title={nums.join(', ')}>🎫 {nums.join(', ')}</p>
+                              : null;
+                          })()}
+                          <EcheanceReservation date={ligne.dateEcheanceReservation} emise={!!ligne.billet?.some((b: { numeroBillet?: string | null }) => b.numeroBillet)}
+                            ligneId={!ligne.billetLigneAllerId && !lectureSeule && ligne.statut !== 'ANNULER' ? ligne.id : undefined} onModifiee={onActualiser} />
+                        </div>
+                        {/* État */}
+                        <div className="min-w-[150px] max-w-[260px] @5xl:min-w-0 @5xl:max-w-none">
+                          <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-2xs font-semibold ${
+                            aModifierOdoo ? 'border-amber-600 bg-amber-500 text-white' : refuseeOdoo ? 'border-red-700 bg-red-600 text-white' : CLASSES_TON[etatLigne.ton]}`}>
+                            {(aModifierOdoo || refuseeOdoo) && <span aria-hidden="true">⚠</span>}{etatLigne.texte}
+                          </span>
+                          {(ligne.etatOdoo === 'REJETE' || ligne.etatOdoo === 'A_MODIFIER') && ligne.motifRejet && (
+                            <p className="mt-1 text-2xs font-medium text-amber-900"><span className="font-semibold">Odoo :</span> {ligne.motifRejet}</p>
+                          )}
+                          <p className="mt-0.5 flex flex-wrap gap-x-2 text-2xs text-slate-500">
+                            {ligne.documentEnvoyeClient && (
+                              <a href={urlFichier(ligne.documentEnvoyeClient)} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">Document envoyé</a>
+                            )}
+                            {ligne.accepteeClientAt && <span>accord du {new Date(ligne.accepteeClientAt).toLocaleDateString('fr-FR')}</span>}
+                          </p>
+                          {/* Facture / avoir Odoo de la ligne */}
+                          {[ligne.facture, ligne.avoir].map((f) => {
+                            const lib = libelleFacture(f);
+                            return f && lib ? (
+                              <span key={f.id} title={f.numero}
+                                className={`mr-1 mt-1 inline-flex whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold ${CLASSES_TON[lib.ton]}`}>
+                                {lib.texte} · {f.numero}
+                              </span>
+                            ) : null;
+                          })}
+                        </div>
+                        {/* Actions de la ligne, puis le détail complet */}
+                        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 @5xl:ml-0">
+                          <div className="[&>div]:justify-end [&>div]:flex-wrap">{contenuActions}</div>
+                          <button type="button" onClick={() => basculerDetails(ligne.id)} aria-expanded={detailOuvert}
+                            className={`inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium ${detailOuvert ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+                            {detailOuvert ? <FiChevronDown size={13} /> : <FiChevronRight size={13} />} {detailOuvert ? 'Masquer le détail' : 'Tous les détails'}
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+
                 return (
                   <React.Fragment key={ligne.id}>
                     {titreGroupe}
+                    {simple && ligneSimple}
                     {/* Plus d'effet grisé / transparent sur les lignes annulées ou de frais : l'état est dans le badge */}
+                    {simple && detailOuvert && <>{React.Children.map(lignesEnTete.props.children, (enfant) =>
+                      React.isValidElement<{ className?: string }>(enfant)
+                        ? React.cloneElement(enfant, { className: `${enfant.props.className ?? ''} bg-slate-200 text-xs` })
+                        : enfant)}</>}
+                    {(!simple || detailOuvert) && (
                     <tr data-ligne-billet className={`transition-colors text-xs ${aModifierOdoo ? 'bg-amber-100/80 hover:bg-amber-100' : refuseeOdoo ? 'bg-red-50 hover:bg-red-100/70' : 'hover:bg-slate-50/70'} ${fraisSeuls ? 'border-b-0' : ''}`}>
                     <MasquerPrix.Provider value={fraisSeuls}>
                     <PrixInclus.Provider value={groupePackage?.avecTotal ? 'Compris dans le prix total du package' : estRetour ? `Compris dans le prix de l'aller ${refAller ?? ''}` : null}>
@@ -1535,186 +1912,14 @@ const BilletTable: React.FC<BilletTableProps> = ({
                       </td>
 
                       <td className="px-3 py-2 text-center min-w-[220px]">
-                        {ligne.demandeHotel && (
-                          <Link to={lienDemandeHotel(ligne.demandeHotel.id)}
-                            title={ligne.demandeHotel.assigneA ? `Agent hôtel : ${ligne.demandeHotel.assigneA.prenom} ${ligne.demandeHotel.assigneA.nom}` : "Voir la demande d'hôtel"}
-                            className={`mb-1.5 mr-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold ring-1 ring-inset hover:underline ${STATUT_DEMANDE_HOTEL[ligne.demandeHotel.statut as StatutDemandeHotel]?.badge ?? ''}`}>
-                            🏨 {STATUT_DEMANDE_HOTEL[ligne.demandeHotel.statut as StatutDemandeHotel]?.court ?? ligne.demandeHotel.statut}
-                          </Link>
-                        )}
-                        {creditBillet?.bloquees.has(ligne.id) && (
-                          <p className="mb-1.5 inline-flex cursor-help items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-2xs font-semibold text-red-700 ring-1 ring-inset ring-red-200"
-                            title={texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Réservation, vente et émission')}>
-                            ⛔ Limite de crédit dépassée
-                          </p>
-                        )}
-                        {actionsAilleurs?.(ligne) ? (
-                          <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
-                            {actionsAilleurs(ligne)}
-                          </span>
-                        ) : (
-                        <div className="flex items-center justify-center gap-2 flex-nowrap whitespace-nowrap">
-
-                          {/* Retour d'un aller-retour : une seule réservation, confirmée et modifiée avec l'aller (même n° de réservation) */}
-                          {ligne.billetLigneAllerId && (ligne.statut === 'CREER' || peutMettreAJourResa(billet, ligne)) && (
-                            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800"
-                              title="Aller-retour : une seule réservation. Confirmez ou modifiez l'aller, le retour suit avec le même n° de réservation.">
-                              {ligne.statut === 'CREER' ? 'Se confirme' : 'Confirmé'} avec l'aller {lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine ?? ''}
-                            </span>
-                          )}
-
-                          {peutReserver(billet, ligne) && ligne.statut === 'CREER' && !ligne.billetLigneAllerId && (
-                            <button
-                              onClick={() => handleOpenReservation(ligne)}
-                              title={creditBillet?.bloquees.has(ligne.id) ? `${texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Confirmation')}\n\nLe détail et le prix sont dans la fenêtre « Confirmer ».` : undefined}
-                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-md text-xs font-semibold hover:bg-blue-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-blue-50 disabled:hover:text-blue-700"
-                            >
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                              </svg>
-                              Confirmer
-                            </button>
-                          )}
-
-                          {/* Saisie des numéros : seulement après validation de la vente de CETTE ligne par Odoo */}
-                          {/* Retour d'un aller-retour : même billet que l'aller, acheté et corrigé avec lui (mêmes numéros et e-billets) */}
-                          {ligne.billetLigneAllerId && ligne.statut !== 'CREER' && (peutSaisirNumeros(billet, ligne) || ligne.statut === 'CLOTURER') && (
-                            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800"
-                              title="Aller-retour : un seul billet. Achetez l'aller (n° de billet, e-billet, preuve d'achat) : le retour reçoit les mêmes.">
-                              {ligne.statut === 'CLOTURER' ? 'Acheté' : 'S’achète'} avec l'aller {lignes.find((x) => x.id === ligne.billetLigneAllerId)?.referenceLine ?? ''}
-                            </span>
-                          )}
-
-                          {ligne.statut === 'FAIT' && !lectureSeule && !peutSaisirNumeros(billet, ligne) && !ligne.billetLigneAllerId && (
-                            <span title="La vente doit d'abord être validée par Odoo">
-                              <button
-                                disabled
-                                className="flex items-center gap-1 px-3 py-1.5 bg-slate-50 text-slate-300 border border-slate-100 rounded-md text-xs font-semibold cursor-not-allowed"
-                              >
-                                Acheter
-                              </button>
-                            </span>
-                          )}
-
-                          {peutSaisirNumeros(billet, ligne) && !ligne.billetLigneAllerId && (
-                            <button
-                              onClick={() => handleOpenEmission(ligne)}
-                              disabled={!!creditBillet?.bloquees.has(ligne.id)}
-                              title={creditBillet?.bloquees.has(ligne.id) ? texteBlocage(creditBillet.parLigne.get(ligne.id)!, 'Achat') : 'Saisir les numéros de billet compagnie'}
-                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-xs font-semibold hover:bg-emerald-600 hover:text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-emerald-50 disabled:hover:text-emerald-700"
-                            >
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5z" />
-                              </svg>
-                              {ligne.statut === 'CLOTURER'
-                                ? (etatCorrection(ligne, 'NUMEROS_BILLET', estAdmin).mode === 'DEMANDE'
-                                    ? <><Lock size={12} /> Demander une correction</>
-                                    : 'Corriger les numéros')
-                                : 'Acheter'}
-                            </button>
-                          )}
-
-                          {/* FAIT : modal de choix (réservation / reprogrammation) ; CREER, CLOTURER : reprogrammation seule */}
-                          {/* Ligne de package : annulation / modification en bloc de tout le package (lot 5) */}
-                          {ligneDePackage && peutReprogrammer(billet, ligne) && !peutMettreAJourResa(billet, ligne) && (
-                            <button
-                              type="button"
-                              onClick={() => handleModifier(ligne)}
-                              title={`Modifier tout le package${groupePackage ? ` « ${groupePackage.libelle} »` : ''} : vol, classes, passagers et frais`}
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-600 hover:text-white active:scale-95"
-                            >
-                              Modifier le package
-                            </button>
-                          )}
-                          {ligneDePackage && peutAnnuler(billet, ligne) && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemove(ligne)}
-                              title={`Annuler tout le package${groupePackage ? ` « ${groupePackage.libelle} »` : ''} : toutes ses lignes et ses articles`}
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white active:scale-95"
-                            >
-                              <FiX size={14} /> Annuler le package
-                            </button>
-                          )}
-
-                          {/* Modifier : prix d'une ligne confirmée (même ligne) ou billet émis (reprogrammation).
-                              Ligne pas encore confirmée : le prix se change dans la fenêtre « Confirmer ». */}
-                          {((peutMettreAJourResa(billet, ligne) && !ligne.billetLigneAllerId) || (!ligneDePackage && peutReprogrammer(billet, ligne) && ligne.statut !== 'CREER')) && (
-                            <button
-                              onClick={() => handleModifier(ligne)}
-                              title={aModifierOdoo ? `Odoo demande une correction${ligne.motifRejet ? ` : ${ligne.motifRejet}` : ''}. Modifiez la ligne, puis renvoyez-la.` : undefined}
-                              className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all active:scale-95 ${aModifierOdoo
-                                ? 'bg-amber-500 text-white border border-amber-600 shadow ring-2 ring-amber-300 hover:bg-amber-600'
-                                : 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-600 hover:text-white'}`}
-                            >
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                              </svg>
-                              {aModifierOdoo ? 'Modifier (demandé par Odoo)' : 'Modifier'}
-                            </button>
-                          )}
-
-                          {!ligneDePackage && peutAnnuler(billet, ligne) && (
-                            <button
-                              onClick={() => handleRemove(ligne)}
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white active:scale-95"
-                            >
-                              <FiX size={14} />
-                              Annuler
-                            </button>
-                          )}
-
-                          {/* Demande de correction en attente : badge (agent) ou traitement (admin) */}
-                          {ligne.demandeCorrection?.statut === 'EN_ATTENTE' && !terminee && (
-                            estAdmin && onTraiterDemande ? (
-                              <button
-                                onClick={() => onTraiterDemande(ligne)}
-                                className="flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-all hover:bg-amber-100 active:scale-95"
-                                title={`Motif : ${ligne.demandeCorrection.motif}`}
-                              >
-                                <ShieldCheck size={13} /> Traiter la demande de correction
-                              </button>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700"
-                                title={`Motif : ${ligne.demandeCorrection.motif}`}>
-                                <Lock size={11} /> Correction demandée — en attente d'un administrateur
-                              </span>
-                            )
-                          )}
-                          {ligne.demandeCorrection?.statut === 'REFUSEE' && !terminee && (
-                            <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700"
-                              title={ligne.demandeCorrection.commentaireAdmin ?? ''}>
-                              Correction refusée
-                            </span>
-                          )}
-
-                          {estEnAttente(ligne) && !terminee && (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
-                              En attente de la réponse d'Odoo
-                            </span>
-                          )}
-
-                          {/* Après l'achat : envoyer les e-billets au client. Retour : mêmes e-billets, envoyés depuis l'aller */}
-                          {mode !== 'reservation' && aDesEbillets(ligne) && (
-                            <button
-                              type="button"
-                              onClick={() => setEnvoiEbillet(ligne)}
-                              title="Envoyer les e-billets au client par WhatsApp (lien de téléchargement ou PDF joint)"
-                              className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white active:scale-95"
-                            >
-                              <Send size={12} /> Envoyer au client
-                            </button>
-                          )}
-
-                          {lectureSeule && !estEnAttente(ligne) && !(mode !== 'reservation' && aDesEbillets(ligne)) && (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </div>
-                        )}
+                        {simple
+                          ? <span className="text-2xs text-slate-400">Actions sur la ligne ci-dessus</span>
+                          : contenuActions}
                       </td>
                     </PrixInclus.Provider>
                     </MasquerPrix.Provider>
                     </tr>
+                    )}
                     {/* Ligne modifiée / annulation : prix inchangé + frais seuls */}
                     {fraisSeuls && (
                       <tr className="bg-slate-50/60">

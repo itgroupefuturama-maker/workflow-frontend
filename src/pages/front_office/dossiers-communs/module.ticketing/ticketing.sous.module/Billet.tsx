@@ -777,7 +777,7 @@ const Billet = ({ billetEnteteId: idIntegre, integre = false, mode, onEnvoyerCli
                   </button>}
                 </>
               }
-              infos={<BilletInfoCards billet={billet} clientFacture={clientFacture} dossier={dossier} masquerFactureA={integre} masquerCompagnie={integre} />}
+              infos={<BilletInfoCards billet={billet} clientFacture={clientFacture} dossier={dossier} masquerFactureA={integre} masquerCompagnie={integre} masquerCommission={integre} />}
             />
 
             {/* Demande d'hôtel : choix de la ligne du vol */}

@@ -1,5 +1,5 @@
 // Onglet Réservation du dossier (refonte : 2026-12-09_REFONTE_PROCESSUS_TICKETING_REPONSE.md §3.2).
-// Tout sur une seule page : chaque réservation avec ses lignes dessous ; « Gérer » ouvre, sous la réservation,
+// Tout sur une seule page : chaque réservation est ouverte d'office (repliable) avec ses lignes en vue simple ;
 // les actions (n° de réservation, confirmation, émission) ; « PDF client » produit la réservation à envoyer au client.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { FiChevronDown, FiChevronRight, FiHash, FiRefreshCw, FiBookmark } from 'react-icons/fi';
@@ -111,8 +111,8 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
   const [reservations, setReservations] = useState<BilletEntete[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
-  /** Réservation dont les actions sont ouvertes sous sa ligne (une à la fois) */
-  const [ouverte, setOuverte] = useState<string | null>(reservationAOuvrir ?? null);
+  /** Réservations repliées : toutes sont ouvertes d'office (22/12 : plus besoin de « Gérer » pour voir et agir sur les lignes) */
+  const [repliees, setRepliees] = useState<Set<string>>(new Set());
 
   // Réservation ouverte d'office : amenée à l'écran une fois la liste chargée
   useEffect(() => {
@@ -157,8 +157,13 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
   };
 
   const basculer = (id: string) => {
-    if (ouverte === id) { setOuverte(null); void charger(true); return; }
-    setOuverte(id);
+    const replier = !repliees.has(id);
+    setRepliees((prev) => {
+      const n = new Set(prev);
+      if (replier) n.add(id); else n.delete(id);
+      return n;
+    });
+    if (replier) void charger(true);
   };
 
   return (
@@ -166,7 +171,7 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Réservations du dossier</h2>
-          <p className="text-xs text-slate-500">Une par devis. Circuit : « Confirmer » chaque ligne (Gérer) → « Envoyer au client » → « Accord du client » → « Envoyer à Odoo » (Gérer) → « Transformer en émission ».</p>
+          <p className="text-xs text-slate-500">Une par devis. Circuit : « Confirmer » chaque ligne → « Envoyer au client » → « Accord du client » → « Envoyer à Odoo » → « Transformer en émission ». Les boutons sont sur chaque ligne ; « Tous les détails » affiche le reste.</p>
         </div>
         <button type="button" onClick={() => void charger()} disabled={chargement}
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
@@ -199,7 +204,7 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
                 </tr>
               ) : reservations.map((r) => {
                 const etat = libelleDossier(r);
-                const estOuverte = ouverte === r.id;
+                const estOuverte = !repliees.has(r.id);
                 const aEnvoyer = lignesAEnvoyerClient(r);
                 const envoyees = lignesEnvoyeesClient(r);
                 const validees = lignesValideesOdoo(r);
@@ -208,7 +213,7 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
                     {/* En-tête de la réservation */}
                     <tr id={`reservation-${r.id}`} className="scroll-mt-2 border-t-2 border-slate-300 bg-slate-50">
                       <td className="w-8 pl-4">
-                        <button type="button" onClick={() => basculer(r.id)} aria-label={estOuverte ? 'Fermer' : 'Gérer'} className="text-slate-500 hover:text-slate-900">
+                        <button type="button" onClick={() => basculer(r.id)} aria-label={estOuverte ? 'Replier' : 'Ouvrir'} className="text-slate-500 hover:text-slate-900">
                           {estOuverte ? <FiChevronDown size={15} /> : <FiChevronRight size={15} />}
                         </button>
                       </td>
@@ -253,8 +258,8 @@ export default function ReservationsListe({ dossierCommunId, onVoirEmission, res
                           )}
                           {!estOuverte && <PdfDownloadButton data={reservationPourPdf(r)} filename={`${r.numeroBillet}.pdf`} />}
                           <button type="button" onClick={() => basculer(r.id)}
-                            className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium ${estOuverte ? 'bg-slate-800 text-white' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
-                            {estOuverte ? 'Fermer' : 'Gérer'}
+                            className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium ${estOuverte ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                            {estOuverte ? 'Replier' : 'Ouvrir'}
                           </button>
                         </div>
                       </td>

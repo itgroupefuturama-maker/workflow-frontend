@@ -2,7 +2,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiBell, FiUser, FiChevronDown, FiLogOut, FiX, FiTrash2, FiHome, FiCheck, FiSettings, FiWifiOff, FiUsers, FiShield, FiGrid } from "react-icons/fi";
 import { useEstAdmin } from '../hooks/useEstAdmin';
 import { toggleClientPanel } from '../app/front_office/clientPanelSlice';
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
+import { Calculator } from "lucide-react";
 import { logout } from '../app/authSlice';
 import { useDispatch, useSelector } from 'react-redux';
 import { persistor, store, type AppDispatch, type RootState } from '../app/store';
@@ -53,7 +54,12 @@ function useEscape(onEscape: () => void) {
   }, [onEscape]);
 }
 
+// Simulateur de prix billet : aussi dans la barre du haut, accessible depuis tout le front office (22/12) ;
+// chargé à l'ouverture seulement
+const SimulateurBilletPanel = lazy(() => import('./simulateur/SimulateurBilletPanel'));
+
 export default function AppBar( { isBackOffice = false }: { isBackOffice?: boolean }) {
+  const [simulateurOuvert, setSimulateurOuvert] = useState(false);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -338,6 +344,26 @@ export default function AppBar( { isBackOffice = false }: { isBackOffice?: boole
                   </button>
                 ))}
               </div>
+            )}
+
+            {/* ── Simulateur de prix billet (front office) : calculer un prix sans créer de dossier ── */}
+            {!isBackOffice && (
+              <button type="button" onClick={() => setSimulateurOuvert(true)} aria-pressed={simulateurOuvert}
+                title="Simulateur de prix billet : calculer un prix sans créer de dossier"
+                aria-label="Simulateur de prix billet"
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                  simulateurOuvert
+                    ? 'bg-linear-to-r from-marine to-marine-clair text-white shadow-sm shadow-black/20 ring-1 ring-ciel/30'
+                    : 'bg-white/5 text-slate-100 ring-1 ring-white/10 hover:bg-white/10 hover:text-white'
+                }`}>
+                <Calculator size={14} className="text-ciel" aria-hidden="true" />
+                <span className="hidden sm:inline">Simulateur</span>
+              </button>
+            )}
+            {simulateurOuvert && (
+              <Suspense fallback={null}>
+                <SimulateurBilletPanel onFermer={() => setSimulateurOuvert(false)} />
+              </Suspense>
             )}
 
             {/* ── Fiche client (front office) : ouvre le panneau à droite — PLAN_FICHE_CLIENT.md ── */}
